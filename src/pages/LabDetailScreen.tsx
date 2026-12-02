@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
+import { LabTabBar } from "@/components/labs/LabTabBar";
 import LabBanner from "@/components/labs/LabBanner";
 import {
   Building2,
@@ -848,41 +849,16 @@ const LabDetailScreen = () => {
         {/* Tab filters - only when the lab has more than one kind of test */}
         {visibleTabs.length > 1 && (
         <div className="px-5 pt-3 pb-1">
-          <div className={`relative grid gap-1 p-1.5 rounded-full bg-white border border-border/60 shadow-sm ${visibleTabs.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
-            {visibleTabs.map((tab) => {
-              const isActive = activeTab === tab.key;
-              const count = tabCounts[tab.key];
-              return (
-                <button
-                  key={tab.key}
-                  onClick={() => {
-                    tabPicked.current = true;
-                    setActiveTab(tab.key);
-                    setSelectedCategory(null);
-                  }}
-                   className="relative z-10 flex min-w-0 items-center justify-center gap-1.5 px-2 py-2.5 rounded-full text-[13px] font-bold transition-all"
-                >
-                  {isActive && (
-                    <motion.div
-                      layoutId="lab-tab-pill"
-                      className="absolute inset-0 bg-[#0f172a] rounded-full shadow-xs"
-                      transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                    />
-                  )}
-                  <span className={`relative truncate tracking-tight ${isActive ? "text-white" : "text-muted-foreground"}`}>
-                    {tab.label}
-                  </span>
-                  <span
-                    className={`relative shrink-0 min-w-[18px] text-center text-[10px] font-black px-1.5 py-px rounded-full ${
-                      isActive ? "bg-white/20 text-white" : "bg-muted text-foreground"
-                    }`}
-                  >
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          <LabTabBar
+            tabs={visibleTabs}
+            counts={tabCounts}
+            active={activeTab}
+            onPick={(key) => {
+              tabPicked.current = true;
+              setActiveTab(key);
+              setSelectedCategory(null);
+            }}
+          />
         </div>
         )}
 
