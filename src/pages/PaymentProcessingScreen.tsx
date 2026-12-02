@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import { ShieldCheck, FlaskConical, CalendarCheck, Check, AlertCircle, Lock } from "lucide-react";
@@ -114,6 +115,7 @@ const StageSpinner = ({ icon: Icon }: { icon: typeof Check }) => (
 
 const PaymentProcessingScreen = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const location = useLocation();
   const { clearCart, items: cartItemsState, removeFromCart } = useCart();
   const { user } = useAuth();
@@ -239,6 +241,10 @@ const PaymentProcessingScreen = () => {
         answer = fnData;
         throw new Error(fnData.error);
       }
+
+      // The server has consumed one place. Refresh every cached lab schedule so
+      // returning to booking cannot show the count from before this order.
+      void queryClient.invalidateQueries({ queryKey: ["lab-slots"] });
 
       // Stage 2 → "Confirming booking"
       setCurrentStage(2);

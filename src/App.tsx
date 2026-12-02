@@ -490,6 +490,9 @@ const App = () => {
             shouldDehydrateQuery: (query) => {
               const name = typeof query.queryKey[0] === "string" ? query.queryKey[0] : "";
               if (name.startsWith("bridge-tests")) return false;
+              // Slot counts change with every booking and cancellation; a saved
+              // count must never reappear when the app is reopened.
+              if (name === "lab-slots") return false;
               const data = query.state.data;
               return !(Array.isArray(data) && data.length === 0 && query.queryKey.length > 1);
             },

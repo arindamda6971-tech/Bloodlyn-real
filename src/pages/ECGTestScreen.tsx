@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -127,6 +128,7 @@ const isSlotAvailable = (slot: FixedCollectionSlot, date: string): boolean =>
 
 const ECGTestScreen = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const location = useLocation();
   const preselectedLab = location.state?.preselectedLab;
   const { user } = useAuth();
@@ -523,6 +525,7 @@ const ECGTestScreen = () => {
         return;
       }
 
+      void queryClient.invalidateQueries({ queryKey: ["lab-slots"] });
       navigate("/order-success", {
         replace: true,
         state: {

@@ -1,5 +1,6 @@
 # Current work
 
+- [x] Refresh real remaining slot counts after bookings and whenever slot screens reopen; verified live Oly Labs capacity 3 / booked 1 / remaining 2, with 25 focused tests and a clean preview build.
 - [x] Reduce Home-only slide painting, keep Home visible before the exit frame, and pause inactive Home animations; preserve other page animations and all Edge Functions (8 focused tests and preview build passed).
 - [ ] Verify Home → page → Home frame pacing on a signed-in device (blocked: externally managed authentication provides no test session; isolated browser animation pause/resume checks passed).
 

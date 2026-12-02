@@ -31,7 +31,12 @@ export function useLabSlots(labUserId: string | null | undefined, days = 3) {
   return useQuery<LabSlotsResult>({
     queryKey: ["lab-slots", labUserId, days],
     enabled: !!labUserId,
-    staleTime: 60 * 1000,
+    // Bookings consume places immediately. Never treat a previously viewed count
+    // as fresh, including when the booking screen was kept mounted under checkout.
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
     queryFn: async () => {
       // Free places are counted for `days` days from today (booking 3, rescheduling 8).
       const { data, error } = await supabase.functions.invoke("lab-slots", {
