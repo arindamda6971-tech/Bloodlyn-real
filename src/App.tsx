@@ -72,6 +72,7 @@ import ECGTestScreen from "./pages/ECGTestScreen";
 import BPCheckScreen from "./pages/BPCheckScreen";
 import PhysioConsultScreen from "./pages/PhysioConsultScreen";
 import LabSelectionScreen from "./pages/LabSelectionScreen";
+import ChangeLabScreen from "./pages/ChangeLabScreen";
 import PaymentScreen from "./pages/PaymentScreen";
 
 import SplashScreen from "./pages/SplashScreen";
@@ -376,6 +377,7 @@ export const AnimatedRoutes = () => {
                 <Route path="/test/:id" element={<ProtectedRoute><TestDetailScreen /></ProtectedRoute>} />
                 <Route path="/cart" element={<ProtectedRoute><CartScreen /></ProtectedRoute>} />
                 <Route path="/lab-selection" element={<ProtectedRoute><LabSelectionScreen /></ProtectedRoute>} />
+                <Route path="/change-lab" element={<ProtectedRoute><ChangeLabScreen /></ProtectedRoute>} />
                 <Route path="/payment" element={<ProtectedRoute><PaymentScreen /></ProtectedRoute>} />
                 <Route path="/payment-processing" element={<ProtectedRoute><PaymentProcessingScreen /></ProtectedRoute>} />
                 <Route path="/bookings" element={null} />

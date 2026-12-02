@@ -141,6 +141,8 @@ const PaymentProcessingScreen = () => {
     const lower = String(msg).toLowerCase();
     if (lower.includes("cart is empty") || lower.includes("no items")) return "Your cart is empty.";
     if (lower.includes("invalid vendor")) return "Selected lab is unavailable. Please choose another lab.";
+    // create-order's lab_closed: the lab was switched off after it went into the cart.
+    if (lower.includes("isn't taking bookings")) return "This lab isn't taking bookings right now. Please choose another lab.";
     if (lower.includes("out of range") || lower.includes("selected area") || lower.includes("does not service") || lower.includes("does not collect")) {
       return "This lab does not service your selected area.";
     }
@@ -230,7 +232,7 @@ const PaymentProcessingScreen = () => {
         // vendor_not_approved, and a body can only be read once.
         const body = await readRefusal(fnError);
         answer = body;
-        if (body?.code === "lab_not_serviceable" || body?.code === "offer_unavailable") throw new Error(String(body.error));
+        if (body?.code === "lab_not_serviceable" || body?.code === "offer_unavailable" || body?.code === "lab_closed") throw new Error(String(body.error));
         throw fnError;
       }
       if (fnData?.error) {

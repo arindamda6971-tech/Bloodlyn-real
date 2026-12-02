@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { Trash2, ShoppingCart, Check, UserPlus, Plus, MapPin, ChevronRight, User as UserIcon, Info, Activity, Lock, UploadCloud, FileText, Pencil, Loader2, FlaskConical, Building2, Home as HomeIcon } from "lucide-react";
+import { Trash2, ShoppingCart, Check, UserPlus, Plus, MapPin, ChevronRight, User as UserIcon, Info, Activity, Lock, UploadCloud, FileText, Pencil, Loader2, FlaskConical, Building2, Home as HomeIcon, ArrowRight, CalendarX2 } from "lucide-react";
 import {
   getStoredPrescription,
   clearStoredPrescription,
@@ -39,6 +39,7 @@ import { useUserPincode } from "@/hooks/useUserPincode";
 import { isCompleteCollectionAddress } from "@/lib/service-pincode";
 import { collectionAddressProblem } from "@/lib/addressCheck";
 import { addMoreTestsPath } from "@/lib/cart-cleanup";
+import { useLabOpen } from "@/hooks/useLabOpen";
 import { getPreciseLocation, hasExactLocation, LocationError } from "@/lib/precise-location";
 import {
   AlertDialog,
@@ -124,6 +125,10 @@ const CartScreen = () => {
   const [showValidation, setShowValidation] = useState(false);
   const [isMemberDetailsExpanded, setIsMemberDetailsExpanded] = useState(false);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
+  // The cart's lab stopped taking bookings: checkout waits for another lab.
+  const { isClosed: labClosed, labName: liveLabName } = useLabOpen(currentLabId);
+  const [labClosedOpen, setLabClosedOpen] = useState(false);
+  const closedLabName = currentLabName || liveLabName || "This lab";
 
 
   // Address
@@ -384,7 +389,13 @@ const CartScreen = () => {
 
   const handleCheckout = () => {
     if (isCheckingOut) return;
-    
+
+    // A closed lab can't collect these tests: say so, and offer other labs.
+    if (labClosed) {
+      setLabClosedOpen(true);
+      return;
+    }
+
     if (!supabaseUserId) {
       toast.error("Please login to proceed with checkout");
       navigate("/login", { state: { returnTo: "/cart" } });
@@ -538,6 +549,32 @@ const CartScreen = () => {
       <BookingStepper currentStep={1} />
 
       <div className="px-4 pb-4 space-y-3">
+        {/* The cart's lab closed: the one thing to do next, before anything else. */}
+        {labClosed && testItems.length > 0 && (
+          <section
+            role="alert"
+            className="overflow-hidden rounded-2xl border border-rose-200/80 bg-card shadow-sm dark:border-rose-900/60"
+          >
+            <div className="flex gap-3.5 p-4">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 ring-1 ring-inset ring-rose-100 dark:bg-rose-500/10 dark:text-rose-400 dark:ring-rose-500/20">
+                <CalendarX2 className="h-5 w-5" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-bold leading-snug text-foreground">{closedLabName} isn't taking bookings</p>
+                <p className="mt-1 text-[13px] leading-snug text-muted-foreground">
+                  Move your {testItems.length === 1 ? "test" : `${testItems.length} tests`} to another lab near you. Your details stay as they are.
+                </p>
+              </div>
+            </div>
+            <div className="px-4 pb-4">
+              <Button className="h-11 w-full rounded-xl font-bold" onClick={() => navigate("/change-lab")}>
+                Choose another lab
+                <ArrowRight className="ml-1.5 h-4 w-4" aria-hidden />
+              </Button>
+            </div>
+          </section>
+        )}
+
         {/* Fasting Alert */}
         {requiresFasting && (
           <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-2xl p-3.5 flex gap-3">
@@ -559,15 +596,24 @@ const CartScreen = () => {
                 <FlaskConical className="w-5 h-5" />
               </div>
               <div className="flex-1 min-w-0">
-                <h3 className="text-sm font-bold text-foreground truncate">{currentLabName || "Tests & packages"}</h3>
-                <p className="text-[11px] text-muted-foreground">Sample collected from your address</p>
+                <div className="flex min-w-0 items-center gap-2">
+                  <h3 className="text-sm font-bold text-foreground truncate">{currentLabName || "Tests & packages"}</h3>
+                  {labClosed && (
+                    <span className="shrink-0 rounded-full bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-600 dark:text-rose-400">
+                      Closed
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  {labClosed ? "Not taking bookings right now" : "Sample collected from your address"}
+                </p>
               </div>
               <span className="text-[11px] font-bold text-muted-foreground shrink-0">
                 {testItems.length} {testItems.length === 1 ? "test" : "tests"}
               </span>
             </div>
 
-            <ul className="divide-y divide-border/60">
+            <ul className={`divide-y divide-border/60 transition-opacity ${labClosed ? "opacity-60" : ""}`}>
               {testItems.map((item) => (
                 <li key={item.id} className="px-4 py-3.5 flex items-start gap-3">
                   <div className="flex-1 min-w-0">
@@ -930,15 +976,41 @@ const CartScreen = () => {
           </div>
           <Button
             size="lg"
-            className="flex-1 h-12 rounded-xl font-bold text-base shadow-md shadow-primary/20"
+            // A closed lab: looks unavailable, and a tap explains why instead of going on.
+            className={`flex-1 h-12 rounded-xl font-bold text-base shadow-md shadow-primary/20 ${labClosed ? "opacity-50 shadow-none" : ""}`}
             onClick={handleCheckout}
+            aria-disabled={labClosed || undefined}
             disabled={isCheckingOut || addressLoading || (items.length > 0 && items.some(i => i.labId) && !currentLabId)}
           >
+            {labClosed ? <Lock className="w-4 h-4 mr-1" aria-hidden /> : null}
             Checkout
-            <ChevronRight className="w-4 h-4 ml-1" />
+            {labClosed ? null : <ChevronRight className="w-4 h-4 ml-1" />}
           </Button>
         </div>
       </div>
+
+      <AlertDialog open={labClosedOpen} onOpenChange={setLabClosedOpen}>
+        <AlertDialogContent className="rounded-3xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{closedLabName} is closed</AlertDialogTitle>
+            <AlertDialogDescription>
+              This lab isn't taking bookings right now, so {testItems.length === 1 ? "this test" : "these tests"} can't be booked here. Please choose another lab to continue.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Not now</AlertDialogCancel>
+            <Button
+              className="rounded-xl font-bold"
+              onClick={() => {
+                setLabClosedOpen(false);
+                navigate("/change-lab");
+              }}
+            >
+              Choose another lab
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </MobileLayout>
   );
 };

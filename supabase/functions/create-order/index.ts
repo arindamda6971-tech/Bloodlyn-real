@@ -207,6 +207,28 @@ Deno.serve(async (req) => {
     // outside the area. Doctor and physio visits have no lab and skip it.
     const areaLabId = labId || cartItems.find((item) => item.labId)?.labId || null;
     const isLabVisit = cartItems.some((item) => !item.id.startsWith("doc-") && !item.id.startsWith("physio-"));
+
+    // A lab switched off in Admin ("Closed") takes no bookings. The cart stops checkout
+    // first; this is the rule itself, so an older or modified app can't book it.
+    if (areaLabId && isLabVisit && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(areaLabId)) {
+      const { data: openLab, error: openError } = await adminClient
+        .from("diagnostic_centers")
+        .select("name, is_active")
+        .eq("id", areaLabId)
+        .maybeSingle();
+      if (openError) {
+        console.warn("Lab status lookup failed, allowing order:", openError.message);
+      } else if (openLab && openLab.is_active === false) {
+        return new Response(
+          JSON.stringify({
+            error: `${openLab.name || "This lab"} isn't taking bookings right now. Please choose another lab.`,
+            code: "lab_closed",
+          }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+    }
+
     if (areaLabId && addressPincode && isLabVisit) {
       const { data: areaLab, error: areaError } = await adminClient
         .from("diagnostic_centers")
