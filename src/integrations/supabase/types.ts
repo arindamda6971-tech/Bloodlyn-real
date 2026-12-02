@@ -30,6 +30,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           address_line1: string
           address_line2?: string | null
@@ -84,6 +85,7 @@ export type Database = {
           test_name: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           availability_type?: string | null
           available_days?: string[] | null
@@ -143,6 +145,197 @@ export type Database = {
           },
         ]
       }
+      client_errors: {
+        Row: {
+          app: string
+          created_at: string
+          id: string
+          message: string
+          path: string | null
+          release: string | null
+          stack: string | null
+          user_agent: string | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          app: string
+          created_at?: string
+          id?: string
+          message: string
+          path?: string | null
+          release?: string | null
+          stack?: string | null
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          app?: string
+          created_at?: string
+          id?: string
+          message?: string
+          path?: string | null
+          release?: string | null
+          stack?: string | null
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      collection_calls: {
+        Row: {
+          answered_at: string | null
+          caller_name: string | null
+          caller_role: string
+          created_at: string
+          direction: string
+          ended_at: string | null
+          id: string
+          lab_name: string | null
+          lab_vendor_id: string | null
+          link_id: string | null
+          order_id: string
+          room: string
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          answered_at?: string | null
+          caller_name?: string | null
+          caller_role?: string
+          created_at?: string
+          direction?: string
+          ended_at?: string | null
+          id?: string
+          lab_name?: string | null
+          lab_vendor_id?: string | null
+          link_id?: string | null
+          order_id: string
+          room: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          answered_at?: string | null
+          caller_name?: string | null
+          caller_role?: string
+          created_at?: string
+          direction?: string
+          ended_at?: string | null
+          id?: string
+          lab_name?: string | null
+          lab_vendor_id?: string | null
+          link_id?: string | null
+          order_id?: string
+          room?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "collection_calls_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: false
+            referencedRelation: "collection_links"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "collection_calls_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      collection_codes: {
+        Row: {
+          code: string
+          created_at: string
+          failed_attempts: number
+          locked_until: string | null
+          order_id: string
+          partner_name: string | null
+          used_at: string | null
+          used_late: boolean | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          created_at?: string
+          failed_attempts?: number
+          locked_until?: string | null
+          order_id: string
+          partner_name?: string | null
+          used_at?: string | null
+          used_late?: boolean | null
+          user_id: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          failed_attempts?: number
+          locked_until?: string | null
+          order_id?: string
+          partner_name?: string | null
+          used_at?: string | null
+          used_late?: boolean | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "collection_codes_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      collection_links: {
+        Row: {
+          created_at: string
+          details: NonNullable<Json>
+          expires_at: string
+          id: string
+          order_id: string
+          partner_name: string | null
+          revoked_at: string | null
+          token: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          details?: NonNullable<Json>
+          expires_at: string
+          id?: string
+          order_id: string
+          partner_name?: string | null
+          revoked_at?: string | null
+          token: string
+        }
+        Update: {
+          created_at?: string
+          details?: NonNullable<Json>
+          expires_at?: string
+          id?: string
+          order_id?: string
+          partner_name?: string | null
+          revoked_at?: string | null
+          token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "collection_links_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       diagnostic_centers: {
         Row: {
           address: string
@@ -151,7 +344,6 @@ export type Database = {
           closing_time: string | null
           created_at: string
           delivery_fee_rules: Json | null
-          offers: Json
           ecg_available: boolean | null
           ecg_price: number | null
           email: string | null
@@ -164,6 +356,7 @@ export type Database = {
           logo_url: string | null
           longitude: number | null
           name: string
+          offers: NonNullable<Json>
           offers_home_bp: boolean
           offers_home_ecg: boolean
           opening_time: string | null
@@ -178,6 +371,7 @@ export type Database = {
           updated_at: string
           vendor_id: string | null
         }
+        ComputedFields: never
         Insert: {
           address: string
           available_tests?: Json | null
@@ -185,7 +379,6 @@ export type Database = {
           closing_time?: string | null
           created_at?: string
           delivery_fee_rules?: Json | null
-          offers?: Json
           ecg_available?: boolean | null
           ecg_price?: number | null
           email?: string | null
@@ -198,6 +391,7 @@ export type Database = {
           logo_url?: string | null
           longitude?: number | null
           name: string
+          offers?: NonNullable<Json>
           offers_home_bp?: boolean
           offers_home_ecg?: boolean
           opening_time?: string | null
@@ -219,7 +413,6 @@ export type Database = {
           closing_time?: string | null
           created_at?: string
           delivery_fee_rules?: Json | null
-          offers?: Json
           ecg_available?: boolean | null
           ecg_price?: number | null
           email?: string | null
@@ -232,6 +425,7 @@ export type Database = {
           logo_url?: string | null
           longitude?: number | null
           name?: string
+          offers?: NonNullable<Json>
           offers_home_bp?: boolean
           offers_home_ecg?: boolean
           opening_time?: string | null
@@ -259,6 +453,7 @@ export type Database = {
           patient_user_id: string | null
           sender: string | null
         }
+        ComputedFields: never
         Insert: {
           appointment_id?: string | null
           attachment_url?: string | null
@@ -294,6 +489,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           age: string
           created_at?: string
@@ -327,6 +523,7 @@ export type Database = {
           lab_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -376,6 +573,7 @@ export type Database = {
           start_date: string
           type: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           discount_value?: number
@@ -412,6 +610,7 @@ export type Database = {
           updated_at: string
           vendor_id: string
         }
+        ComputedFields: never
         Insert: {
           comment: string
           created_at?: string
@@ -451,6 +650,7 @@ export type Database = {
           quantity: number | null
           test_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           family_member_id?: string | null
@@ -497,10 +697,17 @@ export type Database = {
       }
       orders: {
         Row: {
+          accepted_at: string | null
           address_id: string | null
+          call_status: string | null
+          call_status_at: string | null
           cancellation_reason: string | null
           cancelled_at: string | null
           client_idempotency_key: string | null
+          collection_fee: number | null
+          consult_rated_at: string | null
+          consult_rating: number | null
+          consult_review: string | null
           coupon_code: string | null
           created_at: string
           delivery_partner_name: string | null
@@ -511,12 +718,24 @@ export type Database = {
           family_member_id: string | null
           id: string
           is_escalated: boolean
+          lab_amount: number | null
           lab_name: string | null
+          meet_link: string | null
           order_number: string | null
+          partner_assigned_at: string | null
           payment_method: string | null
           payment_status: string | null
           phlebotomist_id: string | null
+          platform_fee: number | null
+          prescription: Json | null
+          repeat_requested_at: string | null
+          repeat_sample_count: number
+          repeat_sample_reason: string | null
+          report_ready_at: string | null
           report_url: string | null
+          reschedule_count: number
+          rescheduled_at: string | null
+          sample_collected_at: string | null
           scheduled_date: string | null
           scheduled_time_slot: string | null
           special_instructions: string | null
@@ -527,12 +746,21 @@ export type Database = {
           updated_at: string
           user_id: string
           vendor_id: string | null
+          customer_can_change_order: boolean | null
         }
+        ComputedFields: "customer_can_change_order"
         Insert: {
+          accepted_at?: string | null
           address_id?: string | null
+          call_status?: string | null
+          call_status_at?: string | null
           cancellation_reason?: string | null
           cancelled_at?: string | null
           client_idempotency_key?: string | null
+          collection_fee?: number | null
+          consult_rated_at?: string | null
+          consult_rating?: number | null
+          consult_review?: string | null
           coupon_code?: string | null
           created_at?: string
           delivery_partner_name?: string | null
@@ -543,12 +771,24 @@ export type Database = {
           family_member_id?: string | null
           id?: string
           is_escalated?: boolean
+          lab_amount?: number | null
           lab_name?: string | null
+          meet_link?: string | null
           order_number?: string | null
+          partner_assigned_at?: string | null
           payment_method?: string | null
           payment_status?: string | null
           phlebotomist_id?: string | null
+          platform_fee?: number | null
+          prescription?: Json | null
+          repeat_requested_at?: string | null
+          repeat_sample_count?: number
+          repeat_sample_reason?: string | null
+          report_ready_at?: string | null
           report_url?: string | null
+          reschedule_count?: number
+          rescheduled_at?: string | null
+          sample_collected_at?: string | null
           scheduled_date?: string | null
           scheduled_time_slot?: string | null
           special_instructions?: string | null
@@ -561,10 +801,17 @@ export type Database = {
           vendor_id?: string | null
         }
         Update: {
+          accepted_at?: string | null
           address_id?: string | null
+          call_status?: string | null
+          call_status_at?: string | null
           cancellation_reason?: string | null
           cancelled_at?: string | null
           client_idempotency_key?: string | null
+          collection_fee?: number | null
+          consult_rated_at?: string | null
+          consult_rating?: number | null
+          consult_review?: string | null
           coupon_code?: string | null
           created_at?: string
           delivery_partner_name?: string | null
@@ -575,12 +822,24 @@ export type Database = {
           family_member_id?: string | null
           id?: string
           is_escalated?: boolean
+          lab_amount?: number | null
           lab_name?: string | null
+          meet_link?: string | null
           order_number?: string | null
+          partner_assigned_at?: string | null
           payment_method?: string | null
           payment_status?: string | null
           phlebotomist_id?: string | null
+          platform_fee?: number | null
+          prescription?: Json | null
+          repeat_requested_at?: string | null
+          repeat_sample_count?: number
+          repeat_sample_reason?: string | null
+          report_ready_at?: string | null
           report_url?: string | null
+          reschedule_count?: number
+          rescheduled_at?: string | null
+          sample_collected_at?: string | null
           scheduled_date?: string | null
           scheduled_time_slot?: string | null
           special_instructions?: string | null
@@ -607,6 +866,7 @@ export type Database = {
           package_id: string
           test_id: string
         }
+        ComputedFields: never
         Insert: {
           package_id: string
           test_id: string
@@ -632,6 +892,63 @@ export type Database = {
           },
         ]
       }
+      partner_delivery_issues: {
+        Row: {
+          attempts: number
+          delivered_at: string | null
+          first_failed_at: string
+          lab_name: string | null
+          last_error: string | null
+          last_status_code: number | null
+          last_tried_at: string
+          line_items: Json | null
+          order_id: string
+          order_number: string | null
+          status: string
+          updated_at: string
+          vendor_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          delivered_at?: string | null
+          first_failed_at?: string
+          lab_name?: string | null
+          last_error?: string | null
+          last_status_code?: number | null
+          last_tried_at?: string
+          line_items?: Json | null
+          order_id: string
+          order_number?: string | null
+          status?: string
+          updated_at?: string
+          vendor_id?: string | null
+        }
+        Update: {
+          attempts?: number
+          delivered_at?: string | null
+          first_failed_at?: string
+          lab_name?: string | null
+          last_error?: string | null
+          last_status_code?: number | null
+          last_tried_at?: string
+          line_items?: Json | null
+          order_id?: string
+          order_number?: string | null
+          status?: string
+          updated_at?: string
+          vendor_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "partner_delivery_issues_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       phlebotomists: {
         Row: {
           created_at: string
@@ -647,6 +964,7 @@ export type Database = {
           reviews_count: number | null
           verification_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           current_latitude?: number | null
@@ -692,6 +1010,7 @@ export type Database = {
           patient_user_id: string | null
           source: string | null
         }
+        ComputedFields: never
         Insert: {
           advice?: string | null
           appointment_id?: string | null
@@ -739,12 +1058,14 @@ export type Database = {
           prescription_required: boolean
           price: number
           product_name: string
+          report_time: string | null
           report_type: string | null
           sample_type: string | null
           test_id: string | null
           updated_at: string
           vendor_id: string
         }
+        ComputedFields: never
         Insert: {
           availability?: boolean
           availability_type?: string | null
@@ -761,6 +1082,7 @@ export type Database = {
           prescription_required?: boolean
           price?: number
           product_name: string
+          report_time?: string | null
           report_type?: string | null
           sample_type?: string | null
           test_id?: string | null
@@ -783,6 +1105,7 @@ export type Database = {
           prescription_required?: boolean
           price?: number
           product_name?: string
+          report_time?: string | null
           report_type?: string | null
           sample_type?: string | null
           test_id?: string | null
@@ -805,6 +1128,7 @@ export type Database = {
           updated_at: string
           wallet_balance: number
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           blood_group?: string | null
@@ -833,6 +1157,34 @@ export type Database = {
         }
         Relationships: []
       }
+      push_devices: {
+        Row: {
+          app_version: string | null
+          created_at: string
+          last_seen_at: string
+          platform: string
+          token: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          app_version?: string | null
+          created_at?: string
+          last_seen_at?: string
+          platform?: string
+          token: string
+          user_id: string
+        }
+        Update: {
+          app_version?: string | null
+          created_at?: string
+          last_seen_at?: string
+          platform?: string
+          token?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       referrals: {
         Row: {
           created_at: string
@@ -842,6 +1194,7 @@ export type Database = {
           reward_amount: number | null
           status: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -878,6 +1231,7 @@ export type Database = {
           test_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           abnormal_count?: number | null
           ai_recommendations?: Json | null
@@ -939,6 +1293,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -968,6 +1323,7 @@ export type Database = {
           pincode: string
           state: string | null
         }
+        ComputedFields: never
         Insert: {
           city?: string | null
           created_at?: string | null
@@ -994,6 +1350,7 @@ export type Database = {
           response: Json | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1026,6 +1383,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount_paid: number
           created_at?: string
@@ -1068,6 +1426,7 @@ export type Database = {
           name: string
           sort_order: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -1090,48 +1449,70 @@ export type Database = {
       }
       test_packages: {
         Row: {
+          age_group: string
+          category: string | null
           color: string | null
           created_at: string
           description: string | null
           diagnostic_center_id: string | null
           discount_percent: number | null
+          fasting_hours: number | null
+          gender: string
           icon: string | null
           id: string
+          included_tests: NonNullable<Json>
           is_active: boolean | null
           is_popular: boolean | null
           name: string
           original_price: number | null
           price: number
+          report_hours: number | null
+          sample_type: string | null
           tests_count: number | null
         }
+        ComputedFields: never
         Insert: {
+          age_group?: string
+          category?: string | null
           color?: string | null
           created_at?: string
           description?: string | null
           diagnostic_center_id?: string | null
           discount_percent?: number | null
+          fasting_hours?: number | null
+          gender?: string
           icon?: string | null
           id?: string
+          included_tests?: NonNullable<Json>
           is_active?: boolean | null
           is_popular?: boolean | null
           name: string
           original_price?: number | null
           price: number
+          report_hours?: number | null
+          sample_type?: string | null
           tests_count?: number | null
         }
         Update: {
+          age_group?: string
+          category?: string | null
           color?: string | null
           created_at?: string
           description?: string | null
           diagnostic_center_id?: string | null
           discount_percent?: number | null
+          fasting_hours?: number | null
+          gender?: string
           icon?: string | null
           id?: string
+          included_tests?: NonNullable<Json>
           is_active?: boolean | null
           is_popular?: boolean | null
           name?: string
           original_price?: number | null
           price?: number
+          report_hours?: number | null
+          sample_type?: string | null
           tests_count?: number | null
         }
         Relationships: [
@@ -1170,6 +1551,7 @@ export type Database = {
           report_time_hours: number | null
           sample_type: string | null
         }
+        ComputedFields: never
         Insert: {
           category_id?: string | null
           created_at?: string
@@ -1226,6 +1608,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           analysis_result?: Json | null
           created_at?: string
@@ -1252,6 +1635,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -1293,6 +1677,7 @@ export type Database = {
           state: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           available_tests?: Json | null
@@ -1357,6 +1742,7 @@ export type Database = {
           rating: number | null
           reviews_count: number | null
         }
+        ComputedFields: never
         Insert: {
           experience_years?: number | null
           id?: string | null
@@ -1380,14 +1766,20 @@ export type Database = {
     }
     Functions: {
       can_access_webrtc_topic: { Args: { _topic: string }; Returns: boolean }
-      cleanup_orphan_cart_items: { Args: never; Returns: number }
-      create_order_with_slot_capacity: {
-        Args: { _order: Json; _slot_capacity: number }
+      cancel_order_by_customer: {
+        Args: { _order_id: string; _reason: string; _user_id: string }
         Returns: {
+          accepted_at: string | null
           address_id: string | null
+          call_status: string | null
+          call_status_at: string | null
           cancellation_reason: string | null
           cancelled_at: string | null
           client_idempotency_key: string | null
+          collection_fee: number | null
+          consult_rated_at: string | null
+          consult_rating: number | null
+          consult_review: string | null
           coupon_code: string | null
           created_at: string
           delivery_partner_name: string | null
@@ -1398,12 +1790,24 @@ export type Database = {
           family_member_id: string | null
           id: string
           is_escalated: boolean
+          lab_amount: number | null
           lab_name: string | null
+          meet_link: string | null
           order_number: string | null
+          partner_assigned_at: string | null
           payment_method: string | null
           payment_status: string | null
           phlebotomist_id: string | null
+          platform_fee: number | null
+          prescription: Json | null
+          repeat_requested_at: string | null
+          repeat_sample_count: number
+          repeat_sample_reason: string | null
+          report_ready_at: string | null
           report_url: string | null
+          reschedule_count: number
+          rescheduled_at: string | null
+          sample_collected_at: string | null
           scheduled_date: string | null
           scheduled_time_slot: string | null
           special_instructions: string | null
@@ -1422,13 +1826,24 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      escalate_no_show: {
-        Args: { _comment: string; _order_id: string; _user_id: string }
+      cleanup_orphan_cart_items: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      create_order_with_slot_capacity: {
+        Args: { _order: Json; _slot_capacity: number }
         Returns: {
+          accepted_at: string | null
           address_id: string | null
+          call_status: string | null
+          call_status_at: string | null
           cancellation_reason: string | null
           cancelled_at: string | null
           client_idempotency_key: string | null
+          collection_fee: number | null
+          consult_rated_at: string | null
+          consult_rating: number | null
+          consult_review: string | null
           coupon_code: string | null
           created_at: string
           delivery_partner_name: string | null
@@ -1439,12 +1854,101 @@ export type Database = {
           family_member_id: string | null
           id: string
           is_escalated: boolean
+          lab_amount: number | null
           lab_name: string | null
+          meet_link: string | null
           order_number: string | null
+          partner_assigned_at: string | null
           payment_method: string | null
           payment_status: string | null
           phlebotomist_id: string | null
+          platform_fee: number | null
+          prescription: Json | null
+          repeat_requested_at: string | null
+          repeat_sample_count: number
+          repeat_sample_reason: string | null
+          report_ready_at: string | null
           report_url: string | null
+          reschedule_count: number
+          rescheduled_at: string | null
+          sample_collected_at: string | null
+          scheduled_date: string | null
+          scheduled_time_slot: string | null
+          special_instructions: string | null
+          status: string | null
+          subtotal: number
+          test_name: string | null
+          total: number
+          updated_at: string
+          user_id: string
+          vendor_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "orders"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      customer_can_change_order: {
+        Args: {
+          o: Omit<
+            Database["public"]["Tables"]["orders"]["Row"],
+            Database["public"]["Tables"]["orders"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
+      }
+      doctor_consult_ratings: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          doctor_id: string
+          rating: number
+          reviews: number
+        }[]
+      }
+      escalate_no_show: {
+        Args: { _comment: string; _order_id: string; _user_id: string }
+        Returns: {
+          accepted_at: string | null
+          address_id: string | null
+          call_status: string | null
+          call_status_at: string | null
+          cancellation_reason: string | null
+          cancelled_at: string | null
+          client_idempotency_key: string | null
+          collection_fee: number | null
+          consult_rated_at: string | null
+          consult_rating: number | null
+          consult_review: string | null
+          coupon_code: string | null
+          created_at: string
+          delivery_partner_name: string | null
+          delivery_partner_phone: string | null
+          discount: number | null
+          escalated_at: string | null
+          escalation_comment: string | null
+          family_member_id: string | null
+          id: string
+          is_escalated: boolean
+          lab_amount: number | null
+          lab_name: string | null
+          meet_link: string | null
+          order_number: string | null
+          partner_assigned_at: string | null
+          payment_method: string | null
+          payment_status: string | null
+          phlebotomist_id: string | null
+          platform_fee: number | null
+          prescription: Json | null
+          repeat_requested_at: string | null
+          repeat_sample_count: number
+          repeat_sample_reason: string | null
+          report_ready_at: string | null
+          report_url: string | null
+          reschedule_count: number
+          rescheduled_at: string | null
+          sample_collected_at: string | null
           scheduled_date: string | null
           scheduled_time_slot: string | null
           special_instructions: string | null
@@ -1470,6 +1974,11 @@ export type Database = {
         }
         Returns: boolean
       }
+      new_collection_code: { Args: Record<PropertyKey, never>; Returns: string }
+      register_push_device: {
+        Args: { _app_version?: string; _platform?: string; _token: string }
+        Returns: undefined
+      }
       reschedule_order_with_slot_capacity: {
         Args: {
           _order_id: string
@@ -1479,10 +1988,17 @@ export type Database = {
           _user_id: string
         }
         Returns: {
+          accepted_at: string | null
           address_id: string | null
+          call_status: string | null
+          call_status_at: string | null
           cancellation_reason: string | null
           cancelled_at: string | null
           client_idempotency_key: string | null
+          collection_fee: number | null
+          consult_rated_at: string | null
+          consult_rating: number | null
+          consult_review: string | null
           coupon_code: string | null
           created_at: string
           delivery_partner_name: string | null
@@ -1493,12 +2009,24 @@ export type Database = {
           family_member_id: string | null
           id: string
           is_escalated: boolean
+          lab_amount: number | null
           lab_name: string | null
+          meet_link: string | null
           order_number: string | null
+          partner_assigned_at: string | null
           payment_method: string | null
           payment_status: string | null
           phlebotomist_id: string | null
+          platform_fee: number | null
+          prescription: Json | null
+          repeat_requested_at: string | null
+          repeat_sample_count: number
+          repeat_sample_reason: string | null
+          report_ready_at: string | null
           report_url: string | null
+          reschedule_count: number
+          rescheduled_at: string | null
+          sample_collected_at: string | null
           scheduled_date: string | null
           scheduled_time_slot: string | null
           special_instructions: string | null
@@ -1517,6 +2045,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      unregister_push_device: { Args: { _token: string }; Returns: undefined }
     }
     Enums: {
       app_role: "admin" | "vendor" | "user"
