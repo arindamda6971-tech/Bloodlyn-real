@@ -74,29 +74,9 @@ const ProfileScreen = () => {
   }, []);
 
   const handleLogout = async () => {
-    try {
-      await signOut();
-    } catch (error) {
-      console.warn("Sign out request failed, clearing local session:", error);
-    }
-    try {
-      await supabase.auth.signOut({ scope: "local" });
-    } catch { /* ignore */ }
-    try {
-      Object.keys(localStorage)
-        .filter((k) => 
-          k.startsWith("sb-") || 
-          k.startsWith("location_checked_") || 
-          k.startsWith("bloodlyn_service_pincode_") ||
-          k.startsWith("BloodLyn_cart_items") ||
-          k === "bloodlyn-query-cache" ||
-          k === "family_members_fallback" ||
-          k === "addresses_fallback" ||
-          k === "user_addresses"
-        )
-        .forEach((k) => localStorage.removeItem(k));
-      sessionStorage.clear();
-    } catch { /* ignore */ }
+    // Signs out here even offline, and removes everything the device kept about this
+    // patient, in memory and on the phone (useAuth → lib/signed-in-data).
+    await signOut();
     toast.success("Logged out successfully");
     navigate("/login", { replace: true });
   };

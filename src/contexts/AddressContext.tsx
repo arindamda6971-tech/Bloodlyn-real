@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 
 type AddressItem = {
@@ -42,44 +43,23 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [addresses, setAddresses] = useState<AddressItem[]>([]);
   const [defaultAddressId, setDefaultAddressId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [userId, setUserId] = useState<string | null>(null);
-
-  // Get current user
-  useEffect(() => {
-    const getUser = async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session?.user?.id) {
-          setUserId(session.user.id);
-        } else {
-          setLoading(false);
-        }
-      } catch (err) {
-        console.error("Error getting user session:", err);
-        setLoading(false);
-      }
-    };
-    getUser();
-  }, []);
+  // Follows whoever is signed in. It used to be read once when the app opened, so after
+  // signing out and in as someone else the first account's addresses stayed on screen.
+  const { supabaseUserId: userId, loading: authLoading } = useAuth();
 
   // Load addresses from Supabase
   useEffect(() => {
+    // Nothing from the account before stays while this one's load.
+    setAddresses([]);
+    setDefaultAddressId(null);
     if (!userId) {
-      // Try to load from localStorage fallback
-      try {
-        const fallback = localStorage.getItem("addresses_fallback");
-        if (fallback) {
-          const parsed = JSON.parse(fallback);
-          if (Array.isArray(parsed)) {
-            setAddresses(parsed);
-          }
-        }
-      } catch (e) {
-        console.error("Failed to load from localStorage:", e);
-      }
-      setLoading(false);
+      // Signed out: no addresses. The device copy (addresses_fallback) was saved for
+      // whoever was signed in, so it isn't read here.
+      if (!authLoading) setLoading(false);
       return;
     }
+    // A load that finishes after the account changed is thrown away.
+    let current = true;
 
     const loadAddresses = async () => {
       try {
@@ -90,6 +70,7 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
           .eq("user_id", userId)
           .order("created_at", { ascending: false });
 
+        if (!current) return;
         if (error) {
           console.error("Failed to load addresses:", error);
           // Try to load from localStorage fallback
@@ -152,14 +133,17 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
         } catch (e) {
           console.error("Failed to load from localStorage:", e);
         }
-        setAddresses([]);
+        if (current) setAddresses([]);
       } finally {
-        setLoading(false);
+        if (current) setLoading(false);
       }
     };
 
     loadAddresses();
-  }, [userId]);
+    return () => {
+      current = false;
+    };
+  }, [userId, authLoading]);
 
   const addAddress = async (a: Omit<AddressItem, "id">) => {
     if (!userId) {

@@ -5,6 +5,7 @@ import { QueryClient, QueryCache, MutationCache } from "@tanstack/react-query";
 import { reportMutationError, reportQueryError } from "@/lib/reportError";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
+import { QUERY_CACHE_KEY, forgotSignedInDataThisVisit } from "@/lib/signed-in-data";
 import {
   BrowserRouter,
   Routes,
@@ -462,9 +463,15 @@ const queryClient = new QueryClient({
 
 const persister = createSyncStoragePersister({
   storage: typeof window !== "undefined" ? window.localStorage : undefined,
-  key: "bloodlyn-query-cache",
+  key: QUERY_CACHE_KEY,
   throttleTime: 1000,
 });
+
+// The saved cache is read as the app opens and put back a moment later. If by then the
+// person it belonged to was found to be signed out (lib/signed-in-data), drop it again.
+const dropIfOwnerLeft = () => {
+  if (forgotSignedInDataThisVisit()) queryClient.clear();
+};
 
 
 
@@ -475,6 +482,7 @@ const App = () => {
     <ErrorBoundary>
       <PersistQueryClientProvider
         client={queryClient}
+        onSuccess={dropIfOwnerLeft}
         persistOptions={{
           persister,
           maxAge: 24 * 60 * 60 * 1000,

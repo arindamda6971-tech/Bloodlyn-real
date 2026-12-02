@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useMemo, useCallback, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef, ReactNode } from "react";
 import { subscribeUserLive } from "@/lib/userLive";
 import { useAuth } from "@/hooks/useAuth";
 import { LocalNotifications } from '@capacitor/local-notifications';
@@ -37,6 +37,15 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     const stored = sessionStorage.getItem("bloodlyn-notifications");
     return stored ? JSON.parse(stored) : [];
   });
+
+  // One account's notifications (order numbers, report alerts) never carry over to the
+  // next person who signs in on this phone.
+  const userId = user?.id ?? null;
+  const previousUserId = useRef<string | null>(userId);
+  useEffect(() => {
+    if (previousUserId.current && previousUserId.current !== userId) setNotifications([]);
+    previousUserId.current = userId;
+  }, [userId]);
 
   const [smartAlertsEnabled, setSmartAlertsEnabled] = useState<boolean>(false);
 

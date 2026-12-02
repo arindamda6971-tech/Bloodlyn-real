@@ -53,6 +53,22 @@ export async function getOfflineReport(orderId: string): Promise<Blob | null> {
   }
 }
 
+/** Removes every report kept for offline viewing: they're the signed-out patient's results. */
+export async function clearOfflineReports(): Promise<void> {
+  if (typeof window === "undefined" || !window.indexedDB) return;
+  const db = await initDB();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, "readwrite");
+      transaction.objectStore(STORE_NAME).clear();
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
 export async function checkReportOffline(orderId: string): Promise<boolean> {
   const blob = await getOfflineReport(orderId);
   return blob !== null;

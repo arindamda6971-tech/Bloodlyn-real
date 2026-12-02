@@ -1,6 +1,8 @@
-import { useState, useEffect, createContext, useContext, ReactNode } from "react";
+import { useState, useEffect, useRef, createContext, useContext, ReactNode } from "react";
 import { User } from "@supabase/supabase-js";
+import { QueryClientContext } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { forgetSignedInData, removeSavedSession, settleDataOwner } from "@/lib/signed-in-data";
 
 interface AuthContextType {
   user: User | null;
@@ -37,10 +39,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [supabaseUserId, setSupabaseUserId] = useState<string | null>(null);
+  // Read without useQueryClient so the provider still works where there's no query client (tests).
+  const queryClient = useContext(QueryClientContext);
+  const queryClientRef = useRef(queryClient);
+  queryClientRef.current = queryClient;
 
   useEffect(() => {
     // Set up auth listener BEFORE checking session
     const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
+      // Before anyone new sees a screen: drop what the device kept for a different
+      // person (signed out, session ran out, or another account signed in).
+      settleDataOwner(session?.user?.id ?? null, queryClientRef.current);
       if (event === 'TOKEN_REFRESHED' && !session) {
         // Refresh token failed — clear stale session silently
         console.warn("Token refresh failed, clearing session");
@@ -166,8 +175,26 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
+  /**
+   * Signs out on this device even when the server can't be reached, and removes what the
+   * device kept about this person (lib/signed-in-data). Never throws.
+   */
   const signOut = async () => {
-    await supabase.auth.signOut();
+    let signedOut = false;
+    try {
+      const { error } = await supabase.auth.signOut();
+      signedOut = !error;
+    } catch {
+      // Offline: handled below.
+    }
+    if (!signedOut) {
+      // Supabase keeps the session when it can't reach the server, so remove it here.
+      removeSavedSession();
+      setUser(null);
+      setSupabaseUserId(null);
+    }
+    forgetSignedInData(queryClientRef.current);
+    settleDataOwner(null, queryClientRef.current);
   };
 
   return (
