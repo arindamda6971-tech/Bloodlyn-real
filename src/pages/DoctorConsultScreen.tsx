@@ -208,7 +208,7 @@ const DoctorConsultScreen = () => {
         )}
 
         <section className="mt-6" aria-labelledby="specialty-heading">
-          <div className="mb-3 flex items-center justify-between px-4">
+          <div className="mb-1.5 flex items-center justify-between px-4">
             <h2 id="specialty-heading" className="text-[15px] font-bold text-foreground">
               Browse by specialty
             </h2>
@@ -216,7 +216,9 @@ const DoctorConsultScreen = () => {
               {showAll ? "Show less" : `See all ${SPECIALTIES.length}`}
             </button>
           </div>
-          <div className={showAll ? "grid grid-cols-4 gap-x-2 gap-y-4 px-4" : "flex snap-x gap-2 overflow-x-auto scroll-px-4 px-4 pb-1 scrollbar-none"}>
+          {/* py-1.5: the selected tile's ring sits 4px outside its circle, and a sideways-scrolling
+              row clips anything outside it, so the row keeps that room above and below. */}
+          <div className={showAll ? "grid grid-cols-4 gap-x-2 gap-y-4 px-4 py-1.5" : "flex snap-x gap-2 overflow-x-auto scroll-px-4 px-4 py-1.5 scrollbar-none"}>
             <SpecialtyTile
               id="specialty-all"
               label="All doctors"
