@@ -38,6 +38,7 @@ import { DoctorAvatar } from "@/components/doctors/DoctorAvatar";
 import { joinConsultation } from "@/lib/join-consultation";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrderDetails } from "@/hooks/useOrderDetails";
+import { appointmentBill } from "@/lib/appointment-bill";
 import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
 import { useSEO } from "@/hooks/useSEO";
 import { consultInfo, consultProgress, consultStatus, type ConsultStep } from "@/lib/doctor-orders";
@@ -140,6 +141,8 @@ const AppointmentDetailScreen = () => {
       ? { label: "Consulted", tone: "bg-success/15 text-success" }
       : STATUS[status];
   const online = info.mode !== "clinic";
+  // The bill as the server saved it: older bookings have no platform fee.
+  const { consultationFee, platformFee } = appointmentBill(order);
   const ModeIcon = info.mode === "video" ? Video : info.mode === "audio" ? Phone : Building2;
   const modeLabel = info.mode === "video" ? "Video consultation" : info.mode === "audio" ? "Audio consultation" : "Clinic visit";
   const patient = info.patientName || order.patient_name || order.family_members?.full_name || "Self";
@@ -385,10 +388,27 @@ const AppointmentDetailScreen = () => {
             </div>
           )}
           <div className="py-3.5">
-            <div className="flex items-center justify-between">
-              <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Wallet className="h-3.5 w-3.5" /> Fee</p>
-              <p className="text-base font-black tabular-nums text-foreground">₹{order.total}</p>
-            </div>
+            {platformFee > 0 ? (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-sm">
+                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Wallet className="h-3.5 w-3.5" /> Consultation fee</p>
+                  <p className="font-bold tabular-nums text-foreground">₹{consultationFee}</p>
+                </div>
+                <div className="flex items-center justify-between text-sm">
+                  <p className="pl-5 text-xs text-muted-foreground">Platform fee</p>
+                  <p className="font-bold tabular-nums text-foreground">₹{platformFee}</p>
+                </div>
+                <div className="flex items-center justify-between border-t border-border/60 pt-1.5">
+                  <p className="pl-5 text-xs font-bold text-foreground">Total</p>
+                  <p className="text-base font-black tabular-nums text-foreground">₹{order.total}</p>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between">
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Wallet className="h-3.5 w-3.5" /> Fee</p>
+                <p className="text-base font-black tabular-nums text-foreground">₹{order.total}</p>
+              </div>
+            )}
             {status === "upcoming" && (
               <p className="mt-1 text-[11px] text-muted-foreground">{online ? "Pay after the consultation." : "Pay at the clinic."}</p>
             )}

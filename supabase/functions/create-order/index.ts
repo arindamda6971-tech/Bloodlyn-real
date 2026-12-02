@@ -4,6 +4,7 @@ import { normalizeCollectionSlot, parseSlotCapacities } from "../_shared/slot-ca
 import { labServesPincode } from "../_shared/service-area.ts";
 import { activeLabOffers, indiaToday, offerApplies, offerSavings } from "../_shared/lab-offers.ts";
 import { deliverToDoctor } from "../_shared/doctor-partner.ts";
+import { bookingCharges } from "../_shared/order-charges.ts";
 import { PAYMENT_DUE } from "../_shared/payment-status.ts";
 
 const corsHeaders = {
@@ -492,12 +493,12 @@ Deno.serve(async (req) => {
     // Flat platform fee controlled by Admin Finance & Revenue. Invalid or
     // unavailable settings intentionally resolve to ₹0.
     let platformFee = 0;
-    // A doctor consultation pays the doctor's fee only: the lab platform fee and the
-    // collection fee are for lab tests.
+    // The same flat platform fee is charged on doctor consultations as on lab tests; the
+    // collection fee is for lab tests only (_shared/order-charges.ts).
     const isDoctorOnly = cartItems.length > 0 && cartItems.every((item) => item.id.startsWith("doc-"));
     try {
       const adminKey = Deno.env.get("ADMIN_SUPABASE_PUBLISHABLE_KEY");
-      if (adminKey && !isDoctorOnly) {
+      if (adminKey) {
         const settingsRes = await fetch(
           "https://yhigcsypzwhbjvaqhhwq.supabase.co/functions/v1/bridge-settings",
           { headers: { apikey: adminKey, Authorization: `Bearer ${adminKey}` } },
@@ -553,8 +554,9 @@ Deno.serve(async (req) => {
       console.log(`Lab offer ${offer.id} (${offer.type}): ₹${savings.discount} off, free collection ${savings.freeCollection}`);
     }
 
-    const netAmount = Math.max(0, serverSubtotal - serverDiscount);
-    const serverTotal = netAmount + collectionFee + platformFee;
+    const charges = bookingCharges({ isDoctorOnly, subtotal: serverSubtotal, discount: serverDiscount, collectionFee, platformFee });
+    const netAmount = charges.net;
+    const serverTotal = charges.total;
     console.log(`Collection fee: ₹${collectionFee}; flat platform fee: ₹${platformFee}; total ₹${serverTotal}`);
 
     // Nothing is paid at booking: the patient pays online after collection (or after the
@@ -1148,7 +1150,9 @@ Deno.serve(async (req) => {
           patient_gender: patientGender ?? null,
           scheduled_at: scheduledAt,
           mode,
-          fee: serverTotal,
+          // The doctor's own fee only: the platform fee is BloodLyn's and stays hidden
+          // from doctors, as it does from labs.
+          fee: charges.doctorFee,
           symptoms: reason || specialInstructions,
         };
 

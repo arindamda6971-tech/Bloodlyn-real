@@ -20,6 +20,7 @@ import { bookingDays, bookingReason, bookingWhen } from "@/lib/doctor-booking";
 import { doctorName, problemsFor, specialtyByKey, specialtyOf, type ConsultType } from "@/lib/doctor-finder";
 import { sanitizeBloodPressure, sanitizeBloodSugar } from "@/utils/inputSanitizers";
 import { MODES, feeOf } from "@/components/doctors/consultModes";
+import { usePlatformFeeFlat } from "@/hooks/usePlatformFee";
 
 export interface BookDoctorState {
   doctor: Doctor;
@@ -59,6 +60,8 @@ const BookDoctorScreen = () => {
   // booking again (another family member, or after cancelling) is a new one. The server
   // refuses a second open booking for the same person, doctor and day.
   const attemptKey = useRef(crypto.randomUUID());
+  // The same flat platform fee as lab tests; the server charges it whatever this shows.
+  const platformFee = usePlatformFeeFlat();
 
   useEffect(() => {
     if (!state?.doctor) navigate("/doctor-consult", { replace: true });
@@ -68,6 +71,7 @@ const BookDoctorScreen = () => {
   const { doctor } = state;
   const offered = (["video", "audio"] as const).filter((t) => feeOf(doctor, t) > 0);
   const fee = feeOf(doctor, type);
+  const total = fee + platformFee;
   const specialty = specialtyByKey(state.specialty) ?? specialtyOf(doctor);
   const suggestions = problemsFor(state.specialty, doctor);
   const isToday = true;
@@ -118,7 +122,7 @@ const BookDoctorScreen = () => {
           scheduledTimeSlot: bookingWhen(isToday),
           subtotal: fee,
           discount: 0,
-          total: fee,
+          total,
           paymentMethod: "cod",
           patientName: patient.name,
           patientAge: Number.isFinite(age) && age >= 0 && age <= 120 ? age : null,
@@ -305,6 +309,16 @@ const BookDoctorScreen = () => {
             <span className="text-muted-foreground">Consultation fee</span>
             <span className="font-bold tabular-nums text-foreground">₹{fee}</span>
           </div>
+          {platformFee > 0 && (
+            <div className="mt-1.5 flex items-center justify-between text-sm">
+              <span className="text-muted-foreground">Platform fee</span>
+              <span className="font-bold tabular-nums text-foreground">₹{platformFee}</span>
+            </div>
+          )}
+          <div className="mt-2 flex items-center justify-between border-t border-border pt-2 text-sm">
+            <span className="font-bold text-foreground">Total</span>
+            <span className="font-black tabular-nums text-foreground">₹{total}</span>
+          </div>
           <div className="mt-2 flex items-center justify-between border-t border-dashed border-border pt-2 text-sm">
             <span className="font-bold text-foreground">Pay now</span>
             <span className="font-black tabular-nums text-emerald-600">₹0</span>
@@ -327,7 +341,7 @@ const BookDoctorScreen = () => {
             <p className="truncate text-[11px] font-semibold capitalize text-muted-foreground">
               {patient.name} · {dayText}
             </p>
-            <p className="text-lg font-black tabular-nums text-foreground">₹{fee}</p>
+            <p className="text-lg font-black tabular-nums text-foreground">₹{total}</p>
           </div>
           <Button className="h-12 rounded-2xl px-6 text-[15px] font-bold" disabled={placing} onClick={confirm}>
             {placing ? <Loader2 className="h-4 w-4 animate-spin" /> : "Confirm booking"}

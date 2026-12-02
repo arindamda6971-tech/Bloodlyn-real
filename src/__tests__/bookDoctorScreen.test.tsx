@@ -5,6 +5,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke } } }));
+// The platform fee Admin sets (the same one lab tests pay).
+const platform = vi.hoisted(() => ({ fee: 0 }));
+vi.mock("@/hooks/usePlatformFee", () => ({ usePlatformFeeFlat: () => platform.fee }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "patient-1" } }) }));
 vi.mock("@/components/layout/MobileLayout", () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
@@ -56,6 +59,24 @@ describe("Book doctor screen", () => {
   beforeEach(() => {
     invoke.mockReset();
     invoke.mockResolvedValue({ data: { orderId: "order-9" }, error: null });
+    platform.fee = 0;
+  });
+
+  it("adds the platform fee to the bill, as lab tests pay it", async () => {
+    platform.fee = 20;
+    renderScreen();
+    expect(screen.getByText("Platform fee")).toBeInTheDocument();
+    expect(screen.getByText("₹20")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Confirm booking"));
+    await screen.findByText("appointment page");
+    const body = sentBody();
+    // The server works out the real total; the app's own matches it.
+    expect(body.total).toBe(body.subtotal + 20);
+  });
+
+  it("shows no platform fee line while Admin's fee is ₹0", () => {
+    renderScreen();
+    expect(screen.queryByText("Platform fee")).toBeNull();
   });
 
   it("has no day or time to pick: the doctor calls shortly", () => {

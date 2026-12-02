@@ -12,6 +12,9 @@ export interface OrderData {
   total: number;
   subtotal: number;
   discount: number | null;
+  /** BloodLyn's flat platform fee charged on this booking (₹0 on older ones). */
+  platform_fee?: number | null;
+  collection_fee?: number | null;
   created_at: string;
   /** When each step happened (stamped by the database: stamp_order_step_times). */
   accepted_at?: string | null;
