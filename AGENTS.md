@@ -1,5 +1,7 @@
 # Project architecture rules
 
+- Doctor-rating saves must return the saved rating before showing success and updating the order cache, because an update affecting no rows is not proof of persistence.
+
 - Keep the cached Home viewport on one stable compositor layer, pause its CSS animations while inactive or transitioning, and skip offscreen section painting; preserve visibility before paint so Home navigation does not flash or rasterize every card during a slide.
 
 - Complete BP/ECG orders through a dedicated authenticated confirmation endpoint after service-partner assignment, because on-site vitals need no report-upload stage and blood-test confirmation must remain unchanged.

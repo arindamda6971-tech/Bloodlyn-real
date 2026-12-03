@@ -21,7 +21,7 @@ const savedCache = () => localStorage.getItem(QUERY_CACHE_KEY) ?? "";
 async function savedLikeTheApp() {
   const queryClient = new QueryClient();
   const persister = createSyncStoragePersister({ storage: localStorage, key: QUERY_CACHE_KEY, throttleTime: 5 });
-  const [unsubscribe, restored] = persistQueryClient({ queryClient, persister, maxAge: 60_000, buster: "test" });
+  const [unsubscribe, restored] = persistQueryClient({ queryClient: queryClient as unknown as Parameters<typeof persistQueryClient>[0]["queryClient"], persister, maxAge: 60_000, buster: "test" });
   await restored;
   return { queryClient, unsubscribe };
 }

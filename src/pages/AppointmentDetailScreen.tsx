@@ -201,20 +201,32 @@ const AppointmentDetailScreen = () => {
   };
 
   const submitRating = async () => {
-    if (!stars || rating) return;
+    if (!stars || rating || status !== "completed" || order.consult_rating) return;
     setRating(true);
-    const { error } = await supabase
-      .from("orders")
-      .update({ consult_rating: stars, consult_review: review.trim() || null, consult_rated_at: new Date().toISOString() } as never)
-      .eq("id", order.id);
-    setRating(false);
-    if (error) {
+    try {
+      const { data: auth, error: authError } = await supabase.auth.getUser();
+      if (authError || !auth.user) throw new Error("Please sign in again to rate your consultation.");
+      const { data: saved, error } = await supabase
+        .from("orders")
+        .update({ consult_rating: stars, consult_review: review.trim() || null, consult_rated_at: new Date().toISOString() })
+        .eq("id", order.id)
+        .eq("user_id", auth.user.id)
+        .select("id, consult_rating, consult_review")
+        .single();
+      // An expired/blocked request can affect zero rows without an update error.
+      // Only show success after the saved rating comes back from the server.
+      if (error || !saved || saved.consult_rating !== stars) throw error || new Error("Rating was not saved");
+      queryClient.setQueriesData<{ order: typeof order }>({ queryKey: ["order", id] }, (cached) =>
+        cached ? { ...cached, order: { ...cached.order, consult_rating: saved.consult_rating, consult_review: saved.consult_review } } : cached
+      );
+      toast.success("Thanks for rating your consultation");
+      refresh();
+    } catch (error) {
       console.error("Couldn't save the rating", error);
       toast.error("Couldn't save your rating. Please try again.");
-      return;
+    } finally {
+      setRating(false);
     }
-    toast.success("Thanks for rating your consultation");
-    refresh();
   };
 
   return (
@@ -325,46 +337,6 @@ const AppointmentDetailScreen = () => {
           )}
         </section>
 
-        {status === "completed" && (
-          <section className="rounded-3xl border border-border/60 bg-card p-4 shadow-sm">
-            {order.consult_rating ? (
-              <>
-                <p className="text-sm font-bold text-foreground">Your rating</p>
-                <div className="mt-2 flex items-center gap-1" aria-label={`You rated ${order.consult_rating} out of 5`}>
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <Star key={n} className={`h-6 w-6 ${n <= order.consult_rating! ? "fill-amber-400 text-amber-400" : "text-muted-foreground/30"}`} />
-                  ))}
-                </div>
-                {order.consult_review && <p className="mt-2 text-sm leading-snug text-muted-foreground">{order.consult_review}</p>}
-              </>
-            ) : (
-              <>
-                <p className="text-sm font-bold text-foreground">How was your consultation with {doctor}?</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">Your rating helps other patients choose a doctor.</p>
-                <div className="mt-3 flex items-center gap-1.5">
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <button key={n} type="button" aria-label={`${n} star${n > 1 ? "s" : ""}`} aria-pressed={stars === n} onClick={() => setStars(n)} className="p-1 transition-transform active:scale-90">
-                      <Star className={`h-8 w-8 ${n <= stars ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40"}`} />
-                    </button>
-                  ))}
-                </div>
-                {stars > 0 && (
-                  <>
-                    <Textarea
-                      value={review}
-                      onChange={(e) => setReview(e.target.value.slice(0, 500))}
-                      placeholder="Anything to add? (optional)"
-                      className="mt-3 min-h-[72px] rounded-2xl text-sm"
-                    />
-                    <Button className="mt-3 h-11 w-full rounded-2xl" disabled={rating} onClick={submitRating}>
-                      {rating ? <Loader2 className="h-4 w-4 animate-spin" /> : "Submit rating"}
-                    </Button>
-                  </>
-                )}
-              </>
-            )}
-          </section>
-        )}
 
         <section className="divide-y divide-border/60 rounded-3xl border border-border/60 bg-card px-4 shadow-sm">
           <div className="grid grid-cols-2 gap-3 py-3.5">
@@ -428,6 +400,48 @@ const AppointmentDetailScreen = () => {
             Cancel appointment
           </Button>
         )}
+
+        {status === "completed" && (
+          <section className="rounded-3xl border border-border/60 bg-card p-4 shadow-sm">
+            {order.consult_rating ? (
+              <>
+                <p className="text-sm font-bold text-foreground">Your rating</p>
+                <div className="mt-2 flex items-center gap-1" aria-label={`You rated ${order.consult_rating} out of 5`}>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <Star key={n} className={`h-6 w-6 ${n <= (order.consult_rating ?? 0) ? "fill-warning text-warning" : "text-muted-foreground/30"}`} />
+                  ))}
+                </div>
+                {order.consult_review && <p className="mt-2 text-sm leading-snug text-muted-foreground">{order.consult_review}</p>}
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-bold text-foreground">How was your consultation with {doctor}?</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">Your rating helps other patients choose a doctor.</p>
+                <div className="mt-3 flex items-center gap-1.5">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <Button key={n} type="button" variant="ghost" size="icon" aria-label={`${n} star${n > 1 ? "s" : ""}`} aria-pressed={stars === n} disabled={rating} onClick={() => setStars(n)} className="h-10 w-10 p-1 transition-transform active:scale-90">
+                      <Star className={`h-8 w-8 ${n <= stars ? "fill-warning text-warning" : "text-muted-foreground/40"}`} />
+                    </Button>
+                  ))}
+                </div>
+                {stars > 0 && (
+                  <>
+                    <Textarea
+                      value={review}
+                      onChange={(e) => setReview(e.target.value.slice(0, 500))}
+                      placeholder="Anything to add? (optional)"
+                      className="mt-3 min-h-[72px] rounded-2xl text-sm"
+                    />
+                    <Button className="mt-3 h-11 w-full rounded-2xl" disabled={rating} onClick={submitRating}>
+                      {rating ? <Loader2 className="h-4 w-4 animate-spin" /> : "Submit rating"}
+                    </Button>
+                  </>
+                )}
+              </>
+            )}
+          </section>
+        )}
+
       </div>
 
       <AlertDialog open={confirmCancel} onOpenChange={(open) => !cancelling && setConfirmCancel(open)}>
