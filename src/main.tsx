@@ -3,7 +3,7 @@ import App from "./App.tsx";
 import "./index.css";
 import { App as CapacitorApp } from '@capacitor/app';
 import { SplashScreen } from '@capacitor/splash-screen';
-import { onAppReady, openingAnimationWillShow } from "./lib/boot";
+import { onAppReady } from "./lib/boot";
 import { installErrorReporting } from "./lib/reportError";
 
 // Hear about a crash in a patient's browser instead of waiting for them to ring.
@@ -60,20 +60,11 @@ function setupMemoryManagement() {
 runOneTimeCacheMigration();
 setupMemoryManagement();
 
-// Remove the HTML opening cover (index.html #bl-opening) once React has painted.
-// On a session's first launch AppOpeningAnimation plays the exit itself, so this
-// only acts on re-opens — or as a last-resort safety net (`force`).
-function hideBootLoader(force = false) {
-  if (openingAnimationWillShow && !force) return;
-  const loader = document.getElementById("bl-opening");
-  if (!loader) return;
-  loader.style.transition = "opacity 220ms ease";
-  loader.style.opacity = "0";
-  loader.style.pointerEvents = "none";
-  setTimeout(() => {
-    if (loader.parentNode) loader.remove();
-    SplashScreen.hide().catch(() => {});
-  }, 230);
+// Remove the still opening cover (index.html #bl-opening) at once, with no fade,
+// as soon as the first real screen has painted.
+function hideBootLoader() {
+  document.getElementById("bl-opening")?.remove();
+  SplashScreen.hide().catch(() => {});
 }
 
 createRoot(document.getElementById("root")!).render(<App />);
@@ -91,4 +82,4 @@ onAppReady(() => {
   setTimeout(run, 150);
 });
 // Safety cap: never leave the user stranded on the cover, even if React fails.
-setTimeout(() => hideBootLoader(true), 6000);
+setTimeout(hideBootLoader, 6000);

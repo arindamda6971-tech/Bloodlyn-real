@@ -9,7 +9,7 @@ const LEGACY_LAST_ROUTE_KEY = "bloodlyn_last_route";
 /**
  * Silent Auth Gateway for Route "/".
  * Seamlessly resolves destination (/home, /login, or /onboarding)
- * in the background while AppOpeningAnimation provides the brand experience.
+ * in the background while the still opening logo (index.html) covers the screen.
  */
 const SplashScreen = () => {
   const navigate = useNavigate();

@@ -38,7 +38,6 @@ function fillThePhone(queryClient?: QueryClient) {
   // The phone's own settings, not the patient's.
   localStorage.setItem("bloodlyn-theme", "dark");
   localStorage.setItem("bloodlyn-onboarded", "true");
-  sessionStorage.setItem("bl_opening_shown", "1");
 }
 
 const personalLeft = () =>
@@ -92,7 +91,6 @@ describe("forgetting a signed-out patient", () => {
     forgetSignedInData();
     expect(localStorage.getItem("bloodlyn-theme")).toBe("dark");
     expect(localStorage.getItem("bloodlyn-onboarded")).toBe("true");
-    expect(sessionStorage.getItem("bl_opening_shown")).toBe("1");
   });
 });
 

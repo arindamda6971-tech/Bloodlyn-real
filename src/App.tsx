@@ -45,11 +45,10 @@ import PageTransition from "@/components/PageTransition";
 import PersistentBottomNavigation from "@/components/layout/PersistentBottomNavigation";
 import { ScreenPathContext } from "@/components/layout/screen-path-context";
 import OfflineBanner from "@/components/OfflineBanner";
-import AppOpeningAnimation from "@/components/AppOpeningAnimation";
 import DataWarmup from "@/components/DataWarmup";
 import NativeChrome from "@/components/NativeChrome";
 import LocationCheckScreen from "./pages/LocationCheckScreen";
-import { useEffect, useMemo, useState, useCallback, memo, type ComponentType } from "react";
+import { useEffect, useMemo, useState, memo, type ComponentType } from "react";
 import { useAppLifecycle } from "@/hooks/useAppLifecycle";
 import { IncomingCallListener } from "@/components/IncomingCallListener";
 import { CollectionCallListener } from "@/components/CollectionCallListener";
@@ -303,21 +302,10 @@ export const AnimatedRoutes = () => {
     isTab ? { [location.pathname]: location } : {}
   );
   const [currentTab, setCurrentTab] = useState<string | null>(isTab ? location.pathname : null);
-  const [showAppSplash, setShowAppSplash] = useState(() => {
-    if (typeof window === "undefined") return false;
-    return !sessionStorage.getItem("bl_opening_shown");
-  });
 
   // iOS-style: taps on a screen that is still sliding in are ignored (see installTapGuard).
   // Off in unit tests, which tap in the same millisecond they navigate.
   useEffect(() => (import.meta.env.MODE === "test" ? undefined : installTapGuard()), []);
-
-  const handleSplashComplete = useCallback(() => {
-    try {
-      sessionStorage.setItem("bl_opening_shown", "1");
-    } catch {}
-    setShowAppSplash(false);
-  }, []);
 
   if (isTab && tabLocations[location.pathname] !== location) {
     setTabLocations((prev) => ({ ...prev, [location.pathname]: location }));
@@ -337,9 +325,6 @@ export const AnimatedRoutes = () => {
 
   return (
     <>
-      {showAppSplash && (
-        <AppOpeningAnimation onComplete={handleSplashComplete} />
-      )}
       {/* Home first: other tabs and pushed screens stack above it. */}
       {Object.keys(TAB_SCREENS).map((path) =>
         tabLocations[path] ? (

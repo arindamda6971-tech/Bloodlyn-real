@@ -4,7 +4,7 @@ import { SplashScreen } from '@capacitor/splash-screen';
 import { Capacitor } from '@capacitor/core';
 import { Network } from '@capacitor/network';
 import { onlineManager } from '@tanstack/react-query';
-import { onAppReady, openingAnimationWillShow } from '@/lib/boot';
+import { onAppReady } from '@/lib/boot';
 
 /**
  * Manages app-wide lifecycle events for native platforms.
@@ -43,17 +43,15 @@ export const useAppLifecycle = () => {
     // SplashScreen.show() here used to put up a *second*, differently sized
     // full-screen splash image on top of it, causing a visible logo "blink".
     //
-    // Fallback hide once the first real screen is ready, for launches that skip
-    // AppOpeningAnimation (which normally hides the splash itself).
+    // index.html hides it once its still logo is painted; this is the fallback
+    // once the first real screen is ready.
     let hidden = false;
     const hide = () => {
       if (hidden) return;
       hidden = true;
       SplashScreen.hide();
     };
-    const offReady = openingAnimationWillShow
-      ? () => {}
-      : onAppReady(() => requestAnimationFrame(() => requestAnimationFrame(hide)));
+    const offReady = onAppReady(() => requestAnimationFrame(() => requestAnimationFrame(hide)));
     // Safety net so the splash can never get stuck.
     const timer = setTimeout(hide, 3000);
 

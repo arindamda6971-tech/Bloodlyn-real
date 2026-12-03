@@ -30,9 +30,6 @@ const PERSONAL_KEYS = new Set([
 ]);
 const PERSONAL_PREFIXES = ["BloodLyn_cart_items", "bloodlyn_service_pincode_", "location_checked_", "bloodlyn-family-members"];
 
-// Kept across sign-outs: it only says the opening animation has played in this tab.
-const KEEP_IN_SESSION = new Set(["bl_opening_shown"]);
-
 let forgottenThisVisit = false;
 
 const isPersonal = (key: string) => PERSONAL_KEYS.has(key) || PERSONAL_PREFIXES.some((prefix) => key.startsWith(prefix));
@@ -48,7 +45,7 @@ export function forgetSignedInData(queryClient?: QueryClient | null): void {
     // Storage can be unavailable (private mode, quota); memory is already clear.
   }
   try {
-    for (const key of Object.keys(sessionStorage)) if (!KEEP_IN_SESSION.has(key)) sessionStorage.removeItem(key);
+    sessionStorage.clear(); // nothing in it outlives the person signed in
   } catch {
     // As above.
   }

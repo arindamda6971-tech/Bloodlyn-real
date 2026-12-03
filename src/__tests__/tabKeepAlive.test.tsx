@@ -9,7 +9,6 @@ const stats = vi.hoisted(() => ({ mounts: {} as Record<string, number>, renders:
 
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "user-1" }, loading: false, supabaseUserId: "user-1" }) }));
 vi.mock("@/components/ProtectedRoute", () => ({ default: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
-vi.mock("@/components/AppOpeningAnimation", () => ({ default: () => null }));
 
 const makeScreen = (name: string) => () => {
   const React = require("react") as typeof import("react");
