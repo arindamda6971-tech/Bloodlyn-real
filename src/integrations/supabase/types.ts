@@ -695,6 +695,42 @@ export type Database = {
           },
         ]
       }
+      order_service_ratings: {
+        Row: {
+          created_at: string
+          id: string
+          order_id: string
+          rating: number
+          review: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          order_id: string
+          rating: number
+          review?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          order_id?: string
+          rating?: number
+          review?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_service_ratings_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       orders: {
         Row: {
           accepted_at: string | null
@@ -2052,6 +2088,10 @@ export type Database = {
         Returns: boolean
       }
       new_collection_code: { Args: Record<PropertyKey, never>; Returns: string }
+      order_belongs_to_user: {
+        Args: { _order_id: string; _user_id: string }
+        Returns: boolean
+      }
       profile_phone: { Args: { raw: string }; Returns: string }
       register_push_device: {
         Args: { _app_version?: string; _platform?: string; _token: string }
