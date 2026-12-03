@@ -716,6 +716,7 @@ export type Database = {
           escalated_at: string | null
           escalation_comment: string | null
           family_member_id: string | null
+          visit_group_id: string | null
           id: string
           is_escalated: boolean
           lab_amount: number | null
@@ -769,6 +770,7 @@ export type Database = {
           escalated_at?: string | null
           escalation_comment?: string | null
           family_member_id?: string | null
+          visit_group_id?: string | null
           id?: string
           is_escalated?: boolean
           lab_amount?: number | null
@@ -820,6 +822,7 @@ export type Database = {
           escalated_at?: string | null
           escalation_comment?: string | null
           family_member_id?: string | null
+          visit_group_id?: string | null
           id?: string
           is_escalated?: boolean
           lab_amount?: number | null

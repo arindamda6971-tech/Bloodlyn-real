@@ -710,6 +710,7 @@ const TrackingScreen = () => {
           currentDate={order.scheduled_date}
           currentSlot={order.scheduled_time_slot}
           alreadyRescheduled={rescheduleUsed}
+          sharedVisit={!!(order as { visit_group_id?: string | null }).visit_group_id}
           onSuccess={(mode) => {
             queryClient.invalidateQueries({ queryKey: ["order", order.id] });
             if (mode === "cancelled") {

@@ -248,6 +248,19 @@ const BookingsScreen = () => {
     );
   };
 
+  // People collected on the same home visit as each order (other than its own person).
+  const visitCompanions = useMemo(() => {
+    const byVisit = new Map<string, Order[]>();
+    for (const order of orders) {
+      const visit = (order as { visit_group_id?: string | null }).visit_group_id;
+      if (visit && order.status !== "cancelled") byVisit.set(visit, [...(byVisit.get(visit) ?? []), order]);
+    }
+    return (order: Order) => {
+      const visit = (order as { visit_group_id?: string | null }).visit_group_id;
+      return visit ? (byVisit.get(visit) ?? []).filter((other) => other.id !== order.id).length : 0;
+    };
+  }, [orders]);
+
   const renderOrderCard = (order: Order, index: number) => {
     if (isDoctorOrder(order)) return renderConsultCard(order, index);
     const BP_RE = /(?:home\s*bp|bp\s*check|blood\s*pressure)/i;
@@ -308,6 +321,11 @@ const BookingsScreen = () => {
               </h3>
               <p className="flex items-center gap-1 text-xs text-muted-foreground mt-0.5 truncate">
                 <User className="w-3 h-3 shrink-0" /> {patientName}
+                {visitCompanions(order) > 0 && (
+                  <span className="ml-1 shrink-0 rounded-full bg-primary/10 px-1.5 py-px text-[10px] font-bold text-primary">
+                    Same visit as {visitCompanions(order)} {visitCompanions(order) === 1 ? "other" : "others"}
+                  </span>
+                )}
               </p>
             </div>
             <span className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap ${statusInfo.tone}`}>

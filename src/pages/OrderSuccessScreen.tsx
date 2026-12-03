@@ -46,6 +46,9 @@ interface BookingState {
   selectedLabName?: string;
   selectedLabId?: string;
   orderAddressString?: string;
+  /** A visit for several people (src/lib/visit-patients.ts). */
+  visitPeople?: Array<{ key: string; name: string; phone?: string }>;
+  visitOrders?: Array<{ orderId: string; orderNumber?: string | null; patientName: string }> | null;
 }
 
 /** "8575575757" → "85755 75757" */
@@ -197,7 +200,12 @@ const OrderSuccessScreen = () => {
                   {labName}
                 </DetailRow>
               )}
-              {bookingState?.patientName && (
+              {bookingState?.visitPeople?.length ? (
+                <DetailRow icon={User} label={`${bookingState.visitPeople.length} people, one visit`}>
+                  {bookingState.visitPeople.map((person) => person.name).join(", ")}
+                  <p className="mt-0.5 text-[12px] font-normal text-muted-foreground">Each person has their own order and report.</p>
+                </DetailRow>
+              ) : bookingState?.patientName && (
                 <DetailRow icon={User} label="Patient">
                   {bookingState.patientName}
                   {bookingState.patientPhone && <span className="tabular-nums"> · {formatPhone(bookingState.patientPhone)}</span>}
@@ -218,10 +226,13 @@ const OrderSuccessScreen = () => {
                     {items.length > 1 ? `Tests booked (${items.length})` : "Test booked"}
                   </p>
                   <ul className="mt-1">
-                    {items.map((item) => {
-                      const meta = testSampleLine({ ...item, sampleType: testSample(item.name, item.sampleType) });
+                    {items.map((item, index) => {
+                      const person = bookingState?.visitPeople?.find((p) => p.key === (item as { patientKey?: string }).patientKey);
+                      const meta = [person ? `For ${person.name}` : null, testSampleLine({ ...item, sampleType: testSample(item.name, item.sampleType) })]
+                        .filter(Boolean)
+                        .join(" · ");
                       return (
-                        <li key={item.id} className="flex items-start justify-between gap-4 pt-3">
+                        <li key={`${item.id}-${index}`}className="flex items-start justify-between gap-4 pt-3">
                           <div className="flex min-w-0 gap-3">
                             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0841D4]/[0.08] dark:bg-white/[0.06]">
                               <FlaskConical className="h-4 w-4 text-[#0841D4] dark:text-[#46B2FF]" />

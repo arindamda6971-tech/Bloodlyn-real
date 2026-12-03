@@ -5,6 +5,7 @@ import {
   addDays, istToday, nextRescheduleDate, RESCHEDULE_DAYS_AHEAD, rescheduleSearchStart, rescheduleTargetProblem, type LabDays,
 } from "../_shared/booking-window.ts";
 import { fetchLabSchedule } from "../_shared/partner-schedule.ts";
+import { bookedVisitsBySlot } from "../_shared/visit.ts";
 
 const ALREADY_RESCHEDULED = "This booking has already been rescheduled once. You can still cancel it.";
 
@@ -41,7 +42,7 @@ Deno.serve(async (req) => {
     if (targetProblem) return json({ error: targetProblem, code: "invalid_target" }, 400);
 
     const admin = createClient(url, service);
-    const { data: order } = await admin.from("orders").select("vendor_id,status,scheduled_date,reschedule_count").eq("id", orderId).eq("user_id", userId).maybeSingle();
+    const { data: order } = await admin.from("orders").select("id,visit_group_id,vendor_id,status,scheduled_date,reschedule_count").eq("id", orderId).eq("user_id", userId).maybeSingle();
     if (!order?.vendor_id) return json({ error: "Order or Partner lab not found" }, 404);
     if (String(order.status).toLowerCase() === "cancelled") return json({ error: "Cancelled orders cannot be rescheduled" }, 409);
     // A booking moves once; the database refuses a second move too (under a row lock).
@@ -57,23 +58,15 @@ Deno.serve(async (req) => {
     // booking may move to (the next open day with a free time) can be checked.
     const searchStart = rescheduleSearchStart(order.scheduled_date);
     const searchEnd = addDays(istToday(), RESCHEDULE_DAYS_AHEAD);
+    // Places are counted by visit; this booking's own visit (everyone on it moves together) is left out.
     const { data: booked, error: bookedError } = await admin
       .from("orders")
-      .select("scheduled_date,scheduled_time_slot,status")
+      .select("id,visit_group_id,scheduled_date,scheduled_time_slot,status")
       .eq("vendor_id", order.vendor_id)
-      .neq("id", orderId)
       .gte("scheduled_date", searchStart)
       .lte("scheduled_date", searchEnd);
     if (bookedError) return unavailable();
-    const bookedCount: Record<string, number> = {};
-    for (const other of booked ?? []) {
-      if (String(other.status ?? "").toLowerCase() === "cancelled") continue;
-      const otherSlot = normalizeCollectionSlot(other.scheduled_time_slot);
-      if (otherSlot && other.scheduled_date) {
-        const key = `${String(other.scheduled_date).slice(0, 10)}|${otherSlot.id}`;
-        bookedCount[key] = (bookedCount[key] ?? 0) + 1;
-      }
-    }
+    const bookedCount = bookedVisitsBySlot(booked ?? [], order.visit_group_id || order.id);
     const capacitiesOn = (date: string) => {
       const row = rows.find((r) => r.day_of_week === new Date(`${date}T12:00:00+05:30`).getUTCDay());
       return row?.is_open === true ? parseSlotCapacities(row.slot_capacities) : null;

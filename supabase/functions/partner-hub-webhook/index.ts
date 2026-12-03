@@ -385,6 +385,11 @@ Deno.serve(async (req) => {
       customer_longitude: addressLongitude,
       customer_address_details: addressDetails,
       created_at: order.created_at,
+      // A home visit for several people: each person is an order of their own, and the
+      // portal shows the orders sharing visit_group_id as one tile.
+      visit_group_id: (order as any).visit_group_id ?? null,
+      visit_size: Number((payload as any).record?.visit_size) || null,
+      visit_people: Array.isArray((payload as any).record?.visit_people) ? (payload as any).record.visit_people : null,
 
 
     };

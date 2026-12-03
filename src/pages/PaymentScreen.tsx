@@ -24,6 +24,7 @@ import {
 } from "../../supabase/functions/_shared/lab-offers";
 import { simplifyTestName } from "@/utils/simplify-test-name";
 import { checkoutKeyFor, isCheckoutPlaced } from "@/lib/checkout-key";
+import type { VisitPerson } from "@/lib/visit-patients";
 
 interface PaymentState {
   cartItems: Array<{
@@ -38,7 +39,11 @@ interface PaymentState {
     vendorId?: string;
     category?: string;
     kind?: "test" | "package";
+    /** A visit for several people: whose test this line is. */
+    patientKey?: string;
   }>;
+  /** Two or more people on one home visit (src/lib/visit-patients.ts). */
+  visitPeople?: VisitPerson[];
 
   addressId?: string | null;
   scheduledDate?: string | null;
@@ -180,8 +185,11 @@ const PaymentScreen = () => {
     return () => { cancelled = true; };
   }, [orderLabId]);
 
-  const bpAddonActive = bpAddonPrice !== null && bpAddonSelected;
-  const ecgAddonActive = ecgAddonPrice !== null && ecgAddonSelected;
+  // A visit for several people books lab tests only, so the add-ons aren't offered on it.
+  const visitPeople = paymentState?.visitPeople?.length ? paymentState.visitPeople : null;
+  const showAddons = !visitPeople && (bpAddonPrice !== null || ecgAddonPrice !== null);
+  const bpAddonActive = !visitPeople && bpAddonPrice !== null && bpAddonSelected;
+  const ecgAddonActive = !visitPeople && ecgAddonPrice !== null && ecgAddonSelected;
   const effectiveSubtotal = stateSubtotal
     + (bpAddonActive ? (bpAddonPrice || 0) : 0)
     + (ecgAddonActive ? (ecgAddonPrice || 0) : 0);
@@ -447,8 +455,22 @@ const PaymentScreen = () => {
             labId: (item.labId && UUID_RE.test(item.labId)) ? item.labId : (labId || null),
             labName: item.labName || labName,
             vendorId: (item.vendorId && UUID_RE.test(item.vendorId)) ? item.vendorId : resolvedVendorId,
+            ...(visitPeople && item.patientKey ? { patientKey: item.patientKey } : {}),
           };
         }),
+        // Several people on one visit: create-order makes one order for each of them.
+        ...(visitPeople
+          ? {
+              patients: visitPeople.map((person) => ({
+                key: person.key,
+                familyMemberId: person.familyMemberId,
+                name: person.name,
+                age: Number(person.age),
+                gender: person.gender,
+                phone: person.phone,
+              })),
+            }
+          : {}),
 
         addressId: paymentState?.addressId || null,
         scheduledDate: paymentState?.scheduledDate || null,
@@ -566,7 +588,35 @@ const PaymentScreen = () => {
           </div>
           {orderOpen && (
             <div className="mt-3">
-              {paymentState?.patientName && (
+              {visitPeople ? (
+                <div className="space-y-3">
+                  <p className="text-[11px] font-semibold text-muted-foreground">
+                    {visitPeople.length} people, collected in one visit
+                  </p>
+                  {visitPeople.map((person) => {
+                    const lines = (paymentState?.cartItems || []).filter((item) => item.patientKey === person.key);
+                    return (
+                      <div key={person.key} className="rounded-xl border border-border/60 p-3">
+                        <div className="flex items-center gap-2 mb-2">
+                          <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                            <User className="w-3.5 h-3.5 text-primary" />
+                          </div>
+                          <p className="font-bold text-foreground text-sm truncate">{person.name}</p>
+                        </div>
+                        <div className="space-y-1.5">
+                          {lines.map((item) => (
+                            <div key={`${person.key}-${item.id}`} className="flex justify-between items-center gap-3 text-sm">
+                              <span className="text-foreground font-semibold truncate">{simplifyTestName(item.name)}</span>
+                              <span className="text-foreground font-bold tabular-nums shrink-0">₹ {item.price * item.quantity}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+              {!visitPeople && paymentState?.patientName && (
                 <div className="flex items-center gap-2.5 mb-3 pb-3 border-b border-dashed border-border">
                   <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
                     <User className="w-4 h-4 text-primary" />
@@ -578,7 +628,7 @@ const PaymentScreen = () => {
                 </div>
               )}
               <div className="space-y-2">
-                {(paymentState?.cartItems || []).map((item) => (
+                {(visitPeople ? [] : paymentState?.cartItems || []).map((item) => (
                   <div key={item.id} className="flex justify-between items-center gap-3 text-sm">
                     <div className="flex items-center gap-2 flex-1 min-w-0">
                       <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
@@ -593,7 +643,7 @@ const PaymentScreen = () => {
         </motion.div>
 
         {/* Recommended Add-ons Section */}
-        {(bpAddonPrice !== null || ecgAddonPrice !== null) && (
+        {showAddons && (
           <motion.div initial={false} animate={{ opacity: 1, y: 0 }} className="bg-card rounded-2xl border border-border/70 shadow-sm p-4 mb-4">
             <div className="w-full flex items-center justify-between pb-2 border-b border-border/40">
               <h3 className="text-base font-bold text-foreground tracking-tight">Recommended Add-ons</h3>

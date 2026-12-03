@@ -279,6 +279,8 @@ const PaymentProcessingScreen = () => {
           collectionFee: typeof fnData?.collectionFee === "number" ? fnData.collectionFee : successState.collectionFee,
           orderId: fnData?.orderId || null,
           orderNumber: fnData?.orderNumber || null,
+          // A visit for several people: one order per person.
+          visitOrders: Array.isArray(fnData?.orders) ? fnData.orders : null,
         },
       });
     } catch (error: any) {

@@ -24,6 +24,8 @@ interface CancelOrderDialogProps {
   currentSlot?: string | null;
   /** The booking was moved once already; it can still be cancelled, not moved again. */
   alreadyRescheduled?: boolean;
+  /** Part of a visit for several people: a move takes everyone, a cancel only this person. */
+  sharedVisit?: boolean;
   /** notify parent so it can refresh order */
   onSuccess: (mode: "rescheduled" | "cancelled") => void;
 }
@@ -57,6 +59,7 @@ const CancelOrderDialog = ({
   currentDate,
   currentSlot,
   alreadyRescheduled = false,
+  sharedVisit = false,
   onSuccess,
 }: CancelOrderDialogProps) => {
   const [step, setStep] = useState<"choose" | "reschedule" | "cancel">("choose");
@@ -181,7 +184,11 @@ const CancelOrderDialog = ({
                   <span className="flex-1 min-w-0">
                     <span className="block font-semibold text-sm text-foreground">Reschedule</span>
                     <span className="block text-xs text-muted-foreground mt-0.5">
-                      {alreadyRescheduled ? "Already rescheduled once. A booking can be moved only one time." : "Pick another date and time"}
+                      {alreadyRescheduled
+                        ? "Already rescheduled once. A booking can be moved only one time."
+                        : sharedVisit
+                          ? "Moves everyone on this visit to the new time"
+                          : "Pick another date and time"}
                     </span>
                   </span>
                   {!alreadyRescheduled && <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />}
@@ -196,7 +203,9 @@ const CancelOrderDialog = ({
                   </span>
                   <span className="flex-1 min-w-0">
                     <span className="block font-semibold text-sm text-foreground">Cancel booking</span>
-                    <span className="block text-xs text-muted-foreground mt-0.5">The lab will be told</span>
+                    <span className="block text-xs text-muted-foreground mt-0.5">
+                      {sharedVisit ? "Only this person. The others are still collected." : "The lab will be told"}
+                    </span>
                   </span>
                   <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
                 </button>

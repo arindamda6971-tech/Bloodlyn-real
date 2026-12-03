@@ -25,6 +25,7 @@ import { getStoredPrescription } from "@/lib/order-prescription";
 import { useLiveTestRules } from "@/hooks/useLiveTestRules";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatAvailableDays, getCommonSpecializedDays } from "@/lib/test-availability";
+import { expandForVisit, peopleFor, visitSubtotal, type TestPeople, type VisitPerson } from "@/lib/visit-patients";
 
 interface PatientState {
   patientName?: string;
@@ -35,6 +36,8 @@ interface PatientState {
   addressId?: string | null;
   hasVendorLab?: boolean;
   labVendorId?: string | null;
+  visitPeople?: VisitPerson[];
+  testPeople?: TestPeople;
 }
 
 interface DiagnosticCenter {
@@ -56,6 +59,10 @@ const LabSelectionScreen = () => {
   const { items, updateLabForItems, subtotal, currentLabId, currentLabName } = useCart();
 
   const hasVendorLab = patientState.hasVendorLab || !!(currentLabId && currentLabName);
+  // Several people on one visit: each test is paid for once per person taking it.
+  const visitPeople = patientState.visitPeople?.length ? patientState.visitPeople : null;
+  const testPeople = patientState.testPeople ?? {};
+  const headcount = (itemId: string) => (visitPeople ? peopleFor(itemId, visitPeople, testPeople).length : 1);
 
   const [selectedLabId, setSelectedLabId] = useState<string | null>(hasVendorLab ? currentLabId : null);
   const [selectedLabName, setSelectedLabName] = useState<string | null>(hasVendorLab ? currentLabName : null);
@@ -288,7 +295,7 @@ const LabSelectionScreen = () => {
         return name.includes(cartName) || cartName.includes(name);
       });
       if (found) {
-        total += (Number(found.price) || 0) * (item.quantity || 1);
+        total += (Number(found.price) || 0) * (item.quantity || 1) * headcount(item.id);
       }
     });
     return total;
@@ -298,7 +305,7 @@ const LabSelectionScreen = () => {
   const getSelectedLabPrice = (): number | null => {
     if (hasVendorLab) {
       // For vendor labs, use the cart subtotal
-      return subtotal;
+      return visitPeople ? visitSubtotal(items, visitPeople, testPeople) : subtotal;
     }
     if (selectedLabId) {
       const lab = labs.find(l => l.id === selectedLabId);
@@ -344,11 +351,15 @@ const LabSelectionScreen = () => {
     }
 
     const selectedSlot = allSlotItems.find((s) => s.id === selectedTime);
-    const finalSubtotal = hasVendorLab ? subtotal : updatedCartItems.reduce((acc, curr) => acc + curr.price * (curr.quantity || 1), 0);
+    // One line per person taking each test, so payment and create-order see every person.
+    const paymentItems = visitPeople ? expandForVisit(updatedCartItems, visitPeople, testPeople) : updatedCartItems;
+    const finalSubtotal = hasVendorLab && !visitPeople
+      ? subtotal
+      : paymentItems.reduce((acc, curr) => acc + curr.price * (curr.quantity || 1), 0);
 
     navigate("/payment", {
       state: {
-        cartItems: updatedCartItems,
+        cartItems: paymentItems,
         scheduledDate: dates[selectedDate].fullDate,
         scheduledTimeSlot: selectedSlot?.display || selectedTime || "",
         subtotal: finalSubtotal,

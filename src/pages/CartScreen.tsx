@@ -40,6 +40,16 @@ import { isCompleteCollectionAddress } from "@/lib/service-pincode";
 import { collectionAddressProblem } from "@/lib/addressCheck";
 import { addMoreTestsPath } from "@/lib/cart-cleanup";
 import { useLabOpen } from "@/hooks/useLabOpen";
+import {
+  MAX_VISIT_PEOPLE,
+  peopleFor,
+  personProblem,
+  togglePerson,
+  visitProblem,
+  visitSubtotal,
+  type TestPeople,
+  type VisitPerson,
+} from "@/lib/visit-patients";
 import { getPreciseLocation, hasExactLocation, LocationError } from "@/lib/precise-location";
 import {
   AlertDialog,
@@ -120,6 +130,15 @@ const CartScreen = () => {
   const [patientAge, setPatientAge] = useState(saved?.patientAge || "");
   const [patientGender, setPatientGender] = useState(saved?.patientGender || "");
   const [patientPhone, setPatientPhone] = useState(saved?.patientPhone || "");
+  // Others collected on the same visit, and who takes which test (src/lib/visit-patients.ts).
+  const [extraKeys, setExtraKeys] = useState<string[]>(Array.isArray(saved?.extraKeys) ? saved.extraKeys : []);
+  const [testPeople, setTestPeople] = useState<TestPeople>(saved?.testPeople && typeof saved.testPeople === "object" ? saved.testPeople : {});
+  // Details typed in the cart for the others (a saved member or profile may be missing some).
+  type PersonDetails = { name: string; age: string; gender: string; phone: string };
+  const [extraEdits, setExtraEdits] = useState<Record<string, Partial<PersonDetails>>>(
+    saved?.extraEdits && typeof saved.extraEdits === "object" ? saved.extraEdits : {},
+  );
+  const [openExtra, setOpenExtra] = useState<string | null>(null);
 
   // Validation highlight
   const [showValidation, setShowValidation] = useState(false);
@@ -176,8 +195,25 @@ const CartScreen = () => {
       patientGender,
       patientPhone,
       selectedAddressId,
+      extraKeys,
+      testPeople,
+      extraEdits,
     });
-  }, [selectedMemberId, patientName, patientAge, patientGender, patientPhone, selectedAddressId]);
+  }, [selectedMemberId, patientName, patientAge, patientGender, patientPhone, selectedAddressId, extraKeys, testPeople, extraEdits]);
+
+  // The main person can't also be one of the others.
+  useEffect(() => {
+    setExtraKeys((keys) => (keys.includes(selectedMemberId) ? keys.filter((k) => k !== selectedMemberId) : keys));
+  }, [selectedMemberId]);
+
+  // A family member who was deleted leaves the visit.
+  useEffect(() => {
+    if (familyMembers.length === 0) return;
+    setExtraKeys((keys) => {
+      const kept = keys.filter((k) => k === "self" || familyMembers.some((m) => m.id === k));
+      return kept.length === keys.length ? keys : kept;
+    });
+  }, [familyMembers]);
 
   // Clear patient details when cart becomes empty
   useEffect(() => {
@@ -387,6 +423,50 @@ const CartScreen = () => {
     return parts.join(", ");
   };
 
+  // A home visit can take several people when the cart holds only lab tests.
+  const isVisitLine = (item: (typeof items)[number]) =>
+    !item.name.includes(" with ") && !/^(doc|physio|ecg|bp|ai)-/i.test(item.id);
+  const canAddPeople = items.length > 0 && items.every(isVisitLine);
+  const mainPerson: VisitPerson = {
+    key: selectedMemberId,
+    familyMemberId: selectedMemberId === "self" ? null : selectedMemberId,
+    name: patientName.trim(),
+    age: String(patientAge ?? ""),
+    gender: patientGender,
+    phone: patientPhone,
+  };
+  // Saved details first, then anything typed in the cart on top.
+  const extraPeople: VisitPerson[] = !canAddPeople ? [] : extraKeys.flatMap((key): VisitPerson[] => {
+    const member = key === "self" ? null : familyMembers.find((m) => m.id === key);
+    if (key !== "self" && !member) return [];
+    const base: PersonDetails = member
+      ? { name: member.fullName ?? "", age: String(member.age ?? ""), gender: member.gender ?? "", phone: member.phone ?? "" }
+      : { name: selfProfile?.full_name ?? "", age: selfProfile?.age ?? "", gender: selfProfile?.gender ?? "", phone: selfProfile?.phone ?? "" };
+    const edits = extraEdits[key] ?? {};
+    const pick = (field: keyof PersonDetails) => (edits[field] !== undefined ? String(edits[field]) : base[field]);
+    return [{
+      key,
+      familyMemberId: member?.id ?? null,
+      name: pick("name"),
+      age: pick("age").replace(/\D/g, ""),
+      gender: pick("gender"),
+      phone: pick("phone").replace(/\D/g, "").slice(-10),
+    }];
+  });
+  const editExtra = (key: string, field: keyof PersonDetails, value: string) =>
+    setExtraEdits((current) => ({ ...current, [key]: { ...current[key], [field]: value } }));
+  const visitPeople: VisitPerson[] = extraPeople.length > 0 ? [mainPerson, ...extraPeople] : [];
+  const toggleExtra = (key: string) => {
+    setExtraKeys((keys) => {
+      if (keys.includes(key)) return keys.filter((k) => k !== key);
+      if (keys.length + 1 >= MAX_VISIT_PEOPLE) {
+        toast.error(`One visit can take up to ${MAX_VISIT_PEOPLE} people.`);
+        return keys;
+      }
+      return [...keys, key];
+    });
+  };
+
   const handleCheckout = () => {
     if (isCheckingOut) return;
 
@@ -404,8 +484,27 @@ const CartScreen = () => {
 
     if (!isPatientInfoValid) {
       setShowValidation(true);
-      toast.error("Please fill all required fields");
+      if (extraPeople.length > 0 && selectedMemberId === "self" && !patientDetailsValid) {
+        // With others on the visit, "You" are still being tested unless someone else is picked first.
+        toast.error("Add your age, gender and phone", {
+          description: "You are on this booking too. If the test isn't for you, pick one of the others under \"Who is this for?\" instead.",
+        });
+      } else {
+        toast.error("Please fill all required fields");
+      }
       return;
+    }
+
+    if (visitPeople.length > 0) {
+      const problem = visitProblem(items, visitPeople, testPeople);
+      if (problem) {
+        setShowValidation(true);
+        // Open the card of the first person whose details are missing, so it can be filled in here.
+        const incomplete = extraPeople.find((person) => personProblem(person));
+        if (incomplete) setOpenExtra(incomplete.key);
+        toast.error(problem);
+        return;
+      }
     }
 
     if (prescriptionTests.length > 0 && !prescription) {
@@ -451,6 +550,13 @@ const CartScreen = () => {
         addressId: selectedAddressId,
         familyMemberId: assignedMemberId || null,
         hasVendorLab,
+        // Several people on one visit: who they are and which tests each takes.
+        ...(visitPeople.length > 0
+          ? {
+              visitPeople: visitPeople.map((person) => ({ ...person, name: person.name.trim() })),
+              testPeople: Object.fromEntries(items.map((item) => [item.id, peopleFor(item.id, visitPeople, testPeople)])),
+            }
+          : {}),
       },
     });
   };
@@ -525,7 +631,14 @@ const CartScreen = () => {
     item.name.includes(" with ") || item.id.startsWith("doc-") || item.id.startsWith("physio-");
   const serviceItems = items.filter(isServiceItem);
   const testItems = items.filter((item) => !isServiceItem(item));
-  const cartTotal = hasVendorLab ? subtotal : items.reduce((acc, curr) => acc + curr.price * (curr.quantity || 1), 0);
+  const cartTotal = visitPeople.length > 0
+    ? visitSubtotal(items, visitPeople, testPeople)
+    : hasVendorLab ? subtotal : items.reduce((acc, curr) => acc + curr.price * (curr.quantity || 1), 0);
+  const firstName = (person: VisitPerson) => (person.key === "self" ? "You" : person.name.split(/\s+/)[0] || person.name);
+  const extraCandidates = [
+    ...(selectedMemberId !== "self" ? [{ key: "self", label: "You" }] : []),
+    ...familyMembers.filter((m) => m.id !== selectedMemberId).map((m) => ({ key: m.id, label: m.fullName })),
+  ];
   // The patient form stays open until every field is filled; after that a one-line summary is enough.
   const patientDetailsValid =
     patientName.trim().length > 0 &&
@@ -628,10 +741,35 @@ const CartScreen = () => {
                         prescriptionRequired: prescriptionTests.includes(item.name),
                       }}
                     />
+                    {visitPeople.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={`Who takes ${testNameParts(item.name).title}`}>
+                        {visitPeople.map((person) => {
+                          const on = peopleFor(item.id, visitPeople, testPeople).includes(person.key);
+                          return (
+                            <button
+                              key={person.key}
+                              type="button"
+                              aria-pressed={on}
+                              onClick={() => setTestPeople((current) => togglePerson(item.id, person.key, visitPeople, current))}
+                              className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                                on ? "border-primary bg-primary/10 text-primary" : "border-border/70 bg-background text-muted-foreground"
+                              }`}
+                            >
+                              {on && <Check className="h-3 w-3" aria-hidden />}
+                              <span className="max-w-[90px] truncate">{firstName(person)}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                   <div className="flex flex-col items-end gap-1.5 shrink-0">
                     {item.price > 0 && !!item.labId && (
-                      <span className="text-sm font-black text-foreground tabular-nums">₹{item.price}</span>
+                      <span className="text-sm font-black text-foreground tabular-nums">
+                        {visitPeople.length > 0 && peopleFor(item.id, visitPeople, testPeople).length > 1
+                          ? `₹${item.price} × ${peopleFor(item.id, visitPeople, testPeople).length}`
+                          : `₹${item.price}`}
+                      </span>
                     )}
                     <button
                       type="button"
@@ -714,6 +852,11 @@ const CartScreen = () => {
         {/* Patient */}
         <section className="bg-card rounded-2xl border border-border/70 shadow-sm p-4">
           <h3 className="text-sm font-bold text-foreground">Who is this for?</h3>
+          {extraPeople.length > 0 && (
+            <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
+              {selectedMemberId === "self" ? "You" : activeMemberName} {selectedMemberId === "self" ? "are" : "is"} being tested too. Not being tested? Pick one of the others here instead.
+            </p>
+          )}
 
           <div className="flex gap-2 mt-3 overflow-x-auto hide-scrollbar -mx-1 px-1 pb-0.5">
             {[{ id: "self" as string, label: "You" }, ...familyMembers.map((m) => ({ id: m.id, label: m.fullName }))].map((member) => {
@@ -825,6 +968,136 @@ const CartScreen = () => {
               >
                 <Pencil className="w-4 h-4" />
               </button>
+            </div>
+          )}
+
+          {/* Others collected on the same visit: one trip, one collection fee. */}
+          {canAddPeople && (
+            <div className="mt-4 border-t border-dashed border-border pt-3.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <h4 className="text-[13px] font-bold text-foreground">Anyone else at this address?</h4>
+                <span className="shrink-0 text-[11px] font-semibold text-muted-foreground">Up to {MAX_VISIT_PEOPLE} people</span>
+              </div>
+              <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
+                Collected in the same visit, with one collection fee. Each person gets their own report.
+              </p>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                {extraCandidates.map((candidate) => {
+                  const on = extraKeys.includes(candidate.key);
+                  return (
+                    <button
+                      key={candidate.key}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => toggleExtra(candidate.key)}
+                      className={`flex items-center gap-1.5 rounded-full border py-1 pl-1 pr-3 text-xs font-bold transition-colors ${
+                        on ? "border-primary bg-primary text-primary-foreground" : "border-border/70 bg-background text-foreground"
+                      }`}
+                    >
+                      <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-black ${on ? "bg-primary-foreground/20" : "bg-muted text-muted-foreground"}`}>
+                        {on ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+                      </span>
+                      <span className="max-w-[110px] truncate">{candidate.label}</span>
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => navigate("/add-family-member", { state: { returnTo: "/cart" } })}
+                  className="flex items-center gap-1.5 rounded-full border border-dashed border-primary/50 px-3 py-1 text-xs font-bold text-primary"
+                >
+                  <UserPlus className="h-3.5 w-3.5" /> Add family member
+                </button>
+              </div>
+              {extraPeople.length > 0 && (
+                <div className="mt-3 space-y-2">
+                  {extraPeople.map((person) => {
+                    const problem = personProblem(person);
+                    const open = openExtra === person.key || (showValidation && !!problem);
+                    return (
+                      <div
+                        key={person.key}
+                        className={`rounded-xl border p-3 ${problem && showValidation ? "border-destructive/60 bg-destructive/5" : "border-border/60 bg-muted/40"}`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-black text-primary">
+                            {initials(person.name || (person.key === "self" ? "You" : "?"))}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-bold text-foreground">{person.name || (person.key === "self" ? "You" : "Name needed")}</p>
+                            <p className={`truncate text-xs ${problem ? "font-semibold text-destructive" : "text-muted-foreground"}`}>
+                              {problem ?? `${person.age} yrs · ${person.gender} · +91 ${person.phone}`}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={`Edit ${person.name || "this person"}'s details`}
+                            onClick={() => setOpenExtra(openExtra === person.key ? null : person.key)}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-primary active:bg-primary/10"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                        </div>
+                        {open && (
+                          <div className="mt-3 space-y-2.5">
+                            <Input
+                              aria-label="Full name"
+                              placeholder="Full name"
+                              maxLength={80}
+                              value={person.name}
+                              onChange={(e) => editExtra(person.key, "name", e.target.value)}
+                              className={fieldClass(!person.name.trim())}
+                            />
+                            <div className="grid grid-cols-2 gap-2.5">
+                              <Input
+                                aria-label="Age"
+                                placeholder="Age (years)"
+                                inputMode="numeric"
+                                maxLength={3}
+                                value={person.age}
+                                onChange={(e) => editExtra(person.key, "age", sanitizeAge(e.target.value))}
+                                className={fieldClass(!/^\d{1,3}$/.test(person.age) || Number(person.age) < 1 || Number(person.age) > 120)}
+                              />
+                              <Select value={person.gender || undefined} onValueChange={(value) => editExtra(person.key, "gender", value)}>
+                                <SelectTrigger aria-label="Gender" className={fieldClass(!person.gender)}>
+                                  <SelectValue placeholder="Gender" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="Male">Male</SelectItem>
+                                  <SelectItem value="Female">Female</SelectItem>
+                                  <SelectItem value="Other">Other</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                            <div className="relative">
+                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted-foreground">+91</span>
+                              <Input
+                                aria-label="Phone number"
+                                placeholder="10-digit number"
+                                inputMode="numeric"
+                                maxLength={10}
+                                value={person.phone}
+                                onChange={(e) => editExtra(person.key, "phone", sanitizePhone(e.target.value))}
+                                className={`${fieldClass(!/^\d{10}$/.test(person.phone))} pl-12`}
+                              />
+                            </div>
+                            {!problem && (
+                              <Button type="button" variant="outline" className="h-9 w-full rounded-xl" onClick={() => setOpenExtra(null)}>
+                                <Check className="mr-1.5 h-4 w-4" /> Done
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {visitPeople.length > 0 && (
+                <p className="mt-2.5 rounded-xl bg-primary/5 px-3 py-2 text-[11px] font-semibold leading-snug text-primary">
+                  {visitPeople.length} people on this visit. Every test is for everyone; tap the names under a test to change who takes it.
+                </p>
+              )}
             </div>
           )}
         </section>
