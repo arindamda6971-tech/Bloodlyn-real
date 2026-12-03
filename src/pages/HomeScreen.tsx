@@ -183,7 +183,7 @@ const HomeScreen = () => {
           </div>
         ) : diagnosticCenters.length > 0 && (
           <div className="home-render-section mt-6" style={{ contain: "content" }}>
-            <DiagnosticCentersCarousel centers={diagnosticCenters} />
+            <DiagnosticCentersCarousel centers={diagnosticCenters} total={centersData?.length} />
           </div>
         )}
 

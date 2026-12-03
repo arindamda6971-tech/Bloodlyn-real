@@ -190,3 +190,19 @@ describe("Partner labs heart (favorite labs)", () => {
     expect(screen.getByText("Partner labs")).toBeInTheDocument();
   });
 });
+
+describe("Partner labs View all", () => {
+  it("is the same blue pill as Health packages, with every lab at the patient's PIN counted", () => {
+    render(
+      <MemoryRouter>
+        <DiagnosticCentersCarousel
+          centers={CENTERS as unknown as React.ComponentProps<typeof DiagnosticCentersCarousel>["centers"]}
+          total={11}
+        />
+      </MemoryRouter>
+    );
+    const viewAll = screen.getByRole("button", { name: "View all (11)" });
+    expect(viewAll.className).toContain("bg-primary/10");
+    expect(viewAll.className).toContain("rounded-full");
+  });
+});

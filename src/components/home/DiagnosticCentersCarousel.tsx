@@ -24,6 +24,8 @@ interface DiagnosticCenter {
 
 interface DiagnosticCentersCarouselProps {
   centers: DiagnosticCenter[];
+  /** Every lab at the patient's PIN, as View all lists them (Home shows the first few). */
+  total?: number;
 }
 
 const LabCard = memo(({ center, index, cover, favorite, onToggleFavorite }: {
@@ -129,7 +131,7 @@ const LabCard = memo(({ center, index, cover, favorite, onToggleFavorite }: {
 
 LabCard.displayName = "LabCard";
 
-const DiagnosticCentersCarousel = memo(({ centers }: DiagnosticCentersCarouselProps) => {
+const DiagnosticCentersCarousel = memo(({ centers, total }: DiagnosticCentersCarouselProps) => {
   const navigate = useNavigate();
   const { isFavorite, toggleFavorite, favoriteLabIds, isReady } = useFavoriteLabs();
 
@@ -205,11 +207,12 @@ const DiagnosticCentersCarousel = memo(({ centers }: DiagnosticCentersCarouselPr
           </div>
           <h2 className="text-[19px] font-extrabold text-foreground tracking-tight">Partner labs</h2>
         </div>
+        {/* Same pill as Health packages' View all. */}
         <button
           onClick={() => navigate('/partner-labs')}
-          className="text-primary text-xs font-bold hover:opacity-70 transition-opacity"
+          className="text-primary text-xs font-black bg-primary/10 px-3 py-1.5 rounded-full active:scale-95 transition-transform"
         >
-          View all
+          View all ({total ?? centers.length})
         </button>
       </div>
 
