@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { COLLECTION_SLOTS, normalizeCollectionSlot, parseSlotCapacities } from "../_shared/slot-capacity.ts";
+import { bookedVisitsBySlot } from "../_shared/visit.ts";
 
 // Edge function: fetch lab_time_slots rows from the Partner Supabase project.
 // Public read (no auth required); caller passes ?lab_user_id=<uuid>.
@@ -80,22 +81,17 @@ Deno.serve(async (req) => {
     });
     const localUrl = Deno.env.get("SUPABASE_URL");
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    const bookedByDateSlot: Record<string, number> = {};
+    // A visit for several people takes one place in a slot, like a one-person booking.
+    let bookedByDateSlot: Record<string, number> = {};
     if (localUrl && serviceKey) {
       const admin = createClient(localUrl, serviceKey);
       const { data: bookedOrders, error: bookedError } = await admin
         .from("orders")
-        .select("scheduled_date,scheduled_time_slot,status")
+        .select("id,visit_group_id,scheduled_date,scheduled_time_slot,status")
         .eq("vendor_id", labUserId)
         .in("scheduled_date", dates);
       if (bookedError) throw bookedError;
-      for (const order of bookedOrders ?? []) {
-        if (String(order.status ?? "").toLowerCase() === "cancelled") continue;
-        const slot = normalizeCollectionSlot(order.scheduled_time_slot);
-        if (!slot || !order.scheduled_date) continue;
-        const key = `${String(order.scheduled_date).slice(0, 10)}|${slot.id}`;
-        bookedByDateSlot[key] = (bookedByDateSlot[key] ?? 0) + 1;
-      }
+      bookedByDateSlot = bookedVisitsBySlot(bookedOrders ?? []);
     }
 
     const availabilityByDate = Object.fromEntries(dates.map((date) => {

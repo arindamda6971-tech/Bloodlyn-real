@@ -6,6 +6,7 @@ import { activeLabOffers, indiaToday, offerApplies, offerSavings } from "../_sha
 import { deliverToDoctor } from "../_shared/doctor-partner.ts";
 import { bookingCharges } from "../_shared/order-charges.ts";
 import { PAYMENT_DUE } from "../_shared/payment-status.ts";
+import { MAX_VISIT_PEOPLE, splitVisitCharges } from "../_shared/visit.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -24,6 +25,16 @@ interface OrderItemInput {
   labId?: string;
   labName?: string;
   vendorId?: string;
+  patientKey?: string;
+}
+
+interface VisitPatient {
+  key: string;
+  familyMemberId?: string | null;
+  name: string;
+  age: number | string;
+  gender: string;
+  phone: string;
 }
 
 interface CreateOrderRequest {
@@ -48,6 +59,7 @@ interface CreateOrderRequest {
   labName?: string | null;
   vendorId?: string | null;
   prescriptionUrl?: string | null;
+  patients?: VisitPatient[];
 }
 
 const calculateDeliveryFee = (value: unknown, mrpTotal: number): number => {
@@ -131,6 +143,18 @@ Deno.serve(async (req) => {
       labId: z.string().uuid().nullable().optional(),
       labName: z.string().max(200).nullable().optional(),
       vendorId: z.string().uuid().nullable().optional(),
+      // A visit for several people: whose test this line is ("self" or a family member id).
+      patientKey: z.string().trim().min(1).max(64).optional(),
+    });
+
+    // One person on a visit for several people. Their tests are the cart lines with their key.
+    const VisitPatientSchema = z.object({
+      key: z.string().trim().min(1).max(64),
+      familyMemberId: z.string().uuid().nullable().optional(),
+      name: z.string().trim().min(1).max(120),
+      age: z.union([z.number().int().min(1).max(120), z.string().regex(/^\d{1,3}$/)]),
+      gender: z.string().trim().min(1).max(20),
+      phone: z.string().regex(/^\d{10}$/, "Phone must be 10 digits"),
     });
 
     const RequestSchema = z.object({
@@ -154,6 +178,8 @@ Deno.serve(async (req) => {
       labName: z.string().max(200).nullable().optional(),
       vendorId: z.string().uuid().nullable().optional(),
       prescriptionUrl: z.string().url().max(2000).nullable().optional(),
+      // Two or more people on one home visit; absent for an ordinary one-person booking.
+      patients: z.array(VisitPatientSchema).min(2).max(MAX_VISIT_PEOPLE).optional(),
     });
 
     const rawBody = await req.json();
@@ -170,6 +196,51 @@ Deno.serve(async (req) => {
 
     // Server-side price validation: fetch actual prices from DB
     const adminClient = createClient(supabaseUrl, supabaseServiceKey);
+
+    // ---------------- A visit for several people ----------------
+    // Lab tests collected at one address in one slot; each person gets an order of their own.
+    const visitPatients = body.patients ?? null;
+    if (visitPatients) {
+      const refuse = (error: string) => new Response(
+        JSON.stringify({ error, code: "invalid_visit" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+      const keys = visitPatients.map((p) => p.key);
+      if (new Set(keys).size !== keys.length) return refuse("The same person is on this booking twice.");
+      const isLabTest = (id: string) => !/^(doc|physio|ecg|bp|ai)-/i.test(id);
+      if (!cartItems.every((item) => isLabTest(item.id))) {
+        return refuse("Only lab tests can be booked for several people together.");
+      }
+      if (!addressId || !scheduledDate || !scheduledTimeSlot) {
+        return refuse("A booking for several people needs an address and a collection time.");
+      }
+      if (!cartItems.every((item) => item.patientKey && keys.includes(item.patientKey))) {
+        return refuse("Every test must be for someone on this booking.");
+      }
+      if (!keys.every((key) => cartItems.some((item) => item.patientKey === key))) {
+        return refuse("Everyone on this booking needs at least one test.");
+      }
+      const memberIds = visitPatients.map((p) => p.familyMemberId).filter((id): id is string => !!id);
+      if (memberIds.length > 0) {
+        const { data: owned, error: ownedError } = await adminClient
+          .from("family_members")
+          .select("id")
+          .eq("user_id", userId)
+          .in("id", memberIds);
+        if (ownedError) {
+          console.error("Family member check failed:", ownedError);
+          return new Response(JSON.stringify({ error: "Could not check your family members. Please try again." }), {
+            status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+        const ownedIds = new Set((owned ?? []).map((m) => m.id));
+        if (!memberIds.every((id) => ownedIds.has(id))) return refuse("A family member on this booking wasn't found.");
+      }
+      // The line's family member always follows its person, whatever the app sent.
+      for (const item of cartItems) {
+        item.familyMemberId = visitPatients.find((p) => p.key === item.patientKey)?.familyMemberId ?? undefined;
+      }
+    }
     const idempotencyKey = req.headers.get("Idempotency-Key") ?? req.headers.get("idempotency-key");
 
     if (idempotencyKey) {
@@ -676,7 +747,7 @@ Deno.serve(async (req) => {
     // protected by it, and each checkout uses a fresh key — so a customer who
     // deliberately books again (another patient, or the same price with
     // different tests) gets a real new order instead of the earlier one back.
-    if (!idempotencyKey) try {
+    if (!idempotencyKey && !visitPatients) try {
       const since = new Date(Date.now() - 60_000).toISOString();
       let dedupQuery = adminClient
         .from("orders")
@@ -904,6 +975,225 @@ Deno.serve(async (req) => {
       }
     }
 
+    // An order_items row with its server-checked price.
+    const orderItemRow = (item: OrderItemInput, orderId: string) => {
+      const isSpecialItem = item.id.startsWith("ecg-") || item.id.startsWith("ai-") || item.id.startsWith("dc-") || item.id.startsWith("reorder-") || item.id.startsWith("doc-") || item.id.startsWith("physio-") || item.id.startsWith("bp-");
+      const isPackageItem = knownPackageIds.has(item.id);
+      const mappedProductTestId = productTestIdMap[item.id];
+
+      // Only set test_id if the ID actually exists in the tests table
+      // mappedProductTestId comes from products.test_id but may reference a non-existent test
+      const resolvedTestId = isSpecialItem
+        ? null
+        : (mappedProductTestId && knownTestIds.has(mappedProductTestId))
+          ? mappedProductTestId
+          : isPackageItem
+            ? null
+            : knownTestIds.has(item.id)
+              ? item.id
+              : null;
+
+      const resolvedPackageId = isPackageItem
+        ? (item.packageId || item.id)
+        : (item.packageId || null);
+
+      return {
+        order_id: orderId,
+        test_id: resolvedTestId,
+        package_id: resolvedPackageId,
+        quantity: item.quantity,
+        price: unitPrice(item),
+        family_member_id: item.familyMemberId || null,
+      };
+    };
+    function unitPrice(item: OrderItemInput): number {
+      if (priceMap[item.id] !== undefined) return priceMap[item.id];
+      if (item.id.startsWith("ai-")) {
+        return AI_TEST_PRICES[AI_TEST_PRICES[item.category || "Other"] !== undefined ? (item.category || "Other") : "Other"];
+      }
+      return item.price;
+    }
+
+    // Tell the Partner hub about a new lab order. Never fatal for the order.
+    const notifyPartner = async (record: Record<string, unknown>, items: OrderItemInput[]) => {
+      try {
+        const resp = await fetch(`${supabaseUrl}/functions/v1/partner-hub-webhook`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${supabaseServiceKey}` },
+          body: JSON.stringify({
+            type: "INSERT",
+            table: "orders",
+            schema: "public",
+            record,
+            old_record: null,
+            // Authoritative per-test line items (one object per test) so the
+            // partner hub never has to split a concatenated test_name string.
+            line_items: items.map((item) => ({
+              name: item.name || "Diagnostic Test",
+              price: unitPrice(item),
+              quantity: item.quantity ?? 1,
+            })),
+          }),
+          // Await (with timeout) so the isolate isn't torn down before the
+          // partner hub receives the order.
+          signal: AbortSignal.timeout(8000),
+        });
+        console.log("Partner hub webhook status:", resp.status);
+      } catch (e) {
+        console.error("Partner notification error (non-blocking):", e);
+      }
+    };
+
+    if (visitPatients) {
+      const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+        status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+      const people = visitPatients.map((person) => ({
+        person,
+        items: cartItems.filter((item) => item.patientKey === person.key),
+      }));
+      const shares = splitVisitCharges({
+        subtotals: people.map(({ items }) => items.reduce((sum, item) => sum + unitPrice(item) * item.quantity, 0)),
+        discount: serverDiscount,
+        collectionFee: charges.collectionFee,
+        platformFee: charges.platformFee,
+        labOffer: !!offerId,
+      });
+      const names = people.map(({ person }) => person.name);
+      const visitNote = `Home visit for ${people.length} people, collect together: ${names.join(", ")}`;
+      const sharedNotes = [
+        prescriptionUrl ? `Prescription: ${prescriptionUrl}` : null,
+      ].filter(Boolean) as string[];
+
+      const visitRows = people.map(({ person, items }, index) => ({
+        user_id: userId,
+        address_id: addressId,
+        scheduled_date: scheduledDate,
+        scheduled_time_slot: scheduledTimeSlot,
+        subtotal: shares[index].subtotal,
+        discount: shares[index].discount,
+        total: shares[index].total,
+        payment_method: paymentMethod || null,
+        status: orderStatus,
+        payment_status: paymentStatus,
+        special_instructions: [
+          `Patient: ${person.name} (Age: ${person.age}, Gender: ${person.gender}, Phone: ${person.phone})`,
+          visitNote,
+          ...sharedNotes,
+        ].join(" | "),
+        vendor_id: orderVendorId,
+        lab_name: labName || items[0]?.labName || null,
+        test_name: items.map((item) => item.name).join(" | "),
+        // One key per order (the column is unique per user); the first carries the checkout's own.
+        client_idempotency_key: idempotencyKey ? (index === 0 ? idempotencyKey : `${idempotencyKey}#${index + 1}`) : null,
+        family_member_id: person.familyMemberId || null,
+        collection_fee: shares[index].collectionFee,
+        platform_fee: shares[index].platformFee,
+        lab_amount: shares[index].labAmount,
+      }));
+
+      // The answer for this visit, also sent back when the same checkout is retried.
+      const visitResponse = (orders: Array<{ id: string; order_number?: string | null; total?: number | string | null; family_member_id?: string | null; test_name?: string | null; visit_group_id?: string | null }>) => {
+        const lead = orders[0];
+        return {
+          orderId: lead.id,
+          orderNumber: lead.order_number ?? null,
+          total: charges.total,
+          platformFee: charges.platformFee,
+          collectionFee: charges.collectionFee,
+          paymentStatus,
+          status: orderStatus,
+          visitGroupId: lead.visit_group_id ?? null,
+          orders: orders.map((order, index) => ({
+            orderId: order.id,
+            orderNumber: order.order_number ?? null,
+            patientName: people[index]?.person.name ?? "Patient",
+            total: Number(order.total ?? 0),
+            tests: String(order.test_name ?? "").split(" | ").filter(Boolean),
+          })),
+        };
+      };
+
+      const { data: created, error: visitError } = await adminClient.rpc("create_visit_orders_with_slot_capacity", {
+        _orders: visitRows,
+        _slot_capacity: slotCapacity,
+      });
+
+      if (visitError || !Array.isArray(created) || created.length !== people.length) {
+        if ((visitError as { code?: string } | null)?.code === "23505" && idempotencyKey) {
+          const { data: lead } = await adminClient
+            .from("orders")
+            .select("visit_group_id")
+            .eq("user_id", userId)
+            .eq("client_idempotency_key", idempotencyKey)
+            .maybeSingle();
+          if (lead?.visit_group_id) {
+            const { data: existing } = await adminClient
+              .from("orders")
+              .select("id, order_number, total, family_member_id, test_name, visit_group_id, created_at")
+              .eq("visit_group_id", lead.visit_group_id)
+              .order("created_at", { ascending: true })
+              .order("id", { ascending: true });
+            if (existing?.length) return json({ ...visitResponse(existing), deduplicated: true });
+          }
+        }
+        if (visitError?.details === "slot_capacity_reached" || visitError?.message?.includes("fully booked")) {
+          return json({ error: "This collection slot has just filled up. Please choose another time.", code: "slot_capacity_reached" }, 409);
+        }
+        console.error("Visit order creation error:", visitError);
+        return json({ error: "Failed to create order" }, 500);
+      }
+
+      // The database returns the orders in the order they were sent.
+      const orders = created as Array<Record<string, any>>;
+      const itemRows = orders.flatMap((order, index) => people[index].items.map((item) => orderItemRow(item, order.id)));
+      const { error: visitItemsError } = await adminClient.from("order_items").insert(itemRows);
+      if (visitItemsError) {
+        console.error("Visit order items error:", visitItemsError);
+        await adminClient.from("orders").delete().in("id", orders.map((order) => order.id));
+        return json({ error: "Failed to create order items" }, 500);
+      }
+
+      for (const [index, order] of orders.entries()) {
+        const { person, items } = people[index];
+        await notifyPartner({ ...order, visit_size: people.length, visit_people: names }, items);
+        try {
+          const { error: mirrorErr } = await adminClient.from("blood_lyn_orders").insert([{
+            id: order.id,
+            order_number: order.order_number,
+            status: "accepted",
+            created_at: new Date().toISOString(),
+            customer_name: person.name,
+            customer_phone: person.phone,
+            customer_address: formattedAddress || "Address not available locally",
+            patient_name: person.name,
+            patient_age: String(person.age),
+            patient_gender: person.gender,
+            test_name: items.map((item) => item.name).join(", ") || "Lab Diagnostic Test",
+            total_amount: Number(order.total),
+            payment_status: paymentStatus,
+            payment_method: paymentMethod || "cod",
+            scheduled_date: scheduledDate,
+            scheduled_time_slot: scheduledTimeSlot,
+            test_items: items.map((item) => item.name || "Diagnostic Test"),
+          }]);
+          if (mirrorErr) console.error("blood_lyn_orders edge insert error:", mirrorErr);
+        } catch (e) {
+          console.error("blood_lyn_orders edge insert error:", e);
+        }
+      }
+
+      const response = visitResponse(orders as any);
+      if (idempotencyKey) {
+        await adminClient.from("subscription_purchase_attempts").insert({
+          user_id: userId,
+          idempotency_key: idempotencyKey,
+          response,
+        });
+      }
+      return json(response);
+    }
+
     // Create order through an advisory-lock transaction. Concurrent requests
     // for the same vendor/date/normalized slot are serialized in PostgreSQL.
 
@@ -996,43 +1286,7 @@ Deno.serve(async (req) => {
     }
 
     // Create order items with server-validated prices
-    const orderItems = cartItems.map((item) => {
-      const isSpecialItem = item.id.startsWith("ecg-") || item.id.startsWith("ai-") || item.id.startsWith("dc-") || item.id.startsWith("reorder-") || item.id.startsWith("doc-") || item.id.startsWith("physio-") || item.id.startsWith("bp-");
-      const isPackageItem = knownPackageIds.has(item.id);
-      const mappedProductTestId = productTestIdMap[item.id];
-
-      // Only set test_id if the ID actually exists in the tests table
-      // mappedProductTestId comes from products.test_id but may reference a non-existent test
-      const resolvedTestId = isSpecialItem
-        ? null
-        : (mappedProductTestId && knownTestIds.has(mappedProductTestId))
-          ? mappedProductTestId
-          : isPackageItem
-            ? null
-            : knownTestIds.has(item.id)
-              ? item.id
-              : null;
-
-      // Also only set package_id if it exists in known packages
-      const isKnownPackage = knownPackageIds.has(item.packageId || "") || knownPackageIds.has(item.id);
-
-      const resolvedPackageId = isPackageItem
-        ? (item.packageId || item.id)
-        : (item.packageId || null);
-
-      return {
-        order_id: orderData.id,
-        test_id: resolvedTestId,
-        package_id: resolvedPackageId,
-        quantity: item.quantity,
-        price: priceMap[item.id] !== undefined
-          ? priceMap[item.id]
-          : item.id.startsWith("ai-")
-            ? AI_TEST_PRICES[AI_TEST_PRICES[item.category || "Other"] !== undefined ? (item.category || "Other") : "Other"]
-            : item.price,
-        family_member_id: item.familyMemberId || null,
-      };
-    });
+    const orderItems = cartItems.map((item) => orderItemRow(item, orderData.id));
 
     const { error: itemsError } = await adminClient
       .from("order_items")
@@ -1050,39 +1304,7 @@ Deno.serve(async (req) => {
 
     // Notify partner hub (replaces pg_net trigger). A doctor-only booking is not a lab
     // order: it goes to the doctor's appointments (below), never into the labs' queue.
-    if (!isDoctorOnly) try {
-      const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-      const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-      const webhookPayload = {
-        type: "INSERT",
-        table: "orders",
-        schema: "public",
-        record: orderData,
-        old_record: null,
-        // Authoritative per-test line items (one object per test) so the
-        // partner hub never has to split a concatenated test_name string.
-        line_items: cartItems.map((item) => ({
-          name: item.name || "Diagnostic Test",
-          price: priceMap[item.id] !== undefined ? priceMap[item.id] : item.price,
-          quantity: item.quantity ?? 1,
-        })),
-      };
-
-      // Await (with timeout) so the isolate isn't torn down before the
-      // partner hub receives the order. Never fatal for the order.
-      const resp = await fetch(`${supabaseUrl}/functions/v1/partner-hub-webhook`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${supabaseServiceKey}`,
-        },
-        body: JSON.stringify(webhookPayload),
-        signal: AbortSignal.timeout(8000),
-      });
-      console.log("Partner hub webhook status:", resp.status);
-    } catch (e) {
-      console.error("Partner notification error (non-blocking):", e);
-    }
+    if (!isDoctorOnly) await notifyPartner(orderData, cartItems);
 
     // Doctor-consultation webhook — send the booking to the doctor in the Partner
     // project. Detects cart items whose id matches doc-video-{doctorId},
