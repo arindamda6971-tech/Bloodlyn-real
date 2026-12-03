@@ -716,7 +716,6 @@ export type Database = {
           escalated_at: string | null
           escalation_comment: string | null
           family_member_id: string | null
-          visit_group_id: string | null
           id: string
           is_escalated: boolean
           lab_amount: number | null
@@ -747,6 +746,7 @@ export type Database = {
           updated_at: string
           user_id: string
           vendor_id: string | null
+          visit_group_id: string | null
           customer_can_change_order: boolean | null
         }
         ComputedFields: "customer_can_change_order"
@@ -770,7 +770,6 @@ export type Database = {
           escalated_at?: string | null
           escalation_comment?: string | null
           family_member_id?: string | null
-          visit_group_id?: string | null
           id?: string
           is_escalated?: boolean
           lab_amount?: number | null
@@ -801,6 +800,7 @@ export type Database = {
           updated_at?: string
           user_id: string
           vendor_id?: string | null
+          visit_group_id?: string | null
         }
         Update: {
           accepted_at?: string | null
@@ -822,7 +822,6 @@ export type Database = {
           escalated_at?: string | null
           escalation_comment?: string | null
           family_member_id?: string | null
-          visit_group_id?: string | null
           id?: string
           is_escalated?: boolean
           lab_amount?: number | null
@@ -853,6 +852,7 @@ export type Database = {
           updated_at?: string
           user_id?: string
           vendor_id?: string | null
+          visit_group_id?: string | null
         }
         Relationships: [
           {
@@ -1768,6 +1768,15 @@ export type Database = {
       }
     }
     Functions: {
+      booked_visits_in_slot: {
+        Args: {
+          _date: string
+          _skip_visit?: string
+          _slot_key: string
+          _vendor_id: string
+        }
+        Returns: number
+      }
       can_access_webrtc_topic: { Args: { _topic: string }; Returns: boolean }
       cancel_order_by_customer: {
         Args: { _order_id: string; _reason: string; _user_id: string }
@@ -1821,6 +1830,7 @@ export type Database = {
           updated_at: string
           user_id: string
           vendor_id: string | null
+          visit_group_id: string | null
         }
         SetofOptions: {
           from: "*"
@@ -1833,6 +1843,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      collection_slot_key: { Args: { _slot: string }; Returns: string }
       create_order_with_slot_capacity: {
         Args: { _order: Json; _slot_capacity: number }
         Returns: {
@@ -1885,12 +1896,74 @@ export type Database = {
           updated_at: string
           user_id: string
           vendor_id: string | null
+          visit_group_id: string | null
         }
         SetofOptions: {
           from: "*"
           to: "orders"
           isOneToOne: true
           isSetofReturn: false
+        }
+      }
+      create_visit_orders_with_slot_capacity: {
+        Args: { _orders: Json; _slot_capacity: number }
+        Returns: {
+          accepted_at: string | null
+          address_id: string | null
+          call_status: string | null
+          call_status_at: string | null
+          cancellation_reason: string | null
+          cancelled_at: string | null
+          client_idempotency_key: string | null
+          collection_fee: number | null
+          consult_rated_at: string | null
+          consult_rating: number | null
+          consult_review: string | null
+          coupon_code: string | null
+          created_at: string
+          delivery_partner_name: string | null
+          delivery_partner_phone: string | null
+          discount: number | null
+          escalated_at: string | null
+          escalation_comment: string | null
+          family_member_id: string | null
+          id: string
+          is_escalated: boolean
+          lab_amount: number | null
+          lab_name: string | null
+          meet_link: string | null
+          order_number: string | null
+          partner_assigned_at: string | null
+          payment_method: string | null
+          payment_status: string | null
+          phlebotomist_id: string | null
+          platform_fee: number | null
+          prescription: Json | null
+          repeat_requested_at: string | null
+          repeat_sample_count: number
+          repeat_sample_reason: string | null
+          report_ready_at: string | null
+          report_url: string | null
+          reschedule_count: number
+          rescheduled_at: string | null
+          sample_collected_at: string | null
+          scheduled_date: string | null
+          scheduled_time_slot: string | null
+          special_instructions: string | null
+          status: string | null
+          subtotal: number
+          test_name: string | null
+          total: number
+          updated_at: string
+          user_id: string
+          vendor_id: string | null
+          visit_group_id: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "orders"
+          isOneToOne: false
+          isSetofReturn: true
         }
       }
       customer_can_change_order: {
@@ -1962,6 +2035,7 @@ export type Database = {
           updated_at: string
           user_id: string
           vendor_id: string | null
+          visit_group_id: string | null
         }
         SetofOptions: {
           from: "*"
@@ -1978,6 +2052,7 @@ export type Database = {
         Returns: boolean
       }
       new_collection_code: { Args: Record<PropertyKey, never>; Returns: string }
+      profile_phone: { Args: { raw: string }; Returns: string }
       register_push_device: {
         Args: { _app_version?: string; _platform?: string; _token: string }
         Returns: undefined
@@ -2040,6 +2115,7 @@ export type Database = {
           updated_at: string
           user_id: string
           vendor_id: string | null
+          visit_group_id: string | null
         }
         SetofOptions: {
           from: "*"
