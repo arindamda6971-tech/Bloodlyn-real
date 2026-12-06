@@ -5,7 +5,6 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } from "@/components/ui/drawer";
-import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -363,19 +362,6 @@ export const ZomatoStyleHeader = ({
               Add New Address
             </button>
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            className="w-full mt-3 text-primary"
-            onClick={() => {
-              setShowLocationModal(false);
-              navigate("/location-check");
-            }}
-          >
-            <MapPin className="w-4 h-4 mr-2" />
-            Change service PIN
-          </Button>
-
         </DrawerContent>
       </Drawer>
     </div>
