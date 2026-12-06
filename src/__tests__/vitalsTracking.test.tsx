@@ -58,10 +58,10 @@ describe('BP and ECG tracking', () => {
     mount('partner_assigned', true);
     fireEvent.click(screen.getByRole('button', { name: 'No' }));
     // The call goes through BloodLyn: a button, never a tel: link or the number on screen.
-    expect(screen.getByRole('button', { name: 'Call Partner' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Call partner' })).toBeEnabled();
     expect(document.body.innerHTML).not.toContain('tel:');
     expect(document.body.textContent).not.toContain('9876543210');
-    expect(screen.getByRole('button', { name: 'Report Lab' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Report the lab' })).toBeInTheDocument();
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
   it('failed confirmation keeps Yes available and displays an error', async () => {

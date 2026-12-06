@@ -67,11 +67,14 @@ export function PartnerCallButton({
   partnerName,
   variant = "icon",
   className = "",
+  label = "Call Partner",
 }: {
   orderId: string;
   partnerName?: string | null;
   variant?: "icon" | "button";
   className?: string;
+  /** The button's text (variant "button"). */
+  label?: string;
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [muted, setMuted] = useState(false);
@@ -302,7 +305,7 @@ export function PartnerCallButton({
           disabled={busy}
         >
           <Phone className="w-4 h-4" />
-          Call Partner
+          {label}
         </Button>
       )}
 

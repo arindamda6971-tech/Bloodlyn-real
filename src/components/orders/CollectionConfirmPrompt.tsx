@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, X, Loader2, Clock, Phone, Flag } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, Clock, Flag, KeyRound, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -168,83 +168,174 @@ const CollectionConfirmPrompt = ({
     }
   };
 
-  return (
-    <div className="mt-2 rounded-2xl border border-primary/25 bg-primary/5 p-3">
-      <p className="text-sm font-semibold text-foreground">
-        {serviceType === "vitals"
-          ? "Was your BP or ECG check completed by our partner?"
-          : code
-            ? "Your collection code"
-            : "Is your blood collected by our partner?"}
-      </p>
+  const partnerFirst = partnerName?.trim().split(/\s+/)[0] || "your partner";
+  const isVitals = serviceType === "vitals";
+  const openMissed = () => {
+    setErrorMessage("");
+    setMissed(true);
+  };
 
-      {errorMessage && (
-        <div className="bg-destructive/10 text-destructive text-xs p-2.5 rounded-lg font-medium text-center border border-destructive/20 mt-2">
-          {errorMessage}
+  return (
+    <div className="mt-2.5 overflow-hidden rounded-2xl border border-primary/20 bg-primary/[0.04]">
+      {missed ? (
+        /* Partner didn't come: what the patient can do, one full-width step under another,
+           so it fits the narrowest phone. */
+        <div className="p-3.5" role="group" aria-labelledby={`missed-title-${orderId}`}>
+          <div className="flex items-start gap-2.5">
+            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-amber-600" aria-hidden>
+              <AlertTriangle className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <p id={`missed-title-${orderId}`} className="text-sm font-bold text-foreground">
+                {isVitals ? "Service not done?" : "Partner didn't come?"}
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                {hasPartner
+                  ? `Call ${partnerFirst} first, he may be on the way. If he still doesn't come, report the lab: your order is cancelled and nothing is charged.`
+                  : "The lab hasn't assigned a partner yet. You can report the lab: your order is cancelled and nothing is charged."}
+              </p>
+            </div>
+          </div>
+
+          {errorMessage && !reportOpen && (
+            <p role="alert" className="mt-3 rounded-xl border border-destructive/20 bg-destructive/10 p-2.5 text-center text-xs font-medium text-destructive">
+              {errorMessage}
+            </p>
+          )}
+
+          <div className="mt-3.5 flex flex-col gap-2">
+            {/* Through BloodLyn, so the partner's number is never shown or dialled. */}
+            {hasPartner && (
+              <PartnerCallButton
+                orderId={orderId}
+                partnerName={partnerName}
+                variant="button"
+                label="Call partner"
+                className="h-11 w-full rounded-xl border-0 bg-success text-[14px] font-semibold text-white hover:bg-success/90 hover:text-white"
+              />
+            )}
+            <Button
+              variant="outline"
+              className="h-11 w-full gap-2 rounded-xl border-destructive/40 bg-background text-[14px] font-semibold text-destructive hover:bg-destructive/5 hover:text-destructive"
+              onClick={() => setReportOpen(true)}
+            >
+              <Flag className="h-4 w-4" aria-hidden />
+              Report the lab
+            </Button>
+            <Button variant="ghost" className="h-10 w-full gap-1.5 rounded-xl text-[13px] text-muted-foreground" onClick={() => setMissed(false)}>
+              <ArrowLeft className="h-4 w-4" aria-hidden />
+              Back
+            </Button>
+          </div>
+        </div>
+      ) : code ? (
+        /* The partner confirms the collection by entering this code: no "Yes" for the patient. */
+        <div className="p-3.5">
+          <p className="flex items-center gap-1.5 text-sm font-bold text-foreground">
+            <KeyRound className="h-4 w-4 text-primary" aria-hidden />
+            Your collection code
+          </p>
+          <div className="mt-3 rounded-2xl bg-background px-3 py-3.5 ring-1 ring-primary/15">
+            <div className="flex justify-center gap-2" aria-label={`Collection code ${code.split("").join(" ")}`} role="img">
+              {code.split("").map((digit, i) => (
+                <span
+                  key={i}
+                  aria-hidden
+                  className="flex h-12 w-11 items-center justify-center rounded-xl bg-primary/8 text-2xl font-black tabular-nums text-primary ring-1 ring-primary/20"
+                >
+                  {digit}
+                </span>
+              ))}
+            </div>
+            <p className="mx-auto mt-3 max-w-[260px] text-center text-[11.5px] leading-snug text-muted-foreground">
+              Give this code to your collection partner only <span className="font-semibold text-foreground">after</span> he has
+              collected your sample. He enters it to confirm.
+            </p>
+          </div>
+
+          <Button
+            variant="outline"
+            className="mt-2.5 h-10 w-full rounded-xl border-border/70 bg-background text-[13px] font-semibold text-foreground"
+            disabled={!canReportMissed}
+            onClick={openMissed}
+          >
+            Partner didn't come?
+          </Button>
+        </div>
+      ) : (
+        <div className="p-3.5">
+          <p className="text-sm font-bold text-foreground">
+            {isVitals ? "Was your BP or ECG check completed by our partner?" : "Is your blood collected by our partner?"}
+          </p>
+          {errorMessage && (
+            <p role="alert" className="mt-2 rounded-xl border border-destructive/20 bg-destructive/10 p-2.5 text-center text-xs font-medium text-destructive">
+              {errorMessage}
+            </p>
+          )}
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <Button className="h-10 gap-1.5 rounded-xl" disabled={submitting} onClick={() => submit("collected")}>
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" strokeWidth={3} />}
+              Yes
+            </Button>
+            <Button
+              variant="outline"
+              className="h-10 gap-1.5 rounded-xl bg-background"
+              disabled={submitting || !canReportMissed}
+              onClick={openMissed}
+            >
+              <X className="h-4 w-4" strokeWidth={3} />
+              No
+            </Button>
+          </div>
         </div>
       )}
 
-      {/* The partner confirms the collection by entering this code: no "Yes" for the patient. */}
-      {code && !missed ? <div className="mt-3">
-        <div className="rounded-xl bg-background p-3 text-center ring-1 ring-primary/20">
-          <p className="font-mono text-3xl font-bold tracking-[0.4em] text-primary pl-[0.4em]" aria-label={`Collection code ${code.split("").join(" ")}`}>{code}</p>
-          <p className="mt-1.5 text-[11px] leading-snug text-muted-foreground">
-            Give this code to your collection partner only after he has collected your sample. He enters it to confirm.
-          </p>
-        </div>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="mt-2 h-8 w-full rounded-xl text-xs text-muted-foreground"
-          disabled={!canReportMissed}
-          onClick={() => { setErrorMessage(""); setMissed(true); }}
-        >
-          Partner didn't come?
-        </Button>
-      </div> : !missed ? <div className="flex gap-2 mt-3">
-        <Button
-          size="sm"
-          className="h-9 flex-1 rounded-xl gap-1.5"
-          disabled={submitting}
-          onClick={() => submit("collected")}
-        >
-          {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" strokeWidth={3} />}
-          Yes
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-9 flex-1 rounded-xl gap-1.5"
-          disabled={submitting || !canReportMissed}
-          onClick={() => { setErrorMessage(""); setMissed(true); }}
-        >
-          <X className="w-4 h-4" strokeWidth={3} />
-          No
-        </Button>
-      </div> : <div className="flex flex-wrap gap-2 mt-3">
-        {/* Through BloodLyn, so the partner's number is never shown or dialled. */}
-        {hasPartner ? <PartnerCallButton orderId={orderId} partnerName={partnerName} variant="button" className="flex-1" /> : <Button size="sm" variant="outline" disabled className="flex-1 gap-1.5"><Phone className="w-4 h-4" />Call Partner</Button>}
-        <Button size="sm" variant="destructive" className="flex-1 gap-1.5" onClick={() => setReportOpen(true)}><Flag className="w-4 h-4" />Report Lab</Button>
-        {!hasPartner && <p className="text-xs text-muted-foreground basis-full">The lab hasn't assigned a partner yet.</p>}
-        <Button size="sm" variant="ghost" onClick={() => setMissed(false)}>Back</Button>
-      </div>}
-
-      <Dialog open={reportOpen} onOpenChange={(open) => { if (!reporting) setReportOpen(open); }}>
-        <DialogContent className="max-w-sm" onEscapeKeyDown={(event) => { if (reporting) event.preventDefault(); }} onInteractOutside={(event) => { if (reporting) event.preventDefault(); }}>
-          <DialogHeader><DialogTitle>Report Lab</DialogTitle><DialogDescription>Submitting your report cancels this order and records a strike against the lab.</DialogDescription></DialogHeader>
-          <label htmlFor={`no-show-comment-${orderId}`} className="text-sm font-medium">Comment</label>
-          <Textarea id={`no-show-comment-${orderId}`} value={comment} onChange={(event) => setComment(event.target.value)} maxLength={1000} disabled={reporting} placeholder="Tell us what happened" />
-          {errorMessage && <p role="alert" className="text-sm text-destructive">{errorMessage}</p>}
-          <div className="flex justify-end gap-2"><Button variant="outline" disabled={reporting} onClick={() => setReportOpen(false)}>Keep order</Button><Button variant="destructive" disabled={reporting || comment.trim().length < 3 || !canReportMissed} onClick={report}>{reporting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}Submit report</Button></div>
-        </DialogContent>
-      </Dialog>
-
-      {!canReportMissed && (
-        <p className="text-[11px] text-muted-foreground mt-2 flex items-center gap-1">
-          <Clock className="w-3 h-3" />
-          {code ? "If the partner doesn't come, you can report it once your booked slot ends." : "You can select “No” once your booked slot ends."}
+      {!canReportMissed && !missed && (
+        <p className="flex items-start gap-1.5 border-t border-primary/10 bg-background/60 px-3.5 py-2.5 text-[11px] leading-snug text-muted-foreground">
+          <Clock className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
+          {code ? "If your partner doesn't come, you can report it once your booked slot ends." : "You can choose “No” once your booked slot ends."}
         </p>
       )}
+
+      <Dialog open={reportOpen} onOpenChange={(open) => { if (!reporting) setReportOpen(open); }}>
+        <DialogContent
+          className="w-[calc(100%-2rem)] max-w-sm rounded-3xl"
+          onEscapeKeyDown={(event) => { if (reporting) event.preventDefault(); }}
+          onInteractOutside={(event) => { if (reporting) event.preventDefault(); }}
+        >
+          <DialogHeader className="text-left">
+            <DialogTitle>Report the lab</DialogTitle>
+            <DialogDescription>
+              Your order is cancelled, nothing is charged, and the missed visit is recorded against the lab.
+            </DialogDescription>
+          </DialogHeader>
+          <label htmlFor={`no-show-comment-${orderId}`} className="text-sm font-medium">Comment</label>
+          <Textarea
+            id={`no-show-comment-${orderId}`}
+            value={comment}
+            onChange={(event) => setComment(event.target.value)}
+            maxLength={1000}
+            disabled={reporting}
+            placeholder="Tell us what happened"
+            className="min-h-[96px] rounded-xl"
+          />
+          {errorMessage && <p role="alert" className="text-sm text-destructive">{errorMessage}</p>}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="outline" className="h-11 rounded-xl sm:h-10" disabled={reporting} onClick={() => setReportOpen(false)}>
+              Keep order
+            </Button>
+            <Button
+              variant="destructive"
+              className="h-11 rounded-xl sm:h-10"
+              disabled={reporting || comment.trim().length < 3 || !canReportMissed}
+              onClick={report}
+            >
+              {reporting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Submit report
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

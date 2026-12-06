@@ -29,8 +29,8 @@ describe('No-show escalation', () => {
     expect(mocks.invoke).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /^Yes$/ })).not.toBeInTheDocument();
     // The call goes through BloodLyn: a button, never the partner's number.
-    expect(screen.getByRole('button', { name: 'Call Partner' })).toBeEnabled();
-    expect(screen.queryByRole('link', { name: 'Call Partner' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Call partner' })).toBeEnabled();
+    expect(screen.queryByRole('link', { name: 'Call partner' })).not.toBeInTheDocument();
     expect(document.body.innerHTML).not.toContain('tel:');
   });
   it('keeps No disabled before the collection slot ends', () => {
@@ -40,7 +40,7 @@ describe('No-show escalation', () => {
   it('requires a comment, submits once and confirms cancellation', async () => {
     mount();
     fireEvent.click(screen.getByRole('button', { name: /^No$/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Report Lab' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Report the lab' }));
     expect(screen.getByRole('button', { name: 'Submit report' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Comment'), { target: { value: 'The collector did not arrive.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Submit report' }));
@@ -53,7 +53,7 @@ describe('No-show escalation', () => {
     mocks.invoke.mockResolvedValue({ data: { error: 'Please try again' }, error: new Error('offline') });
     mount();
     fireEvent.click(screen.getByRole('button', { name: /^No$/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Report Lab' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Report the lab' }));
     fireEvent.change(screen.getByLabelText('Comment'), { target: { value: 'The collector did not arrive.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Submit report' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Please try again');
@@ -78,9 +78,28 @@ describe('Collection code', () => {
     supa.from = (t: string) => (t === 'collection_codes' ? codeTable : { update: mocks.update });
     try {
       mount('2099-01-01');
-      expect(await screen.findByText('4821')).toBeInTheDocument();
+      expect(await screen.findByRole('img', { name: 'Collection code 4 8 2 1' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Yes$/ })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: "Partner didn't come?" })).toBeDisabled();
+    } finally {
+      supa.from = before;
+    }
+  });
+
+  it("after the slot, 'Partner didn't come?' explains what to do, one step under another, and Back returns to the code", async () => {
+    const codeTable = { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { code: '4821', used_at: null } }) }) }) };
+    const supa = (await import('@/integrations/supabase/client')).supabase as unknown as { from: (t: string) => unknown };
+    const before = supa.from;
+    supa.from = (t: string) => (t === 'collection_codes' ? codeTable : { update: mocks.update });
+    try {
+      mount();
+      fireEvent.click(await screen.findByRole('button', { name: "Partner didn't come?" }));
+      const panel = screen.getByRole('group', { name: "Partner didn't come?" });
+      expect(panel).toHaveTextContent('Call Raju first, he may be on the way.');
+      expect(screen.getByRole('button', { name: 'Call partner' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Report the lab' })).toBeEnabled();
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      expect(screen.getByRole('img', { name: 'Collection code 4 8 2 1' })).toBeInTheDocument();
     } finally {
       supa.from = before;
     }
