@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -18,6 +18,7 @@ import {
   User,
   Video,
   Wallet,
+  Hourglass,
 } from "lucide-react";
 import MobileLayout from "@/components/layout/MobileLayout";
 import ScreenHeader from "@/components/layout/ScreenHeader";
@@ -41,7 +42,7 @@ import { useOrderDetails } from "@/hooks/useOrderDetails";
 import { appointmentBill } from "@/lib/appointment-bill";
 import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
 import { useSEO } from "@/hooks/useSEO";
-import { consultInfo, consultProgress, consultStatus, type ConsultStep } from "@/lib/doctor-orders";
+import { consultInfo, consultProgress, consultStatus, longWaitMinutes, waitedFor, type ConsultStep } from "@/lib/doctor-orders";
 import { doctorName } from "@/lib/doctor-finder";
 import { callEnded, meetInstallUrl, meetLinkOf, openMeet } from "@/lib/meet";
 import { prescriptionOf } from "@/lib/prescription";
@@ -103,7 +104,15 @@ const AppointmentDetailScreen = () => {
   useRealtimeOrders();
 
   const [confirmCancel, setConfirmCancel] = useState(false);
+  // Cancelling to choose another doctor after a long wait: go to the doctor list after.
+  const [switchDoctor, setSwitchDoctor] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  // Ticks every minute so "Still waiting?" appears without reopening the screen.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
   const [stars, setStars] = useState(0);
   const [review, setReview] = useState("");
   const [rating, setRating] = useState(false);
@@ -152,6 +161,8 @@ const AppointmentDetailScreen = () => {
   const doctorReason = ((order.cancellation_reason || "").match(/^Cancelled by the doctor:\s*(.+)$/i)?.[1] ?? "").replace(/[.\s]+$/, "");
   const link = meetLinkOf(order);
   const ended = callEnded(order);
+  // Minutes waited today without the doctor ringing, once that's long (lib/doctor-orders).
+  const longWait = longWaitMinutes(order, now);
   const rx = prescriptionOf(order);
   const steps = consultProgress(order, info.mode);
   const justBooked = params.get("booked") === "1" && status === "upcoming" && !link && !ended;
@@ -198,6 +209,7 @@ const AppointmentDetailScreen = () => {
     setConfirmCancel(false);
     toast.success("Appointment cancelled", { description: "The doctor has been told." });
     refresh();
+    if (switchDoctor) navigate("/doctor-consult");
   };
 
   const submitRating = async () => {
@@ -337,6 +349,29 @@ const AppointmentDetailScreen = () => {
           )}
         </section>
 
+        {/* Waited a long time today and the doctor hasn't rung: say so, and offer another doctor. */}
+        {online && longWait !== null && (
+          <section className="rounded-3xl border border-amber-500/30 bg-amber-500/5 p-4" aria-label="Still waiting">
+            <p className="flex items-center gap-2 text-sm font-bold text-foreground">
+              <Hourglass className="h-4 w-4 text-amber-600" aria-hidden /> Still waiting for {doctor}?
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              You booked {waitedFor(longWait)} ago. Doctors call back as soon as they're free, so it may still come today.
+              If you'd rather not wait, choose another doctor. Nothing is charged for this booking.
+            </p>
+            <Button
+              variant="outline"
+              className="mt-3 h-11 w-full rounded-2xl border-amber-500/40 font-bold"
+              onClick={() => {
+                setSwitchDoctor(true);
+                setConfirmCancel(true);
+              }}
+            >
+              Choose another doctor
+            </Button>
+          </section>
+        )}
+
 
         <section className="divide-y divide-border/60 rounded-3xl border border-border/60 bg-card px-4 shadow-sm">
           <div className="grid grid-cols-2 gap-3 py-3.5">
@@ -444,12 +479,20 @@ const AppointmentDetailScreen = () => {
 
       </div>
 
-      <AlertDialog open={confirmCancel} onOpenChange={(open) => !cancelling && setConfirmCancel(open)}>
+      <AlertDialog
+        open={confirmCancel}
+        onOpenChange={(open) => {
+          if (cancelling) return;
+          setConfirmCancel(open);
+          if (!open) setSwitchDoctor(false);
+        }}
+      >
         <AlertDialogContent className="max-w-[90%] rounded-3xl border border-border bg-card shadow-2xl">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-lg font-bold">Cancel this appointment?</AlertDialogTitle>
+            <AlertDialogTitle className="text-lg font-bold">{switchDoctor ? "Choose another doctor?" : "Cancel this appointment?"}</AlertDialogTitle>
             <AlertDialogDescription className="text-xs leading-relaxed">
-              Your {modeLabel.toLowerCase()} with <span className="font-bold text-foreground">{doctor}</span> will be cancelled and the doctor will be told. You can book again any time.
+              Your {modeLabel.toLowerCase()} with <span className="font-bold text-foreground">{doctor}</span> will be cancelled and the doctor will be told.{" "}
+              {switchDoctor ? "Then you can pick another doctor. Nothing is charged." : "You can book again any time."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-row gap-3">
@@ -462,7 +505,7 @@ const AppointmentDetailScreen = () => {
                 void cancelAppointment();
               }}
             >
-              {cancelling ? <Loader2 className="h-4 w-4 animate-spin" /> : "Cancel appointment"}
+              {cancelling ? <Loader2 className="h-4 w-4 animate-spin" /> : switchDoctor ? "Cancel and choose" : "Cancel appointment"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

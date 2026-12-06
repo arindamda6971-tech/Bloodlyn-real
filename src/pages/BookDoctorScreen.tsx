@@ -17,6 +17,7 @@ import { useSelfPatient, type PatientDetails } from "@/hooks/useSelfPatient";
 import type { Doctor } from "@/types/consultation";
 import { doctorCartId } from "@/lib/doctor-directory";
 import { bookingDays, bookingReason, bookingWhen } from "@/lib/doctor-booking";
+import { indianMobile } from "../../supabase/functions/_shared/phone";
 import { doctorName, problemsFor, specialtyByKey, specialtyOf, type ConsultType } from "@/lib/doctor-finder";
 import { sanitizeBloodPressure, sanitizeBloodSugar } from "@/utils/inputSanitizers";
 import { MODES, feeOf } from "@/components/doctors/consultModes";
@@ -50,6 +51,14 @@ const BookDoctorScreen = () => {
   const date = useMemo(() => bookingDays()[0].date, []);
   const [type, setType] = useState<BookDoctorState["type"]>(state?.type ?? "video");
   const [who, setWho] = useState<string>("self");
+  // The number the doctor phones if BloodLyn is closed when they call: the person's own,
+  // else the account holder's, unless the patient types another. Required to book.
+  const [typedPhone, setTypedPhone] = useState<string | null>(null);
+  const [phoneTouched, setPhoneTouched] = useState(false);
+  useEffect(() => {
+    setTypedPhone(null);
+    setPhoneTouched(false);
+  }, [who]);
   const [addingMember, setAddingMember] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const [note, setNote] = useState("");
@@ -82,6 +91,9 @@ const BookDoctorScreen = () => {
   const patient: PatientDetails = member
     ? { name: member.fullName, age: member.age, gender: member.gender, phone: member.phone }
     : selfPatient;
+  const savedPhone = indianMobile(patient.phone) ?? indianMobile(selfPatient.phone) ?? "";
+  const phoneText = typedPhone ?? savedPhone;
+  const contactPhone = indianMobile(phoneText);
 
   const whatHappens = `${doctorName(doctor.name)} will call you shortly. When they're online, your phone rings in BloodLyn and you join on Google Meet.`;
 
@@ -98,9 +110,13 @@ const BookDoctorScreen = () => {
 
   const confirm = async () => {
     if (!user || placing) return;
+    if (!contactPhone) {
+      setPhoneTouched(true);
+      toast.error("Add a 10-digit mobile number so the doctor can call you.");
+      return;
+    }
     setPlacing(true);
     try {
-      const phone = patient.phone.replace(/\D/g, "").slice(-10);
       const age = parseInt(patient.age, 10);
       const labName = doctor.hospitalName || "BloodLyn Medical Care";
       const reason = bookingReason(problems, note, health);
@@ -127,7 +143,7 @@ const BookDoctorScreen = () => {
           patientName: patient.name,
           patientAge: Number.isFinite(age) && age >= 0 && age <= 120 ? age : null,
           patientGender: patient.gender || null,
-          patientPhone: /^\d{10}$/.test(phone) ? phone : null,
+          patientPhone: contactPhone,
           labId: null,
           labName,
           vendorId: String(doctor.id),
@@ -153,6 +169,12 @@ const BookDoctorScreen = () => {
         return;
       }
 
+      // Booking for themselves with no number on their profile yet: keep it for next time.
+      if (who === "self" && !indianMobile(self?.phone) && !state.patient) {
+        void supabase.from("profiles").update({ phone: contactPhone }).eq("id", user.id).then(({ error: saveError }) => {
+          if (saveError) console.warn("Couldn't save the phone number to the profile", saveError.message);
+        });
+      }
       queryClient.invalidateQueries({ queryKey: ["orders"] });
       navigate(`/appointment/${body.orderId}?booked=1`, { replace: true });
     } catch (e) {
@@ -245,6 +267,36 @@ const BookDoctorScreen = () => {
               {[patient.age && `${patient.age} yrs`, patient.gender].filter(Boolean).join(" · ")}
             </p>
           )}
+
+          <label htmlFor="doctor-call-phone" className="mt-4 block text-[13px] font-bold text-foreground">
+            Phone number for the doctor
+          </label>
+          <div
+            className={`mt-1.5 flex h-12 items-center gap-2 rounded-2xl border bg-card px-3.5 ${
+              phoneTouched && !contactPhone ? "border-destructive" : "border-border/70"
+            }`}
+          >
+            <span className="text-sm font-semibold text-muted-foreground">+91</span>
+            <input
+              id="doctor-call-phone"
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
+              maxLength={14}
+              placeholder="10-digit mobile number"
+              value={phoneText}
+              onChange={(e) => setTypedPhone(e.target.value.replace(/[^\d\s+]/g, ""))}
+              onBlur={() => setPhoneTouched(true)}
+              aria-invalid={phoneTouched && !contactPhone}
+              aria-describedby="doctor-call-phone-hint"
+              className="h-full min-w-0 flex-1 bg-transparent text-[15px] font-semibold tabular-nums text-foreground outline-none placeholder:font-normal placeholder:text-muted-foreground"
+            />
+          </div>
+          <p id="doctor-call-phone-hint" className={`mt-1.5 text-xs leading-snug ${phoneTouched && !contactPhone ? "text-destructive" : "text-muted-foreground"}`}>
+            {phoneTouched && !contactPhone
+              ? "Enter a 10-digit mobile number."
+              : "If BloodLyn is closed when the doctor calls, they'll phone this number."}
+          </p>
         </section>
 
         {/* No day or time to pick: the doctor calls as soon as they can. */}

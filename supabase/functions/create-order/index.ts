@@ -4,6 +4,7 @@ import { normalizeCollectionSlot, parseSlotCapacities } from "../_shared/slot-ca
 import { labServesPincode } from "../_shared/service-area.ts";
 import { activeLabOffers, indiaToday, offerApplies, offerSavings } from "../_shared/lab-offers.ts";
 import { deliverToDoctor } from "../_shared/doctor-partner.ts";
+import { indianMobile } from "../_shared/phone.ts";
 import { bookingCharges } from "../_shared/order-charges.ts";
 import { PAYMENT_DUE } from "../_shared/payment-status.ts";
 import { MAX_VISIT_PEOPLE, splitVisitCharges } from "../_shared/visit.ts";
@@ -802,6 +803,17 @@ Deno.serve(async (req) => {
         /^doc-(video-|audio-)?[0-9a-zA-Z_-]+/.test(i.id)
       );
       if (doctorItem) {
+        // The doctor's ring only reaches the patient while BloodLyn is open; with the app
+        // closed, the doctor phones. A consultation can't be booked without a number.
+        if (!indianMobile(patientPhone)) {
+          return new Response(
+            JSON.stringify({
+              error: "Add a 10-digit mobile number so the doctor can call you.",
+              code: "phone_required",
+            }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          );
+        }
         const raw = doctorItem.id.replace(/^doc-/, "");
         let doctorIdRaw = raw;
         if (raw.startsWith("video-")) doctorIdRaw = raw.slice(6);

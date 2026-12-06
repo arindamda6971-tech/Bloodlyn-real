@@ -94,3 +94,32 @@ export function consultProgress(order: ProgressOrder, mode: ConsultMode, now = n
   const done = hasPrescription ? keys.length : over ? keys.length - 1 : live ? 2 : 1;
   return keys.map(([key, label], i) => ({ key, label, state: i < done ? "done" : i === done ? "current" : "todo" }));
 }
+
+/** After this long without a call, the patient is offered another doctor. */
+export const LONG_WAIT_MINUTES = 60;
+
+/**
+ * How many minutes the patient has waited for the doctor's call, once that is
+ * LONG_WAIT_MINUTES or more; otherwise null. Only for a consultation still waiting today:
+ * not cancelled, finished or past its day, and the doctor hasn't rung yet.
+ */
+export function longWaitMinutes(
+  order: { status?: string | null; scheduled_date?: string | null; created_at?: string | null; call_status?: string | null; meet_link?: string | null },
+  now = new Date(),
+): number | null {
+  if (consultStatus(order.status, order.scheduled_date, now) !== "upcoming") return null;
+  if (order.call_status || order.meet_link) return null;
+  const booked = order.created_at ? Date.parse(order.created_at) : NaN;
+  if (!Number.isFinite(booked)) return null;
+  const minutes = Math.floor((now.getTime() - booked) / 60_000);
+  return minutes >= LONG_WAIT_MINUTES ? minutes : null;
+}
+
+/** "1 hour", "1 hr 20 min", "3 hours": how long the patient has waited. */
+export function waitedFor(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `${rest} min`;
+  const h = hours === 1 ? "1 hour" : `${hours} hours`;
+  return rest >= 10 ? `${hours === 1 ? "1 hr" : `${hours} hr`} ${rest} min` : h;
+}
