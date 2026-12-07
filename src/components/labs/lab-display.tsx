@@ -42,14 +42,21 @@ export const LabAvatar = ({ name, logoUrl, className = "w-14 h-14 rounded-xl" }:
 /** True when the lab has a rating backed by at least one review. */
 export const hasRealRating = (rating?: number | null, reviews?: number | null) => !!rating && (reviews ?? 0) > 0;
 
-export const LabRating = ({ rating, reviews }: { rating?: number | null; reviews?: number | null }) =>
+/** True while a lab is within its first 7 days after joining. */
+export const isNewLab = (createdAt?: string | null) => {
+  if (!createdAt) return true;
+  const t = new Date(createdAt).getTime();
+  return Number.isNaN(t) || Date.now() - t < 7 * 24 * 60 * 60 * 1000;
+};
+
+export const LabRating = ({ rating, reviews, createdAt }: { rating?: number | null; reviews?: number | null; createdAt?: string | null }) =>
   hasRealRating(rating, reviews) ? (
     <span className="inline-flex items-center gap-1">
       <Star className="w-3.5 h-3.5 text-warning fill-warning" />
       <span className="text-sm font-medium text-foreground">{Number(rating).toFixed(1)}</span>
       <span className="text-xs text-muted-foreground">({(reviews ?? 0).toLocaleString("en-IN")})</span>
     </span>
-  ) : (
+  ) : !isNewLab(createdAt) ? null : (
     <span className="text-[10px] font-bold uppercase tracking-wide text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">New</span>
   );
 

@@ -659,6 +659,8 @@ const LabDetailScreen = () => {
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
                     if (selectedCategory) setSelectedCategory(null);
+                    // Bring results up above the keyboard while typing.
+                    requestAnimationFrame(() => document.getElementById("tests-section")?.scrollIntoView({ block: "start", behavior: "smooth" }));
                   }}
                   placeholder="Search tests..."
                   className="min-w-0 flex-1 bg-transparent border-none text-foreground text-sm px-2 py-2 placeholder:text-muted-foreground focus:outline-none focus:ring-0"

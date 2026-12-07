@@ -48,6 +48,7 @@ const PartnerLabsScreen = () => {
   const [diagnosticCenters, setDiagnosticCenters] = useState<DiagnosticCenter[]>([]);
   const [totalCities, setTotalCities] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [packageCounts, setPackageCounts] = useState<Record<string, number>>({});
 
   const { pincode: userPincode } = useUserPincode();
 
@@ -68,6 +69,13 @@ const PartnerLabsScreen = () => {
           // Filter to only labs serving the user's pincode (Zomato-style)
           const serviceable = (data || []).filter((c) => labServesPincode(c as any, userPincode));
           setDiagnosticCenters(serviceable);
+          const ids = serviceable.map((c: any) => c.id);
+          if (ids.length) {
+            const { data: pk } = await supabase.from("test_packages").select("diagnostic_center_id").eq("is_active", true).in("diagnostic_center_id", ids);
+            const counts: Record<string, number> = {};
+            (pk || []).forEach((r: any) => { counts[r.diagnostic_center_id] = (counts[r.diagnostic_center_id] || 0) + 1; });
+            setPackageCounts(counts);
+          }
         }
       } finally {
         setLoading(false);
@@ -162,12 +170,20 @@ const PartnerLabsScreen = () => {
 
                     {/* Rating */}
                     <div className="flex items-center gap-2 mt-1">
-                      <LabRating rating={center.rating} reviews={center.reviews_count} />
+                      <LabRating rating={center.rating} reviews={center.reviews_count} createdAt={(center as any).created_at} />
                       {getTestCount(center) > 0 && (
                         <>
                           <span className="text-xs text-muted-foreground">•</span>
                           <span className="text-xs text-primary font-medium">
                             {getTestCount(center)} {getTestCount(center) === 1 ? "test" : "tests"}
+                          </span>
+                        </>
+                      )}
+                      {(packageCounts[center.id] || 0) > 0 && (
+                        <>
+                          <span className="text-xs text-muted-foreground">•</span>
+                          <span className="text-xs text-primary font-medium">
+                            {packageCounts[center.id]} {packageCounts[center.id] === 1 ? "package" : "packages"}
                           </span>
                         </>
                       )}

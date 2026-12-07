@@ -103,7 +103,7 @@ const LabCard = memo(({ center, index, cover, favorite, onToggleFavorite }: {
         <div className="p-4 flex flex-col gap-2 bg-white">
           {/* Rating (or NEW) and Open/Closed; name and city are on the banner */}
           <div className="flex items-center gap-2 text-[12px] font-medium text-slate-500">
-            <LabRating rating={center.rating} reviews={center.reviews} />
+            <LabRating rating={center.rating} reviews={center.reviews} createdAt={(center as any).created_at} />
             <LabOpenBadge vendorId={center.vendorId} isActive={center.isActive} />
           </div>
 

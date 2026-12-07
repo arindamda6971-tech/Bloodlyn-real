@@ -14,7 +14,7 @@ import { sanitizeInternationalPhone } from "@/utils/inputSanitizers";
 
 const emailSchema = z.string().trim().email("Please enter a valid email");
 const passwordSchema = z.string().min(6, "Password must be at least 6 characters");
-const phoneSchema = z.string().regex(/^\+?[1-9]\d{9,14}$/, "Please enter a valid phone number");
+const phoneSchema = z.string().regex(/^[6-9]\d{9}$/, "Please enter a valid 10-digit phone number");
 
 const getPasswordStrength = (pass: string) => {
   if (pass.length === 0) return { label: "", color: "", textClass: "", bars: 0 };
@@ -47,7 +47,6 @@ const LoginScreen = () => {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
-  const strength = getPasswordStrength(password);
 
   useEffect(() => {
     if (user) {
@@ -105,7 +104,7 @@ const LoginScreen = () => {
         return;
       }
       if (isSignUp) {
-        const { error } = await signUpWithEmail(email, password, fullName, phoneNumber);
+        const { error } = await signUpWithEmail(email, password, fullName, `+91${phoneNumber}`);
         if (error) {
           const msg = (error as Error).message?.toLowerCase() || '';
           if (msg.includes('already') || msg.includes('registered') || msg.includes('exists')) {
@@ -166,7 +165,7 @@ const LoginScreen = () => {
   };
 
   return (
-    <div className="h-[100dvh] w-full md:max-w-[430px] mx-auto relative overflow-y-auto bg-white" style={{ WebkitOverflowScrolling: 'touch' }}>
+    <div className="h-[100dvh] w-full md:max-w-[430px] mx-auto relative overflow-y-auto overscroll-none bg-white" style={{ WebkitOverflowScrolling: 'touch' }}>
       {/* Headset icon - top right */}
       <button
         onClick={() => setShowHelp(true)}
@@ -277,7 +276,7 @@ const LoginScreen = () => {
                     <label className="block text-[13px] font-semibold text-gray-700 mb-1.5 ml-1">Email Address</label>
                     <Input
                       type="email"
-                      placeholder="nicholas@ergemlia.com"
+                      placeholder="Enter your email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       className="h-[52px] rounded-2xl border border-gray-100 bg-gray-50 px-4 text-[15px] placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all"
@@ -379,7 +378,7 @@ const LoginScreen = () => {
                     <label className="block text-[13px] font-semibold text-gray-700 mb-1.5 ml-1">Full Name</label>
                     <Input
                       type="text"
-                      placeholder="Nicholas Ergemlia"
+                      placeholder="Enter your name"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       className="h-[52px] rounded-2xl border border-gray-100 bg-gray-50 px-4 text-[15px] placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all"
@@ -391,7 +390,7 @@ const LoginScreen = () => {
                     <label className="block text-[13px] font-semibold text-gray-700 mb-1.5 ml-1">Email Address</label>
                     <Input
                       type="email"
-                      placeholder="nicholas@ergemlia.com"
+                      placeholder="Enter your email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       className="h-[52px] rounded-2xl border border-gray-100 bg-gray-50 px-4 text-[15px] placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all"
@@ -404,10 +403,10 @@ const LoginScreen = () => {
                     <Input
                       type="tel"
                       inputMode="tel"
-                      maxLength={15}
-                      placeholder="+91 98765 43210"
+                      maxLength={10}
+                      placeholder="Enter your 10-digit phone number"
                       value={phoneNumber}
-                      onChange={(e) => setPhoneNumber(sanitizeInternationalPhone(e.target.value))}
+                      onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, "").slice(0, 10))}
                       className="h-[52px] rounded-2xl border border-gray-100 bg-gray-50 px-4 text-[15px] placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all"
                     />
                   </div>
@@ -421,18 +420,8 @@ const LoginScreen = () => {
                         placeholder="••••••••••••"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        className="h-[52px] rounded-2xl border border-gray-100 bg-gray-50 px-4 pr-32 text-[15px] placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all"
+                        className="h-[52px] rounded-2xl border border-gray-100 bg-gray-50 px-4 pr-4 text-[15px] placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all"
                       />
-                      {password.length > 0 && (
-                        <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2">
-                          <div className="flex gap-[3px]">
-                            <div className={`w-3 h-1.5 rounded-full ${strength.bars >= 1 ? strength.color : 'bg-gray-200'}`} />
-                            <div className={`w-3 h-1.5 rounded-full ${strength.bars >= 2 ? strength.color : 'bg-gray-200'}`} />
-                            <div className={`w-3 h-1.5 rounded-full ${strength.bars >= 3 ? strength.color : 'bg-gray-200'}`} />
-                          </div>
-                          <span className={`text-[10px] font-bold uppercase tracking-wider ${strength.textClass}`}>{strength.label}</span>
-                        </div>
-                      )}
                     </div>
                   </div>
 
