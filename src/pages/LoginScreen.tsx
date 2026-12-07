@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Eye, EyeOff, Loader2, Droplet, Phone, X, MessageCircle, Headset } from "lucide-react";
@@ -164,8 +164,27 @@ const LoginScreen = () => {
     }
   };
 
+  // Stop the rubber-band bounce past the top/bottom (CSS overscroll isn't honoured by every phone WebView).
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let startY = 0;
+    const onStart = (e: TouchEvent) => { startY = e.touches[0]?.clientY ?? 0; };
+    const onMove = (e: TouchEvent) => {
+      if ((e.target as HTMLElement)?.closest?.('[data-allow-scroll]')) return;
+      const dy = (e.touches[0]?.clientY ?? 0) - startY;
+      const atTop = el.scrollTop <= 0;
+      const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+      if ((atTop && dy > 0) || (atBottom && dy < 0)) e.preventDefault();
+    };
+    el.addEventListener('touchstart', onStart, { passive: true });
+    el.addEventListener('touchmove', onMove, { passive: false });
+    return () => { el.removeEventListener('touchstart', onStart); el.removeEventListener('touchmove', onMove); };
+  }, []);
+
   return (
-    <div className="h-[100dvh] w-full md:max-w-[430px] mx-auto relative overflow-y-auto overscroll-none bg-white" style={{ WebkitOverflowScrolling: 'touch' }}>
+    <div ref={scrollRef} className="h-[100dvh] w-full md:max-w-[430px] mx-auto relative overflow-y-auto overscroll-none bg-white">
       {/* Headset icon - top right */}
       <button
         onClick={() => setShowHelp(true)}

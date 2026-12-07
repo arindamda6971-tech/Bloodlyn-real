@@ -523,16 +523,37 @@ const LabDetailScreen = () => {
   const activeCategory = selectedCategory && availableCategories.includes(selectedCategory) ? selectedCategory : null;
   const matchingTests = labTests.filter((test) => {
     if (!test || !test.name) return false;
-    const matchesSearch = test.name.toLowerCase().includes((searchQuery || "").toLowerCase());
     const isPackage = test.category === "Health Packages";
     const availabilityType = normalizeAvailabilityType(test.availabilityType);
     const matchesTab = activeTab === "packages"
       ? isPackage
       : !isPackage && availabilityType === (activeTab === "specialized" ? "SPECIALIZED" : "GENERAL");
     const matchesCategory = activeCategory ? test.category === activeCategory : true;
-    return matchesSearch && matchesTab && matchesCategory;
+    return matchesTab && matchesCategory;
   });
   const filteredTests = activeTab === "packages" ? matchingTests : commonTestsFirst(matchingTests);
+  // Search results show in a panel under the search bar, across every tab, so the page itself stays put.
+  const trimmedQuery = (searchQuery || "").trim().toLowerCase();
+  const searchResults = trimmedQuery
+    ? labTests.filter((t) => t?.name && t.name.toLowerCase().includes(trimmedQuery)).slice(0, 30)
+    : [];
+  const openLabItem = (test: DynamicTest) => {
+    if (test.category === "Health Packages") {
+      navigate(`/package/${test.id}`);
+      return;
+    }
+    navigate(`/test/${test.id}`, {
+      state: {
+        bridgeTest: test,
+        preselectedLab: {
+          id: labId,
+          name: lab.name,
+          vendor_id: (lab as any).vendorId || labFromDb?.vendor_id,
+          productPrice: test.price
+        }
+      }
+    });
+  };
 
   const tabCounts: Record<TabKey, number> = { general: generalTestsCount, specialized: specializedTestsCount, packages: packageCount };
   // Only tabs with something in them; a lab with one kind of test needs no tabs at all.
@@ -642,8 +663,10 @@ const LabDetailScreen = () => {
       <div className="pb-32 bg-slate-50 min-h-screen">
         {/* Banner: this lab's Home card cover, full width from the top of the screen
             (under the status bar too), with back, search and cart on it. */}
-        <div className="relative overflow-hidden rounded-b-[2rem] shadow-sm">
-          <LabCover name={labName} city={labAddress} logoUrl={logoUrl} palette={homeCover?.palette} art={homeCover?.art} className="absolute inset-0" infoPosition="bottom-5" />
+        <div className="relative z-20 rounded-b-[2rem] shadow-sm">
+          <div className="absolute inset-0 overflow-hidden rounded-b-[2rem]">
+            <LabCover name={labName} city={labAddress} logoUrl={logoUrl} palette={homeCover?.palette} art={homeCover?.art} className="absolute inset-0" infoPosition="bottom-5" />
+          </div>
           {/* MobileLayout already leaves room for the status bar, so only a small gap here. */}
           <div className="relative z-10 flex items-center justify-between gap-2.5 px-4 pt-3">
             <button onClick={() => navigate(-1)} aria-label="Back" className="w-10 h-10 rounded-full bg-white flex items-center justify-center transition-transform active:scale-90 text-secondary shadow-sm flex-shrink-0">
@@ -658,13 +681,13 @@ const LabDetailScreen = () => {
                   value={searchQuery}
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
-                    if (selectedCategory) setSelectedCategory(null);
-                    // Bring results up above the keyboard while typing.
-                    requestAnimationFrame(() => document.getElementById("tests-section")?.scrollIntoView({ block: "start", behavior: "smooth" }));
                   }}
                   placeholder="Search tests..."
                   className="min-w-0 flex-1 bg-transparent border-none text-foreground text-sm px-2 py-2 placeholder:text-muted-foreground focus:outline-none focus:ring-0"
                 />
+                {searchQuery && (
+                  <button type="button" onClick={() => setSearchQuery("")} aria-label="Clear search" className="mr-2 w-6 h-6 rounded-full bg-muted flex items-center justify-center text-muted-foreground text-xs">✕</button>
+                )}
               </div>
             </div>
 
@@ -687,6 +710,39 @@ const LabDetailScreen = () => {
               )}
             </button>
           </div>
+          <AnimatePresence>
+            {trimmedQuery && (
+              <motion.div
+                key="lab-search-results"
+                initial={{ opacity: 0, y: -8, scaleY: 0.92 }}
+                animate={{ opacity: 1, y: 0, scaleY: 1 }}
+                exit={{ opacity: 0, y: -8, scaleY: 0.92 }}
+                transition={{ duration: 0.2, ease: "easeOut" }}
+                style={{ transformOrigin: "top" }}
+                className="absolute left-4 right-4 top-[56px] z-30 max-h-[50vh] overflow-y-auto overscroll-contain rounded-2xl bg-white shadow-xl border border-border/60"
+              >
+                {searchResults.length === 0 ? (
+                  <p className="px-4 py-4 text-sm text-muted-foreground">No tests or packages match "{searchQuery.trim()}".</p>
+                ) : (
+                  searchResults.map((raw) => {
+                    const t = raw as DynamicTest;
+                    const isPkg = t.category === "Health Packages";
+                    return (
+                      <button
+                        key={`sr-${t.id}`}
+                        type="button"
+                        onClick={() => { setSearchQuery(""); openLabItem(t); }}
+                        className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left border-b border-border/40 last:border-b-0 active:bg-muted"
+                      >
+                        <span className="min-w-0 flex-1 text-sm font-semibold text-foreground truncate">{testNameParts(t.name).title}</span>
+                        <span className={`shrink-0 text-[10px] font-bold uppercase px-2 py-0.5 rounded ${isPkg ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>{isPkg ? "Package" : "Test"}</span>
+                      </button>
+                    );
+                  })
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
           {/* Room for the lab's logo and name, which the cover draws near its bottom. */}
           <div className="h-[150px]" aria-hidden="true" />
         </div>

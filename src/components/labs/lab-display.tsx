@@ -49,14 +49,14 @@ export const isNewLab = (createdAt?: string | null) => {
   return Number.isNaN(t) || Date.now() - t < 7 * 24 * 60 * 60 * 1000;
 };
 
-export const LabRating = ({ rating, reviews, createdAt }: { rating?: number | null; reviews?: number | null; createdAt?: string | null }) =>
+export const LabRating = ({ rating, reviews, createdAt, showNew = true }: { rating?: number | null; reviews?: number | null; createdAt?: string | null; showNew?: boolean }) =>
   hasRealRating(rating, reviews) ? (
     <span className="inline-flex items-center gap-1">
       <Star className="w-3.5 h-3.5 text-warning fill-warning" />
       <span className="text-sm font-medium text-foreground">{Number(rating).toFixed(1)}</span>
       <span className="text-xs text-muted-foreground">({(reviews ?? 0).toLocaleString("en-IN")})</span>
     </span>
-  ) : !isNewLab(createdAt) ? null : (
+  ) : !showNew || !isNewLab(createdAt) ? null : (
     <span className="text-[10px] font-bold uppercase tracking-wide text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">New</span>
   );
 
