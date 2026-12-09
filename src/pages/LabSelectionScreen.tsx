@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { fetchLabReliability, rankByReliability } from "@/lib/lab-reliability";
 import { hapticSelection } from "@/utils/haptics";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -170,7 +171,8 @@ const LabSelectionScreen = () => {
         if (error || !data) { setLabsLoading(false); return; }
 
         // Restrict to labs that serve the user's pincode (Zomato-style)
-        const pincodeFiltered = data.filter((d) => labServesPincode(d as any, userPincode));
+        // Labs with missed visits go lower; a paused lab last (it shows Closed).
+        const pincodeFiltered = rankByReliability(data.filter((d) => labServesPincode(d as any, userPincode)), await fetchLabReliability());
 
         const cartTestNames = items.map(item => item.name.trim().toLowerCase());
 

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { isLabClosed } from "@/lib/lab-reliability";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Check, FlaskConical, Home as HomeIcon, Loader2, MapPin, SearchX } from "lucide-react";
@@ -50,7 +51,7 @@ const ChangeLabScreen = () => {
       const { data: labs, error } = await supabase.from("diagnostic_centers").select("*").order("rating", { ascending: false });
       if (error) throw error;
       const nearby = ((labs ?? []) as unknown as SwitchLab[]).filter(
-        (lab) => lab.is_active !== false && lab.id !== currentLabId && labServesPincode(lab as never, pincode),
+        (lab) => !isLabClosed(lab) && lab.id !== currentLabId && labServesPincode(lab as never, pincode),
       );
       const vendorIds = nearby.map((lab) => lab.vendor_id).filter((id): id is string => !!id);
       if (vendorIds.length === 0) return [];
@@ -158,7 +159,7 @@ const ChangeLabScreen = () => {
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                           <LabRating rating={offer.lab.rating} reviews={offer.lab.reviews_count} />
-                          <LabOpenBadge vendorId={offer.lab.vendor_id} isActive={offer.lab.is_active} />
+                          <LabOpenBadge vendorId={offer.lab.vendor_id} isActive={offer.lab.is_active} pausedUntil={offer.lab.paused_until} />
                         </div>
                         {(offer.lab.city || offer.lab.address) && (
                           <p className="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground">

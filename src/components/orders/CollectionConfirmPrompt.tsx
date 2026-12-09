@@ -10,7 +10,13 @@ import {
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { hasCollectionWindowEnded } from "@/lib/lab-slots";
+import { hasCollectionWindowEnded, hasMissedVisitReportClosed, MISSED_VISIT_REPORT_HOURS } from "@/lib/lab-slots";
+
+/** The one reason a missed visit is reported for: the lab and Admin see it as written. */
+export const MISSED_VISIT_REASON = "No one came on time";
+
+/** "No one came on time", plus the patient's note when they add one. */
+export const missedVisitComment = (note: string) => (note.trim() ? `${MISSED_VISIT_REASON}: ${note.trim()}` : MISSED_VISIT_REASON);
 import { Textarea } from "@/components/ui/textarea";
 import { PartnerCallButton } from "@/components/orders/PartnerCallButton";
 
@@ -45,7 +51,9 @@ const CollectionConfirmPrompt = ({
     return () => window.clearInterval(timer);
   }, []);
 
-  const canReportMissed = hasCollectionWindowEnded(scheduledDate, scheduledTimeSlot, now);
+  // A missed visit can be reported from the end of the slot until 24 hours after it.
+  const reportClosed = hasMissedVisitReportClosed(scheduledDate, scheduledTimeSlot, now);
+  const canReportMissed = hasCollectionWindowEnded(scheduledDate, scheduledTimeSlot, now) && !reportClosed;
   const hasPartner = !!partnerName?.trim();
 
   // The collection code, made when the lab assigned the partner (blood collections only).
@@ -76,12 +84,12 @@ const CollectionConfirmPrompt = ({
   }, [orderId, serviceType, hasPartner, partnerName]);
 
   const report = async () => {
-    if (reportLock.current || !canReportMissed || comment.trim().length < 3) return;
+    if (reportLock.current || !canReportMissed) return;
     reportLock.current = true;
     setReporting(true);
     setErrorMessage("");
     try {
-      const { data, error } = await supabase.functions.invoke("report-no-show", { body: { orderId, comment: comment.trim() } });
+      const { data, error } = await supabase.functions.invoke("report-no-show", { body: { orderId, comment: missedVisitComment(comment) } });
       if (error || !data?.success) {
         let message = data?.error || "Could not report your order. Please try again.";
         const response = (error as unknown as { context?: Response })?.context;
@@ -293,7 +301,11 @@ const CollectionConfirmPrompt = ({
       {!canReportMissed && !missed && (
         <p className="flex items-start gap-1.5 border-t border-primary/10 bg-background/60 px-3.5 py-2.5 text-[11px] leading-snug text-muted-foreground">
           <Clock className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
-          {code ? "If your partner doesn't come, you can report it once your booked slot ends." : "You can choose “No” once your booked slot ends."}
+          {reportClosed
+            ? `A missed visit can be reported up to ${MISSED_VISIT_REPORT_HOURS} hours after the booked slot. For anything else, contact support from Help.`
+            : code
+              ? `If your partner doesn't come, you can report it once your booked slot ends, up to ${MISSED_VISIT_REPORT_HOURS} hours after it.`
+              : "You can choose “No” once your booked slot ends."}
         </p>
       )}
 
@@ -309,15 +321,23 @@ const CollectionConfirmPrompt = ({
               Your order is cancelled, nothing is charged, and the missed visit is recorded against the lab.
             </DialogDescription>
           </DialogHeader>
-          <label htmlFor={`no-show-comment-${orderId}`} className="text-sm font-medium">Comment</label>
+          <div>
+            <p className="text-sm font-medium">Reason</p>
+            <p className="mt-1.5 flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm font-semibold text-destructive">
+              <Check className="h-4 w-4" aria-hidden /> {MISSED_VISIT_REASON}
+            </p>
+          </div>
+          <label htmlFor={`no-show-comment-${orderId}`} className="text-sm font-medium">
+            Anything to add? <span className="font-normal text-muted-foreground">(optional)</span>
+          </label>
           <Textarea
             id={`no-show-comment-${orderId}`}
             value={comment}
             onChange={(event) => setComment(event.target.value)}
-            maxLength={1000}
+            maxLength={900}
             disabled={reporting}
-            placeholder="Tell us what happened"
-            className="min-h-[96px] rounded-xl"
+            placeholder="For example: I waited at home the whole slot"
+            className="min-h-[80px] rounded-xl"
           />
           {errorMessage && <p role="alert" className="text-sm text-destructive">{errorMessage}</p>}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -327,7 +347,7 @@ const CollectionConfirmPrompt = ({
             <Button
               variant="destructive"
               className="h-11 rounded-xl sm:h-10"
-              disabled={reporting || comment.trim().length < 3 || !canReportMissed}
+              disabled={reporting || !canReportMissed}
               onClick={report}
             >
               {reporting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

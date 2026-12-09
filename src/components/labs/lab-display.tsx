@@ -65,10 +65,12 @@ export const LabRating = ({ rating, reviews, createdAt, showNew = true }: { rati
  * and rule the booking flow uses, so the badge never disagrees with booking.
  * A lab switched off by the admin is closed; nothing shows while loading.
  */
-export const LabOpenBadge = ({ vendorId, isActive }: { vendorId?: string | null; isActive?: boolean | null }) => {
-  const { data, isLoading } = useLabSlots(isActive === false ? null : vendorId);
+export const LabOpenBadge = ({ vendorId, isActive, pausedUntil }: { vendorId?: string | null; isActive?: boolean | null; pausedUntil?: string | null }) => {
+  // Paused for 48 hours after 3 missed visits: Closed like a lab switched off in Admin.
+  const closed = isActive === false || (!!pausedUntil && Date.parse(pausedUntil) > Date.now());
+  const { data, isLoading } = useLabSlots(closed ? null : vendorId);
   let open: boolean | null = null;
-  if (isActive === false) open = false;
+  if (closed) open = false;
   else if (vendorId && !isLoading && data) open = isLabOpenOnDayOffset(data.byDay, data.hasSchedule, 0);
   if (open === null) return null;
   return open ? (

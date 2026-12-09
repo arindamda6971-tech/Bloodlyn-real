@@ -749,7 +749,7 @@ const LabDetailScreen = () => {
 
         <div className="px-4 mt-3 flex items-center gap-2 flex-wrap">
           <LabRating rating={labFromDb?.rating} reviews={labFromDb?.reviews_count} />
-          <LabOpenBadge vendorId={labFromDb?.vendor_id} isActive={labFromDb?.is_active} />
+          <LabOpenBadge vendorId={labFromDb?.vendor_id} isActive={labFromDb?.is_active} pausedUntil={(labFromDb as { paused_until?: string | null } | null)?.paused_until} />
         </div>
 
         {/* Services: one slim row, only when the lab offers more than blood tests */}

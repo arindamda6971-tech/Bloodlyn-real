@@ -20,6 +20,8 @@ interface DiagnosticCenter {
   vendorId: string | null;
   logo?: string;
   isActive?: boolean;
+  /** Paused for 48 hours after 3 missed visits. */
+  pausedUntil?: string | null;
 }
 
 interface DiagnosticCentersCarouselProps {
@@ -104,7 +106,7 @@ const LabCard = memo(({ center, index, cover, favorite, onToggleFavorite }: {
           {/* Rating (or NEW) and Open/Closed; name and city are on the banner */}
           <div className="flex items-center gap-2 text-[12px] font-medium text-slate-500">
             <LabRating rating={center.rating} reviews={center.reviews} createdAt={(center as any).created_at} showNew={false} />
-            <LabOpenBadge vendorId={center.vendorId} isActive={center.isActive} />
+            <LabOpenBadge vendorId={center.vendorId} isActive={center.isActive} pausedUntil={center.pausedUntil} />
           </div>
 
           <div className="w-full h-[1px] bg-slate-100 my-1" />

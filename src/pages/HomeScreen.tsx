@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { fetchLabReliability, rankByReliability } from "@/lib/lab-reliability";
 import BannerGraphic from "@/components/BannerGraphic";
 import { useAuth } from "@/hooks/useAuth";
 import { AnimatePresence, motion } from "framer-motion";
@@ -91,11 +93,13 @@ const HomeScreen = () => {
 
   const { pincode: userPincode } = useUserPincode();
   const { data: centersData, isLoading: centersLoading } = useDiagnosticCenters(userPincode);
+  // Missed visits push a lab down; read at most every 5 minutes.
+  const { data: reliability } = useQuery({ queryKey: ["lab-reliability"], queryFn: fetchLabReliability, staleTime: 5 * 60 * 1000 });
 
   const [currentTip] = useState(healthTips[Math.floor(Math.random() * healthTips.length)]);
   const diagnosticCenters = useMemo(() => {
     if (!centersData) return [];
-    return centersData.slice(0, 8).map(center => ({
+    return rankByReliability(centersData, reliability ?? new Map()).slice(0, 8).map(center => ({
       id: center.id,
       name: center.name,
       // Only real data: no default rating, review count or test count.
@@ -106,10 +110,11 @@ const HomeScreen = () => {
       isVerified: !!center.is_verified,
       homeCollection: !!center.home_collection_available,
       isActive: center.is_active ?? undefined,
+      pausedUntil: (center as { paused_until?: string | null }).paused_until ?? null,
       vendorId: center.vendor_id ?? null,
       logo: center.logo_url || undefined,
     }));
-  }, [centersData]);
+  }, [centersData, reliability]);
 
   const StaticBackground = null;
 

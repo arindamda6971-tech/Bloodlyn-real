@@ -1,4 +1,5 @@
 import { simplifyTestName } from "@/utils/simplify-test-name";
+import { isLabClosed } from "@/lib/lab-reliability";
 import { normalizeAvailabilityType, type TestAvailabilityType } from "@/lib/test-availability";
 
 /**
@@ -35,6 +36,7 @@ export interface SwitchLab {
   name: string;
   vendor_id: string | null;
   is_active?: boolean | null;
+  paused_until?: string | null;
   city?: string | null;
   address?: string | null;
   rating?: number | null;
@@ -132,7 +134,7 @@ export function labOffers(cart: MovableItem[], labs: SwitchLab[], products: LabP
     byVendor.get(p.vendor_id)!.push(p);
   }
   return labs
-    .filter((lab) => lab.is_active !== false && lab.id !== excludeLabId && !!lab.vendor_id)
+    .filter((lab) => !isLabClosed(lab) && lab.id !== excludeLabId && !!lab.vendor_id)
     .map((lab) => offerFrom(cart, lab, byVendor.get(lab.vendor_id!) ?? []))
     .filter((offer): offer is LabOffer => offer !== null)
     .sort((a, b) => a.total - b.total || (b.lab.rating ?? 0) - (a.lab.rating ?? 0));

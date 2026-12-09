@@ -281,6 +281,26 @@ export function getLabSlotDateKey(now: Date = new Date()): string {
  * True when the booked collection window has fully elapsed.
  * Orders without a schedule (ASAP) are treated as elapsed.
  */
+/** How long after the booked slot ends a patient can still report a missed visit. */
+export const MISSED_VISIT_REPORT_HOURS = 24;
+
+/**
+ * True once more than 24 hours have passed since the booked slot ended: a missed visit
+ * can no longer be reported (the database refuses it too). Times are India time.
+ */
+export function hasMissedVisitReportClosed(
+  scheduledDate: string | null | undefined,
+  scheduledTimeSlot: string | null | undefined,
+  now: Date = new Date()
+): boolean {
+  if (!scheduledDate) return false;
+  const slot = findFixedSlot(scheduledTimeSlot);
+  const dayStart = Date.parse(`${scheduledDate.slice(0, 10)}T00:00:00+05:30`);
+  if (!slot || Number.isNaN(dayStart)) return false;
+  const slotEnd = dayStart + slot.endMinutes * 60_000;
+  return now.getTime() > slotEnd + MISSED_VISIT_REPORT_HOURS * 3_600_000;
+}
+
 export function hasCollectionWindowEnded(
   scheduledDate: string | null | undefined,
   scheduledTimeSlot: string | null | undefined,

@@ -20,6 +20,13 @@ beforeEach(() => {
   mocks.invoke.mockResolvedValue({ data: { success: true, partner_synced: true }, error: null });
 });
 afterEach(cleanup);
+// Missed visits can be reported only until 24 hours after the slot: the clock is 10:30 AM
+// India time on 1 Jan 2020, just after these bookings' 6–8 AM slot.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2020-01-01T05:00:00Z'));
+});
+afterEach(() => vi.useRealTimers());
 
 describe('No-show escalation', () => {
   it('No reveals options without submitting or changing an order', () => {
@@ -37,28 +44,42 @@ describe('No-show escalation', () => {
     mount('2099-01-01');
     expect(screen.getByRole('button', { name: /^No$/ })).toBeDisabled();
   });
-  it('requires a comment, submits once and confirms cancellation', async () => {
+  it('reports "No one came on time" with the optional note, submits once and confirms cancellation', async () => {
     mount();
     fireEvent.click(screen.getByRole('button', { name: /^No$/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Report the lab' }));
-    expect(screen.getByRole('button', { name: 'Submit report' })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Comment'), { target: { value: 'The collector did not arrive.' } });
+    expect(screen.getByText('No one came on time')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Submit report' })).toBeEnabled();
+    fireEvent.change(screen.getByLabelText(/Anything to add/), { target: { value: 'The collector did not arrive.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Submit report' }));
     await waitFor(() => expect(onConfirmed).toHaveBeenCalledWith('cancelled'));
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
-    expect(mocks.invoke).toHaveBeenCalledWith('report-no-show', { body: { orderId: '12345678-1234-4234-8234-123456789012', comment: 'The collector did not arrive.' } });
+    expect(mocks.invoke).toHaveBeenCalledWith('report-no-show', { body: { orderId: '12345678-1234-4234-8234-123456789012', comment: 'No one came on time: The collector did not arrive.' } });
     expect(mocks.update).not.toHaveBeenCalled();
+  });
+  it('can report with the reason alone', async () => {
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: /^No$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Report the lab' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit report' }));
+    await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith('report-no-show', { body: { orderId: '12345678-1234-4234-8234-123456789012', comment: 'No one came on time' } }));
+  });
+  it('stops reporting more than 24 hours after the slot', () => {
+    vi.setSystemTime(new Date('2020-01-02T03:00:00Z')); // 8:30 AM next day, slot ended 24 h 30 min ago
+    mount();
+    expect(screen.getByRole('button', { name: /^No$/ })).toBeDisabled();
+    expect(screen.getByText(/up to 24 hours after the booked slot/)).toBeInTheDocument();
   });
   it('retains comment and order when reporting fails', async () => {
     mocks.invoke.mockResolvedValue({ data: { error: 'Please try again' }, error: new Error('offline') });
     mount();
     fireEvent.click(screen.getByRole('button', { name: /^No$/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Report the lab' }));
-    fireEvent.change(screen.getByLabelText('Comment'), { target: { value: 'The collector did not arrive.' } });
+    fireEvent.change(screen.getByLabelText(/Anything to add/), { target: { value: 'The collector did not arrive.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Submit report' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Please try again');
     expect(onConfirmed).not.toHaveBeenCalled();
-    expect(screen.getByLabelText('Comment')).toHaveValue('The collector did not arrive.');
+    expect(screen.getByLabelText(/Anything to add/)).toHaveValue('The collector did not arrive.');
   });
   it('Yes confirms through the server and never asks for a PIN', async () => {
     mocks.invoke.mockResolvedValue({ data: { success: true, status: 'sample_collected' }, error: null });

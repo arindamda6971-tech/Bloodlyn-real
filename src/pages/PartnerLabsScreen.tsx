@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { fetchLabReliability, rankByReliability } from "@/lib/lab-reliability";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -67,7 +68,8 @@ const PartnerLabsScreen = () => {
           const uniqueCities = new Set((data || []).map((c: any) => c.city?.trim().toLowerCase()).filter(Boolean));
           setTotalCities(uniqueCities.size);
           // Filter to only labs serving the user's pincode (Zomato-style)
-          const serviceable = (data || []).filter((c) => labServesPincode(c as any, userPincode));
+          // Labs with missed visits go lower; a paused lab last (it shows Closed).
+          const serviceable = rankByReliability((data || []).filter((c) => labServesPincode(c as any, userPincode)), await fetchLabReliability());
           setDiagnosticCenters(serviceable);
           const ids = serviceable.map((c: any) => c.id);
           if (ids.length) {
