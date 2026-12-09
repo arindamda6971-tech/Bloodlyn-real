@@ -32,6 +32,7 @@ import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
 import { format } from "date-fns";
 import CancelOrderDialog from "@/components/orders/CancelOrderDialog";
 import { canPatientChangeBooking, hasUsedReschedule } from "@/lib/booking-changes";
+import { syncCollectionCheckReminder } from "@/lib/collection-check-reminder";
 import CollectionConfirmPrompt from "@/components/orders/CollectionConfirmPrompt";
 import { PartnerCallButton } from "@/components/orders/PartnerCallButton";
 
@@ -128,6 +129,10 @@ const TrackingScreen = () => {
   useEffect(() => {
     if (isConsult && order) navigate(`/appointment/${order.id}`, { replace: true });
   }, [isConsult, order, navigate]);
+  // The "Was your sample collected?" reminder on the phone, 30 minutes after the slot.
+  useEffect(() => {
+    if (order && !isConsult) void syncCollectionCheckReminder(order);
+  }, [order, isConsult]);
 
 
   if (loading) {
@@ -238,7 +243,6 @@ const TrackingScreen = () => {
     !isCancelled &&
     statusLower !== "collection_pending" &&
     labAccepted &&
-    partnerAssigned &&
     !collectionDone;
 
 
@@ -482,6 +486,7 @@ const TrackingScreen = () => {
                               orderId={order.id}
                               scheduledDate={order.scheduled_date}
                               scheduledTimeSlot={order.scheduled_time_slot}
+                              createdAt={order.created_at}
                               partnerName={order.delivery_partner_name}
                               serviceType={isVitalsOrder ? "vitals" : "blood"}
                               onConfirmed={(status) => {

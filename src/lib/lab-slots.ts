@@ -281,24 +281,41 @@ export function getLabSlotDateKey(now: Date = new Date()): string {
  * True when the booked collection window has fully elapsed.
  * Orders without a schedule (ASAP) are treated as elapsed.
  */
-/** How long after the booked slot ends a patient can still report a missed visit. */
-export const MISSED_VISIT_REPORT_HOURS = 24;
+/** The collector may be a little late (traffic, the previous house): no report before this. */
+export const MISSED_VISIT_GRACE_MINUTES = 30;
+/** "As soon as possible" bookings have no slot: a missed visit can be reported this long after booking. */
+export const ASAP_MISSED_VISIT_HOURS = 3;
 
 /**
- * True once more than 24 hours have passed since the booked slot ended: a missed visit
- * can no longer be reported (the database refuses it too). Times are India time.
+ * When the patient can first report "No one came": 30 minutes after the booked slot ends
+ * (the end of that day when the slot is unknown), or 3 hours after an "as soon as
+ * possible" booking. There is no last moment. Null when it can't be worked out (then
+ * reporting is open). India time; the database applies the same rule.
  */
-export function hasMissedVisitReportClosed(
+export function missedVisitReportOpensAt(
   scheduledDate: string | null | undefined,
   scheduledTimeSlot: string | null | undefined,
+  createdAt?: string | null
+): number | null {
+  if (!scheduledDate) {
+    const booked = createdAt ? Date.parse(createdAt) : NaN;
+    return Number.isNaN(booked) ? null : booked + ASAP_MISSED_VISIT_HOURS * 3_600_000;
+  }
+  const dayStart = Date.parse(`${scheduledDate.slice(0, 10)}T00:00:00+05:30`);
+  if (Number.isNaN(dayStart)) return null;
+  const endMinutes = findFixedSlot(scheduledTimeSlot)?.endMinutes ?? 24 * 60;
+  return dayStart + (endMinutes + MISSED_VISIT_GRACE_MINUTES) * 60_000;
+}
+
+/** "No one came" can be reported now. */
+export function canReportMissedVisit(
+  scheduledDate: string | null | undefined,
+  scheduledTimeSlot: string | null | undefined,
+  createdAt?: string | null,
   now: Date = new Date()
 ): boolean {
-  if (!scheduledDate) return false;
-  const slot = findFixedSlot(scheduledTimeSlot);
-  const dayStart = Date.parse(`${scheduledDate.slice(0, 10)}T00:00:00+05:30`);
-  if (!slot || Number.isNaN(dayStart)) return false;
-  const slotEnd = dayStart + slot.endMinutes * 60_000;
-  return now.getTime() > slotEnd + MISSED_VISIT_REPORT_HOURS * 3_600_000;
+  const opensAt = missedVisitReportOpensAt(scheduledDate, scheduledTimeSlot, createdAt);
+  return opensAt === null || now.getTime() >= opensAt;
 }
 
 export function hasCollectionWindowEnded(

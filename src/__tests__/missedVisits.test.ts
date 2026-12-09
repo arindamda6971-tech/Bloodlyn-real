@@ -1,17 +1,25 @@
 import { describe, it, expect } from "vitest";
-import { hasMissedVisitReportClosed } from "@/lib/lab-slots";
+import { canReportMissedVisit, missedVisitReportOpensAt } from "@/lib/lab-slots";
 import { isLabClosed, isLabPaused, rankByReliability } from "@/lib/lab-reliability";
 import { missedVisitComment, MISSED_VISIT_REASON } from "@/components/orders/CollectionConfirmPrompt";
 
-// Missed visits: reported with one clear reason within 24 hours of the slot; 3 in 7 days
+// Missed visits: reported with one clear reason from 30 minutes after the slot; 3 in 7 days
 // pause the lab (Closed), and labs with missed visits rank lower.
 describe("missed visits", () => {
-  it("can be reported only until 24 hours after the slot ends", () => {
-    // Afternoon (12 PM - 2 PM) on 20 Nov ends at 2 PM India time = 08:30 UTC.
+  it("opens 30 minutes after the slot ends, with no last moment", () => {
+    // Afternoon (12 PM - 2 PM) on 20 Nov ends at 2 PM India time = 08:30 UTC; it opens at 2:30 PM.
     const slot = "Afternoon (12 PM - 2 PM)";
-    expect(hasMissedVisitReportClosed("2026-11-20", slot, new Date("2026-11-21T08:00:00Z"))).toBe(false);
-    expect(hasMissedVisitReportClosed("2026-11-20", slot, new Date("2026-11-21T08:31:00Z"))).toBe(true);
-    expect(hasMissedVisitReportClosed(null, slot, new Date("2026-12-01T00:00:00Z"))).toBe(false);
+    expect(missedVisitReportOpensAt("2026-11-20", slot)).toBe(Date.parse("2026-11-20T09:00:00Z"));
+    expect(canReportMissedVisit("2026-11-20", slot, null, new Date("2026-11-20T08:45:00Z"))).toBe(false);
+    expect(canReportMissedVisit("2026-11-20", slot, null, new Date("2026-11-20T09:00:00Z"))).toBe(true);
+    expect(canReportMissedVisit("2026-11-20", slot, null, new Date("2026-12-20T09:00:00Z"))).toBe(true);
+  });
+
+  it("an 'as soon as possible' booking opens 3 hours after it was booked", () => {
+    const booked = "2026-11-20T04:00:00Z";
+    expect(canReportMissedVisit(null, null, booked, new Date("2026-11-20T06:59:00Z"))).toBe(false);
+    expect(canReportMissedVisit(null, null, booked, new Date("2026-11-20T07:00:00Z"))).toBe(true);
+    expect(canReportMissedVisit(null, null, null, new Date("2026-11-20T04:00:00Z"))).toBe(true);
   });
 
   it("always reports the same reason, with the patient's note when given", () => {

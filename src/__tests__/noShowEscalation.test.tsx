@@ -20,13 +20,13 @@ beforeEach(() => {
   mocks.invoke.mockResolvedValue({ data: { success: true, partner_synced: true }, error: null });
 });
 afterEach(cleanup);
-// Missed visits can be reported only until 24 hours after the slot: the clock is 10:30 AM
-// India time on 1 Jan 2020, just after these bookings' 6–8 AM slot.
+// Missed visits can be reported from 30 minutes after the slot ends: the clock is 10:30 AM
+// India time on 1 Jan 2020, after these bookings' 6–8 AM slot and its grace.
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2020-01-01T05:00:00Z'));
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); });
 
 describe('No-show escalation', () => {
   it('No reveals options without submitting or changing an order', () => {
@@ -64,11 +64,27 @@ describe('No-show escalation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Submit report' }));
     await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith('report-no-show', { body: { orderId: '12345678-1234-4234-8234-123456789012', comment: 'No one came on time' } }));
   });
-  it('stops reporting more than 24 hours after the slot', () => {
-    vi.setSystemTime(new Date('2020-01-02T03:00:00Z')); // 8:30 AM next day, slot ended 24 h 30 min ago
+  it('waits 30 minutes after the slot: the collector may be a little late', () => {
+    vi.setSystemTime(new Date('2020-01-01T02:45:00Z')); // 8:15 AM, the 6–8 AM slot ended 15 minutes ago
     mount();
     expect(screen.getByRole('button', { name: /^No$/ })).toBeDisabled();
-    expect(screen.getByText(/up to 24 hours after the booked slot/)).toBeInTheDocument();
+    expect(screen.getByText(/may be running a little late.*report it from 8:30 AM/)).toBeInTheDocument();
+    vi.setSystemTime(new Date('2020-01-01T03:00:00Z')); // 8:30 AM
+    cleanup();
+    mount();
+    expect(screen.getByRole('button', { name: /^No$/ })).toBeEnabled();
+  });
+  it('has no last moment: a week later it can still be reported', () => {
+    vi.setSystemTime(new Date('2020-01-08T05:00:00Z'));
+    mount();
+    expect(screen.getByRole('button', { name: /^No$/ })).toBeEnabled();
+  });
+  it('with no collection partner assigned, offers only "No one came?" after the slot', () => {
+    render(<CollectionConfirmPrompt orderId="12345678-1234-4234-8234-123456789012" scheduledDate="2020-01-01" scheduledTimeSlot="Morning (6 AM - 8 AM)" partnerName={null} onConfirmed={onConfirmed} />);
+    expect(screen.getByText("The lab hasn't assigned a collection partner yet")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Yes$/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'No one came?' }));
+    expect(screen.getByRole('button', { name: 'Report the lab' })).toBeInTheDocument();
   });
   it('retains comment and order when reporting fails', async () => {
     mocks.invoke.mockResolvedValue({ data: { error: 'Please try again' }, error: new Error('offline') });

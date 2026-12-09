@@ -52,6 +52,7 @@ import { useEffect, useMemo, useState, memo, type ComponentType } from "react";
 import { useAppLifecycle } from "@/hooks/useAppLifecycle";
 import { IncomingCallListener } from "@/components/IncomingCallListener";
 import { CollectionCallListener } from "@/components/CollectionCallListener";
+import CollectionCheckReminders from "@/components/CollectionCheckReminders";
 import DoctorAvailabilityListener from "@/components/DoctorAvailabilityListener";
 import AppointmentStatusListener from "@/components/AppointmentStatusListener";
 import { useNavigate } from "react-router-dom";
@@ -508,6 +509,7 @@ const App = () => {
                       <BrowserRouter future={{ v7_startTransition: true }}>
                         <IncomingCallListener />
                         <CollectionCallListener />
+                        <CollectionCheckReminders />
                         <DoctorAvailabilityListener />
                         <AppointmentStatusListener />
                         <CapacitorInitializer />

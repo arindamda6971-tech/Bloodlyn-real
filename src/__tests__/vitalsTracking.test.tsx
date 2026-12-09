@@ -31,13 +31,13 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-// Missed visits can be reported only until 24 hours after the slot: the clock is 10:30 AM
-// India time on 1 Jan 2020, just after these bookings' 6–8 AM slot.
+// Missed visits can be reported from 30 minutes after the slot ends: the clock is 10:30 AM
+// India time on 1 Jan 2020, after these bookings' 6–8 AM slot and its grace.
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2020-01-01T05:00:00Z'));
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); });
 
 describe('BP and ECG tracking', () => {
   it('waits for explicit acceptance before showing confirmation', () => {

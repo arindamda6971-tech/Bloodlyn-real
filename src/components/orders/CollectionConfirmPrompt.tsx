@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { hasCollectionWindowEnded, hasMissedVisitReportClosed, MISSED_VISIT_REPORT_HOURS } from "@/lib/lab-slots";
+import { canReportMissedVisit, missedVisitReportOpensAt, MISSED_VISIT_GRACE_MINUTES } from "@/lib/lab-slots";
 
 /** The one reason a missed visit is reported for: the lab and Admin see it as written. */
 export const MISSED_VISIT_REASON = "No one came on time";
@@ -24,16 +24,26 @@ interface CollectionConfirmPromptProps {
   orderId: string;
   scheduledDate: string | null;
   scheduledTimeSlot: string | null;
+  /** When the order was booked: "as soon as possible" bookings count from it. */
+  createdAt?: string | null;
   /** The assigned partner; calling him goes through BloodLyn (never his number). */
   partnerName?: string | null;
   serviceType?: "blood" | "vitals";
   onConfirmed: (status: string) => void;
 }
 
+/** "2:30 PM" today, or "2:30 PM, 12 Dec" on another day (India time). */
+function reportOpensText(at: number, now: Date): string {
+  const time = new Date(at).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true }).toUpperCase();
+  const day = (d: Date) => d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+  return day(new Date(at)) === day(now) ? time : `${time}, ${day(new Date(at))}`;
+}
+
 const CollectionConfirmPrompt = ({
   orderId,
   scheduledDate,
   scheduledTimeSlot,
+  createdAt,
   partnerName,
   serviceType = "blood",
   onConfirmed,
@@ -51,9 +61,11 @@ const CollectionConfirmPrompt = ({
     return () => window.clearInterval(timer);
   }, []);
 
-  // A missed visit can be reported from the end of the slot until 24 hours after it.
-  const reportClosed = hasMissedVisitReportClosed(scheduledDate, scheduledTimeSlot, now);
-  const canReportMissed = hasCollectionWindowEnded(scheduledDate, scheduledTimeSlot, now) && !reportClosed;
+  // "No one came" opens 30 minutes after the slot ends (the collector may be a little
+  // late), with no last moment.
+  const canReportMissed = canReportMissedVisit(scheduledDate, scheduledTimeSlot, createdAt, now);
+  const opensAt = missedVisitReportOpensAt(scheduledDate, scheduledTimeSlot, createdAt);
+  const opensAtText = opensAt === null ? "" : reportOpensText(opensAt, now);
   const hasPartner = !!partnerName?.trim();
 
   // The collection code, made when the lab assigned the partner (blood collections only).
@@ -270,6 +282,22 @@ const CollectionConfirmPrompt = ({
             Partner didn't come?
           </Button>
         </div>
+      ) : !hasPartner ? (
+        /* The lab accepted but hasn't assigned anyone: the patient can still report after the slot. */
+        <div className="p-3.5">
+          <p className="text-sm font-bold text-foreground">The lab hasn't assigned a collection partner yet</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+            If no one comes, you can report the lab after your booked slot.
+          </p>
+          <Button
+            variant="outline"
+            className="mt-2.5 h-10 w-full rounded-xl border-border/70 bg-background text-[13px] font-semibold text-foreground"
+            disabled={!canReportMissed}
+            onClick={openMissed}
+          >
+            No one came?
+          </Button>
+        </div>
       ) : (
         <div className="p-3.5">
           <p className="text-sm font-bold text-foreground">
@@ -301,11 +329,9 @@ const CollectionConfirmPrompt = ({
       {!canReportMissed && !missed && (
         <p className="flex items-start gap-1.5 border-t border-primary/10 bg-background/60 px-3.5 py-2.5 text-[11px] leading-snug text-muted-foreground">
           <Clock className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
-          {reportClosed
-            ? `A missed visit can be reported up to ${MISSED_VISIT_REPORT_HOURS} hours after the booked slot. For anything else, contact support from Help.`
-            : code
-              ? `If your partner doesn't come, you can report it once your booked slot ends, up to ${MISSED_VISIT_REPORT_HOURS} hours after it.`
-              : "You can choose “No” once your booked slot ends."}
+          {opensAtText
+            ? `Your collection partner may be running a little late. If no one comes, you can report it from ${opensAtText}.`
+            : `If no one comes, you can report it ${MISSED_VISIT_GRACE_MINUTES} minutes after your booked slot ends.`}
         </p>
       )}
 
