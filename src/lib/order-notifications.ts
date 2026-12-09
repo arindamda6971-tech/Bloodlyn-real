@@ -93,7 +93,7 @@ export function shouldNotifyStatus(orderId: string, status: string, storage: Sto
 }
 
 /**
- * The lab said its collector is running late ("arriving by" a time). Notified once per
+ * The collector said he is running late ("arriving by" a time). Notified once per
  * time given (the caller remembers `late:<time>`); null when there's nothing to say.
  */
 export function runningLateNotification(order: { late_until?: string | null; status?: string | null }): OrderNotificationContent | null {
@@ -104,6 +104,23 @@ export function runningLateNotification(order: { late_until?: string | null; sta
     .toUpperCase();
   return {
     title: "Your collector is running late",
-    message: `The lab says your collector is on the way and will arrive by ${time}.`,
+    message: `Your collector says he is on the way and will arrive by ${time}.`,
+  };
+}
+
+/** Collected, cancelled or later: "on the way" is old news. */
+const PAST_ON_THE_WAY = ["sample_collected", "collection_complete", "sample_received", "lab_processing", "report_ready", "report_delivered", "completed", "checked", "cancelled"];
+
+/**
+ * The collector tapped Start in his app: tell the patient once to be ready. Null when
+ * there's nothing to say. The caller remembers it per order (`on_the_way`).
+ */
+export function onTheWayNotification(order: { on_the_way_at?: string | null; status?: string | null; is_escalated?: boolean | null }): OrderNotificationContent | null {
+  if (!order.on_the_way_at || order.is_escalated || PAST_ON_THE_WAY.includes(String(order.status ?? "").toLowerCase())) return null;
+  // A start from hours ago (the app was closed) isn't worth an alert any more.
+  if (Date.now() - Date.parse(order.on_the_way_at) > 3 * 3_600_000) return null;
+  return {
+    title: "Your collector is on the way 🚗",
+    message: "Please be ready: he'll reach you soon. Keep your collection code handy.",
   };
 }

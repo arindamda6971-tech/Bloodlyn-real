@@ -488,6 +488,7 @@ const TrackingScreen = () => {
                               scheduledTimeSlot={order.scheduled_time_slot}
                               createdAt={order.created_at}
                               lateUntil={(order as { late_until?: string | null }).late_until}
+                              onTheWayAt={(order as { on_the_way_at?: string | null }).on_the_way_at}
                               partnerName={order.delivery_partner_name}
                               serviceType={isVitalsOrder ? "vitals" : "blood"}
                               onConfirmed={(status) => {

@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useEffect, useMemo, useCallback, u
 import { subscribeUserLive } from "@/lib/userLive";
 import { useAuth } from "@/hooks/useAuth";
 import { LocalNotifications } from '@capacitor/local-notifications';
-import { orderStatusNotification, runningLateNotification, shouldNotifyStatus } from "@/lib/order-notifications";
+import { onTheWayNotification, orderStatusNotification, runningLateNotification, shouldNotifyStatus } from "@/lib/order-notifications";
 import { Capacitor } from '@capacitor/core';
 import { ANNOUNCEMENTS_CACHE_MS, fetchAnnouncements, recordAnnouncements } from "@/lib/app-announcements";
 
@@ -87,7 +87,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       } else if (payload.eventType === "UPDATE") {
         // Realtime sends only the new row (no previous status), so notify once
         // per order per status — other edits to the row don't repeat it.
-        const order = payload.new as { id: string; order_number: string; status: string; late_until?: string | null };
+        const order = payload.new as { id: string; order_number: string; status: string; late_until?: string | null; on_the_way_at?: string | null };
+        const onTheWay = onTheWayNotification(order);
+        if (onTheWay && shouldNotifyStatus(order.id, "on_the_way")) {
+          addNotification({ ...onTheWay, type: "order", data: { orderId: order.id, orderNumber: order.order_number } });
+        }
         const late = runningLateNotification(order);
         if (late && shouldNotifyStatus(order.id, `late:${order.late_until}`)) {
           addNotification({ ...late, type: "order", data: { orderId: order.id, orderNumber: order.order_number } });

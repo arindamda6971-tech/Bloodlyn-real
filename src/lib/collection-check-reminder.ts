@@ -23,7 +23,7 @@ export interface ReminderOrder {
   scheduled_time_slot?: string | null;
   created_at?: string | null;
   service_type?: string | null;
-  /** The lab said its collector is running late: remind after this instead. */
+  /** The collector said he is running late: remind after this instead. */
   late_until?: string | null;
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, Check, Clock, Flag, KeyRound, Loader2, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, Clock, Flag, KeyRound, Loader2, Truck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -26,8 +26,10 @@ interface CollectionConfirmPromptProps {
   scheduledTimeSlot: string | null;
   /** When the order was booked: "as soon as possible" bookings count from it. */
   createdAt?: string | null;
-  /** The lab said its collector is running late: "arriving by" this time. */
+  /** The collector said he is running late: "arriving by" this time. */
   lateUntil?: string | null;
+  /** The collector tapped Start in his app: he's on the way. */
+  onTheWayAt?: string | null;
   /** The assigned partner; calling him goes through BloodLyn (never his number). */
   partnerName?: string | null;
   serviceType?: "blood" | "vitals";
@@ -47,6 +49,7 @@ const CollectionConfirmPrompt = ({
   scheduledTimeSlot,
   createdAt,
   lateUntil,
+  onTheWayAt,
   partnerName,
   serviceType = "blood",
   onConfirmed,
@@ -69,7 +72,7 @@ const CollectionConfirmPrompt = ({
   const canReportMissed = canReportMissedVisit(scheduledDate, scheduledTimeSlot, createdAt, now, lateUntil);
   const opensAt = missedVisitReportOpensAt(scheduledDate, scheduledTimeSlot, createdAt, lateUntil);
   const lateAt = lateUntil ? Date.parse(lateUntil) : NaN;
-  const labSaidLate = !Number.isNaN(lateAt) && opensAt === lateAt;
+  const collectorSaidLate = !Number.isNaN(lateAt) && opensAt === lateAt;
   const opensAtText = opensAt === null ? "" : reportOpensText(opensAt, now);
   const hasPartner = !!partnerName?.trim();
 
@@ -202,6 +205,12 @@ const CollectionConfirmPrompt = ({
 
   return (
     <div className="mt-2.5 overflow-hidden rounded-2xl border border-primary/20 bg-primary/[0.04]">
+      {onTheWayAt && !missed && !collectorSaidLate && (
+        <p className="flex items-start gap-2 border-b border-primary/10 bg-success/10 px-3.5 py-2.5 text-[12.5px] font-semibold leading-snug text-success">
+          <Truck className="mt-px h-4 w-4 shrink-0" aria-hidden />
+          Your collector is on the way. Please be ready: he'll reach you soon.
+        </p>
+      )}
       {missed ? (
         /* Partner didn't come: what the patient can do, one full-width step under another,
            so it fits the narrowest phone. */
@@ -334,8 +343,8 @@ const CollectionConfirmPrompt = ({
       {!canReportMissed && !missed && (
         <p className="flex items-start gap-1.5 border-t border-primary/10 bg-background/60 px-3.5 py-2.5 text-[11px] leading-snug text-muted-foreground">
           <Clock className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
-          {labSaidLate
-            ? `The lab says your collector is on the way, arriving by ${opensAtText}. If no one comes, you can report it after that.`
+          {collectorSaidLate
+            ? `Your collector says he is on the way, arriving by ${opensAtText}. If no one comes, you can report it after that.`
             : opensAtText
             ? `Your collection partner may be running a little late. If no one comes, you can report it from ${opensAtText}.`
             : `If no one comes, you can report it ${MISSED_VISIT_GRACE_MINUTES} minutes after your booked slot ends.`}
@@ -351,7 +360,7 @@ const CollectionConfirmPrompt = ({
           <DialogHeader className="text-left">
             <DialogTitle>Report the lab</DialogTitle>
             <DialogDescription>
-              Your order is cancelled, nothing is charged, and the missed visit is recorded against the lab.
+              Your order is cancelled, nothing is charged, and the missed home visit is recorded against the lab.
             </DialogDescription>
           </DialogHeader>
           <div>

@@ -289,7 +289,7 @@ export const ASAP_MISSED_VISIT_HOURS = 3;
 /**
  * When the patient can first report "No one came": 30 minutes after the booked slot ends
  * (the end of that day when the slot is unknown), or 3 hours after an "as soon as
- * possible" booking. If the lab said its collector is running late, not before the
+ * possible" booking. If the collector said he is running late, not before the
  * "arriving by" time it gave. There is no last moment. Null when it can't be worked out
  * (then reporting is open). India time; the database applies the same rule.
  */

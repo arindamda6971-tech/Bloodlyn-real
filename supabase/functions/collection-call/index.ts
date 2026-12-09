@@ -31,6 +31,11 @@ import { alertUser, collectionCallAlert, collectionMissedAlert, labCallAlert, la
  * Patient → partner (rings in the BloodLyn Partner app and as an alert on his phone):
  *   patient: { action: "call_partner", orderId } → { callId, room, iceServers, partner_name }
  *            { action: "call_status" | "hangup", callId }
+ *   partner: { action: "late", token, minutes: 15 | 30 } → { late_until }: "Running late",
+ *            once per booking from 30 minutes before the slot ends; the patient can't
+ *            report a missed visit until then. "view" also returns `late_until`.
+ *   partner: { action: "on_the_way", token } → { on_the_way_at }: he tapped Start in his
+ *            app; the patient is told once to be ready.
  *   partner: "view" also returns `incoming`; { action: "partner_answer" | "partner_decline", token, callId }
  *            and "status" / "end" as above.
  * A call the partner doesn't take is a missed call on his phone; the second in an hour
@@ -45,8 +50,6 @@ import { alertUser, collectionCallAlert, collectionMissedAlert, labCallAlert, la
  * `x-webhook-secret`):
  *   { action: "lab_start", orderId, vendorId, labName } → { callId, room, iceServers, ring_seconds }
  *   { action: "lab_status" | "lab_end", orderId, callId, failed? } → { status }
- *   { action: "lab_late", orderId, vendorId, minutes: 30 | 60 } → { late_until }
- *     "Running late", once per booking after the slot: no missed-visit report until then.
  * The patient answers, declines or hangs up as above (it's an ordinary "to_patient" call
  * with caller_role "lab").
  */
@@ -218,25 +221,6 @@ Deno.serve(async (req) => {
         return json({ callId: call.id, room, iceServers: ice, ring_seconds: RING_SECONDS });
       }
 
-      // "Running late": once per booking, after the slot; the database checks everything
-      // (its lab, waiting for collection, not used before) and locks reports until then.
-      if (action === "lab_late") {
-        const vendorId = String(body?.vendorId ?? "").trim();
-        const minutes = Number(body?.minutes);
-        if (!vendorId) return json({ error: "vendorId is required" }, 400);
-        if (minutes !== 30 && minutes !== 60) return json({ error: "Choose 30 minutes or 1 hour" }, 400);
-        const { data: lateUntil, error } = await admin.rpc("mark_collection_late", {
-          _order_id: orderId, _vendor_id: vendorId, _minutes: minutes,
-        });
-        if (error) {
-          const code = (error as { code?: string }).code;
-          if (code === "P0002") return json({ error: "Booking not found" }, 404);
-          if (code === "22023") return json({ error: error.message }, 409);
-          throw error;
-        }
-        return json({ late_until: lateUntil });
-      }
-
       if (action !== "lab_status" && action !== "lab_end") return json({ error: "Unknown action" }, 400);
       if (!UUID.test(callId)) return json({ error: "callId is required" }, 400);
       const { data: call } = await admin
@@ -388,7 +372,7 @@ Deno.serve(async (req) => {
     if (!link) return json({ error: "This link isn't valid." }, 404);
     const { data: order } = await admin
       .from("orders")
-      .select("id, user_id, status, is_escalated")
+      .select("id, user_id, status, is_escalated, late_until")
       .eq("id", link.order_id)
       .maybeSingle();
     const state = linkState(link, order, now);
@@ -412,7 +396,30 @@ Deno.serve(async (req) => {
         details,
         ring_seconds: RING_SECONDS,
         incoming: live ? { callId: live.id, created_at: live.created_at, caller_name: live.caller_name } : null,
+        late_until: order?.late_until ?? null,
       });
+    }
+
+    // He tapped Start in his app: the patient app tells the patient to be ready (once).
+    if (action === "on_the_way") {
+      if (state !== "active" || !order) return json({ error: "This link has stopped working.", state }, 409);
+      const { data: at, error } = await admin.rpc("mark_collector_on_the_way", { _order_id: order.id });
+      if (error) throw error;
+      return json({ on_the_way_at: at ?? null });
+    }
+
+    // "Running late": the collector on the road tells the patient "arriving by" (15 or 30
+    // minutes), once per booking. The database checks the rest and holds reports until then.
+    if (action === "late") {
+      if (state !== "active" || !order) return json({ error: "This link has stopped working.", state }, 409);
+      const minutes = Number(body?.minutes);
+      if (minutes !== 15 && minutes !== 30) return json({ error: "Choose 15 or 30 minutes" }, 400);
+      const { data: lateUntil, error } = await admin.rpc("mark_collection_late", { _order_id: order.id, _minutes: minutes });
+      if (error) {
+        if ((error as { code?: string }).code === "22023") return json({ error: error.message }, 409);
+        throw error;
+      }
+      return json({ late_until: lateUntil });
     }
 
     if (action === "start") {

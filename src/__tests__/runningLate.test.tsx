@@ -12,7 +12,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 import CollectionConfirmPrompt from "@/components/orders/CollectionConfirmPrompt";
 
-// The lab said "running late": the patient can't report a missed visit before the time it gave.
+// The collector said "running late": the patient can't report a missed visit before the time it gave.
 const slot = "Morning (6 AM - 8 AM)";
 afterEach(() => { vi.useRealTimers(); });
 
@@ -47,6 +47,6 @@ describe("running late", () => {
       <CollectionConfirmPrompt orderId="12345678-1234-4234-8234-123456789012" scheduledDate="2026-12-10" scheduledTimeSlot={slot}
         lateUntil="2026-12-10T03:45:00Z" partnerName="Ravi Kumar" onConfirmed={() => {}} />,
     );
-    expect(screen.getByText(/The lab says your collector is on the way, arriving by 9:15 AM/)).toBeInTheDocument();
+    expect(screen.getByText(/Your collector says he is on the way, arriving by 9:15 AM/)).toBeInTheDocument();
   });
 });
