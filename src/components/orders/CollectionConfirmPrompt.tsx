@@ -26,6 +26,8 @@ interface CollectionConfirmPromptProps {
   scheduledTimeSlot: string | null;
   /** When the order was booked: "as soon as possible" bookings count from it. */
   createdAt?: string | null;
+  /** The lab said its collector is running late: "arriving by" this time. */
+  lateUntil?: string | null;
   /** The assigned partner; calling him goes through BloodLyn (never his number). */
   partnerName?: string | null;
   serviceType?: "blood" | "vitals";
@@ -44,6 +46,7 @@ const CollectionConfirmPrompt = ({
   scheduledDate,
   scheduledTimeSlot,
   createdAt,
+  lateUntil,
   partnerName,
   serviceType = "blood",
   onConfirmed,
@@ -63,8 +66,10 @@ const CollectionConfirmPrompt = ({
 
   // "No one came" opens 30 minutes after the slot ends (the collector may be a little
   // late), with no last moment.
-  const canReportMissed = canReportMissedVisit(scheduledDate, scheduledTimeSlot, createdAt, now);
-  const opensAt = missedVisitReportOpensAt(scheduledDate, scheduledTimeSlot, createdAt);
+  const canReportMissed = canReportMissedVisit(scheduledDate, scheduledTimeSlot, createdAt, now, lateUntil);
+  const opensAt = missedVisitReportOpensAt(scheduledDate, scheduledTimeSlot, createdAt, lateUntil);
+  const lateAt = lateUntil ? Date.parse(lateUntil) : NaN;
+  const labSaidLate = !Number.isNaN(lateAt) && opensAt === lateAt;
   const opensAtText = opensAt === null ? "" : reportOpensText(opensAt, now);
   const hasPartner = !!partnerName?.trim();
 
@@ -329,7 +334,9 @@ const CollectionConfirmPrompt = ({
       {!canReportMissed && !missed && (
         <p className="flex items-start gap-1.5 border-t border-primary/10 bg-background/60 px-3.5 py-2.5 text-[11px] leading-snug text-muted-foreground">
           <Clock className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
-          {opensAtText
+          {labSaidLate
+            ? `The lab says your collector is on the way, arriving by ${opensAtText}. If no one comes, you can report it after that.`
+            : opensAtText
             ? `Your collection partner may be running a little late. If no one comes, you can report it from ${opensAtText}.`
             : `If no one comes, you can report it ${MISSED_VISIT_GRACE_MINUTES} minutes after your booked slot ends.`}
         </p>

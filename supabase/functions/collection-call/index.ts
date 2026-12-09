@@ -45,6 +45,8 @@ import { alertUser, collectionCallAlert, collectionMissedAlert, labCallAlert, la
  * `x-webhook-secret`):
  *   { action: "lab_start", orderId, vendorId, labName } → { callId, room, iceServers, ring_seconds }
  *   { action: "lab_status" | "lab_end", orderId, callId, failed? } → { status }
+ *   { action: "lab_late", orderId, vendorId, minutes: 30 | 60 } → { late_until }
+ *     "Running late", once per booking after the slot: no missed-visit report until then.
  * The patient answers, declines or hangs up as above (it's an ordinary "to_patient" call
  * with caller_role "lab").
  */
@@ -214,6 +216,25 @@ Deno.serve(async (req) => {
         if (error) throw error;
         inBackground(ringPatientPhone(admin, order.user_id, orderId, call.id, true));
         return json({ callId: call.id, room, iceServers: ice, ring_seconds: RING_SECONDS });
+      }
+
+      // "Running late": once per booking, after the slot; the database checks everything
+      // (its lab, waiting for collection, not used before) and locks reports until then.
+      if (action === "lab_late") {
+        const vendorId = String(body?.vendorId ?? "").trim();
+        const minutes = Number(body?.minutes);
+        if (!vendorId) return json({ error: "vendorId is required" }, 400);
+        if (minutes !== 30 && minutes !== 60) return json({ error: "Choose 30 minutes or 1 hour" }, 400);
+        const { data: lateUntil, error } = await admin.rpc("mark_collection_late", {
+          _order_id: orderId, _vendor_id: vendorId, _minutes: minutes,
+        });
+        if (error) {
+          const code = (error as { code?: string }).code;
+          if (code === "P0002") return json({ error: "Booking not found" }, 404);
+          if (code === "22023") return json({ error: error.message }, 409);
+          throw error;
+        }
+        return json({ late_until: lateUntil });
       }
 
       if (action !== "lab_status" && action !== "lab_end") return json({ error: "Unknown action" }, 400);

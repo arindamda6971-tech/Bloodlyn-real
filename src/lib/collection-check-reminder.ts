@@ -23,6 +23,8 @@ export interface ReminderOrder {
   scheduled_time_slot?: string | null;
   created_at?: string | null;
   service_type?: string | null;
+  /** The lab said its collector is running late: remind after this instead. */
+  late_until?: string | null;
 }
 
 /** The same order always gets the same notification id, so scheduling again replaces it. */
@@ -36,7 +38,7 @@ export function reminderId(orderId: string): number {
 export function collectionCheckAt(order: ReminderOrder, now = Date.now()): number | null {
   if (order.is_escalated) return null;
   if (!WAITING_FOR_COLLECTION.has(String(order.status ?? "").toLowerCase())) return null;
-  const at = missedVisitReportOpensAt(order.scheduled_date, order.scheduled_time_slot, order.created_at);
+  const at = missedVisitReportOpensAt(order.scheduled_date, order.scheduled_time_slot, order.created_at, order.late_until);
   return at !== null && at > now ? at : null;
 }
 

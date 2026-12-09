@@ -91,3 +91,19 @@ export function shouldNotifyStatus(orderId: string, status: string, storage: Sto
   }
   return true;
 }
+
+/**
+ * The lab said its collector is running late ("arriving by" a time). Notified once per
+ * time given (the caller remembers `late:<time>`); null when there's nothing to say.
+ */
+export function runningLateNotification(order: { late_until?: string | null; status?: string | null }): OrderNotificationContent | null {
+  const at = order.late_until ? Date.parse(order.late_until) : NaN;
+  if (Number.isNaN(at) || at <= Date.now() || order.status === "cancelled") return null;
+  const time = new Date(at)
+    .toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true })
+    .toUpperCase();
+  return {
+    title: "Your collector is running late",
+    message: `The lab says your collector is on the way and will arrive by ${time}.`,
+  };
+}

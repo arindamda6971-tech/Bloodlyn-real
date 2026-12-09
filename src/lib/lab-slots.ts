@@ -289,10 +289,23 @@ export const ASAP_MISSED_VISIT_HOURS = 3;
 /**
  * When the patient can first report "No one came": 30 minutes after the booked slot ends
  * (the end of that day when the slot is unknown), or 3 hours after an "as soon as
- * possible" booking. There is no last moment. Null when it can't be worked out (then
- * reporting is open). India time; the database applies the same rule.
+ * possible" booking. If the lab said its collector is running late, not before the
+ * "arriving by" time it gave. There is no last moment. Null when it can't be worked out
+ * (then reporting is open). India time; the database applies the same rule.
  */
 export function missedVisitReportOpensAt(
+  scheduledDate: string | null | undefined,
+  scheduledTimeSlot: string | null | undefined,
+  createdAt?: string | null,
+  lateUntil?: string | null
+): number | null {
+  const late = lateUntil ? Date.parse(lateUntil) : NaN;
+  const base = slotReportOpensAt(scheduledDate, scheduledTimeSlot, createdAt);
+  if (Number.isNaN(late)) return base;
+  return base === null ? late : Math.max(base, late);
+}
+
+function slotReportOpensAt(
   scheduledDate: string | null | undefined,
   scheduledTimeSlot: string | null | undefined,
   createdAt?: string | null
@@ -312,9 +325,10 @@ export function canReportMissedVisit(
   scheduledDate: string | null | undefined,
   scheduledTimeSlot: string | null | undefined,
   createdAt?: string | null,
-  now: Date = new Date()
+  now: Date = new Date(),
+  lateUntil?: string | null
 ): boolean {
-  const opensAt = missedVisitReportOpensAt(scheduledDate, scheduledTimeSlot, createdAt);
+  const opensAt = missedVisitReportOpensAt(scheduledDate, scheduledTimeSlot, createdAt, lateUntil);
   return opensAt === null || now.getTime() >= opensAt;
 }
 

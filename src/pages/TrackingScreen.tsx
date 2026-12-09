@@ -487,6 +487,7 @@ const TrackingScreen = () => {
                               scheduledDate={order.scheduled_date}
                               scheduledTimeSlot={order.scheduled_time_slot}
                               createdAt={order.created_at}
+                              lateUntil={(order as { late_until?: string | null }).late_until}
                               partnerName={order.delivery_partner_name}
                               serviceType={isVitalsOrder ? "vitals" : "blood"}
                               onConfirmed={(status) => {
