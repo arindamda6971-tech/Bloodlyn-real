@@ -824,14 +824,17 @@ const PaymentScreen = () => {
           transition={{ delay: 0}}
           className="mt-4 w-full bg-card rounded-2xl border border-border/70 p-4 shadow-sm mb-4 flex flex-col gap-3"
         >
-          <div className="flex justify-center mb-1">
-            <div className="flex items-center gap-1.5 bg-primary/10 text-primary px-3 py-1.5 rounded-full border border-primary/20">
-              <CheckCircle2 className="w-4 h-4" />
-              <span className="text-[11px] font-bold uppercase tracking-wider">
-                {selectedPaymentMethod.name}
-              </span>
+          {/* Pay at collection is explained in the sentence below; the label shows only for other methods. */}
+          {selectedPaymentMethod.id !== "cod" && (
+            <div className="flex justify-center mb-1">
+              <div className="flex items-center gap-1.5 bg-primary/10 text-primary px-3 py-1.5 rounded-full border border-primary/20">
+                <CheckCircle2 className="w-4 h-4" />
+                <span className="text-[11px] font-bold uppercase tracking-wider">
+                  {selectedPaymentMethod.name}
+                </span>
+              </div>
             </div>
-          </div>
+          )}
           {selectedPaymentMethod.id === "cod" && (
             <p className="text-center text-[13px] leading-relaxed text-muted-foreground">
               You pay <span className="font-bold text-foreground">{formatRupees(total)}</span> at your home after the sample is collected. Nothing is charged now.
