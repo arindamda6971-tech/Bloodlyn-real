@@ -360,6 +360,7 @@ export type Database = {
           offers_home_bp: boolean
           offers_home_ecg: boolean
           opening_time: string | null
+          paused_until: string | null
           phone: string | null
           pincode: string
           pricing: Json | null
@@ -395,6 +396,7 @@ export type Database = {
           offers_home_bp?: boolean
           offers_home_ecg?: boolean
           opening_time?: string | null
+          paused_until?: string | null
           phone?: string | null
           pincode: string
           pricing?: Json | null
@@ -429,6 +431,7 @@ export type Database = {
           offers_home_bp?: boolean
           offers_home_ecg?: boolean
           opening_time?: string | null
+          paused_until?: string | null
           phone?: string | null
           pincode?: string
           pricing?: Json | null
@@ -559,6 +562,34 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      lab_booking_pauses: {
+        Row: {
+          created_at: string
+          ends_at: string
+          id: string
+          missed_visits: number
+          starts_at: string
+          vendor_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          ends_at: string
+          id?: string
+          missed_visits: number
+          starts_at?: string
+          vendor_id: string
+        }
+        Update: {
+          created_at?: string
+          ends_at?: string
+          id?: string
+          missed_visits?: number
+          starts_at?: string
+          vendor_id?: string
+        }
+        Relationships: []
       }
       lab_offers: {
         Row: {
@@ -720,7 +751,9 @@ export type Database = {
           is_escalated: boolean
           lab_amount: number | null
           lab_name: string | null
+          late_until: string | null
           meet_link: string | null
+          on_the_way_at: string | null
           order_number: string | null
           partner_assigned_at: string | null
           payment_method: string | null
@@ -774,7 +807,9 @@ export type Database = {
           is_escalated?: boolean
           lab_amount?: number | null
           lab_name?: string | null
+          late_until?: string | null
           meet_link?: string | null
+          on_the_way_at?: string | null
           order_number?: string | null
           partner_assigned_at?: string | null
           payment_method?: string | null
@@ -826,7 +861,9 @@ export type Database = {
           is_escalated?: boolean
           lab_amount?: number | null
           lab_name?: string | null
+          late_until?: string | null
           meet_link?: string | null
+          on_the_way_at?: string | null
           order_number?: string | null
           partner_assigned_at?: string | null
           payment_method?: string | null
@@ -1804,7 +1841,9 @@ export type Database = {
           is_escalated: boolean
           lab_amount: number | null
           lab_name: string | null
+          late_until: string | null
           meet_link: string | null
+          on_the_way_at: string | null
           order_number: string | null
           partner_assigned_at: string | null
           payment_method: string | null
@@ -1870,7 +1909,9 @@ export type Database = {
           is_escalated: boolean
           lab_amount: number | null
           lab_name: string | null
+          late_until: string | null
           meet_link: string | null
+          on_the_way_at: string | null
           order_number: string | null
           partner_assigned_at: string | null
           payment_method: string | null
@@ -1931,7 +1972,9 @@ export type Database = {
           is_escalated: boolean
           lab_amount: number | null
           lab_name: string | null
+          late_until: string | null
           meet_link: string | null
+          on_the_way_at: string | null
           order_number: string | null
           partner_assigned_at: string | null
           payment_method: string | null
@@ -2009,7 +2052,9 @@ export type Database = {
           is_escalated: boolean
           lab_amount: number | null
           lab_name: string | null
+          late_until: string | null
           meet_link: string | null
+          on_the_way_at: string | null
           order_number: string | null
           partner_assigned_at: string | null
           payment_method: string | null
@@ -2051,7 +2096,28 @@ export type Database = {
         }
         Returns: boolean
       }
+      lab_missed_visit_status: {
+        Args: { _vendor_ids?: string[] }
+        Returns: {
+          missed_visits: number
+          paused_until: string
+          vendor_id: string
+        }[]
+      }
+      lab_missed_visits_counting: { Args: { _vendor: string }; Returns: number }
+      mark_collection_late: {
+        Args: { _minutes: number; _order_id: string }
+        Returns: string
+      }
+      mark_collector_on_the_way: {
+        Args: { _order_id: string }
+        Returns: string
+      }
       new_collection_code: { Args: Record<PropertyKey, never>; Returns: string }
+      order_slot_end: {
+        Args: { _date: string; _slot: string }
+        Returns: string
+      }
       profile_phone: { Args: { raw: string }; Returns: string }
       register_push_device: {
         Args: { _app_version?: string; _platform?: string; _token: string }
@@ -2089,7 +2155,9 @@ export type Database = {
           is_escalated: boolean
           lab_amount: number | null
           lab_name: string | null
+          late_until: string | null
           meet_link: string | null
+          on_the_way_at: string | null
           order_number: string | null
           partner_assigned_at: string | null
           payment_method: string | null
