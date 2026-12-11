@@ -1,4 +1,5 @@
 import { formatRupees } from "@/lib/booking-format";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -75,6 +76,8 @@ const PaymentScreen = () => {
 
   const [appointmentOpen, setAppointmentOpen] = useState(true);
   const [orderOpen, setOrderOpen] = useState(true);
+  // A request passed to the lab with the booking; the lab decides by who is free.
+  const [preferWomanCollector, setPreferWomanCollector] = useState(false);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState({ id: "cod", name: "Pay after blood collection" });
   const [verifyingServiceability, setVerifyingServiceability] = useState(false);
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
@@ -458,6 +461,7 @@ const PaymentScreen = () => {
         discount,
         total,
         paymentMethod: selectedPaymentMethod.id,
+        preferWomanCollector: preferWomanCollector || undefined,
         // The server checks the offer and works out the discount itself.
         offerId: appliedOffer?.id ?? null,
         // Keep the patient name clean — the collection address travels to the
@@ -800,7 +804,18 @@ const PaymentScreen = () => {
           </div>
         </motion.div>
 
-
+        <label className="mt-4 flex items-start gap-3 rounded-2xl border border-border/70 bg-card p-4 cursor-pointer">
+          <Checkbox
+            checked={preferWomanCollector}
+            onCheckedChange={(v) => setPreferWomanCollector(v === true)}
+            className="mt-0.5"
+            aria-label="I would prefer a woman sample collector"
+          />
+          <span className="text-[13px] leading-relaxed">
+            <span className="font-semibold text-foreground">I'd prefer a woman sample collector</span>
+            <span className="block text-muted-foreground">We'll ask the lab. It depends on who is available.</span>
+          </span>
+        </label>
 
         {/* Split Pay Button - Select Mode + Pay Now (Moved from fixed bottom) */}
         <motion.div 
@@ -817,6 +832,11 @@ const PaymentScreen = () => {
               </span>
             </div>
           </div>
+          {selectedPaymentMethod.id === "cod" && (
+            <p className="text-center text-[13px] leading-relaxed text-muted-foreground">
+              You pay <span className="font-bold text-foreground">{formatRupees(total)}</span> at your home after the sample is collected. Nothing is charged now.
+            </p>
+          )}
           <Button
             variant="hero"
             className="w-full h-14 rounded-2xl text-base font-bold gap-3 shadow-md shadow-primary/20"

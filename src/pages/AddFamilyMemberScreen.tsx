@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import FamilyConsentCheck, { FAMILY_CONSENT_MISSING } from "@/components/FamilyConsentCheck";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,6 +37,7 @@ const AddFamilyMemberScreen = () => {
   const [phone, setPhone] = useState("");
   const [relationship, setRelationship] = useState("");
   const [customRelationship, setCustomRelationship] = useState("");
+  const [consent, setConsent] = useState(false);
 
   const { addMember, updateMember } = useFamilyMembers();
 
@@ -61,6 +63,7 @@ const AddFamilyMemberScreen = () => {
     if (!/^\d{10}$/.test(phone)) { toast.error("Enter valid 10-digit phone"); return; }
     if (!relationship) { toast.error("Relationship is required"); return; }
     if (relationship === "Other" && !customRelationship.trim()) { toast.error("Please specify relationship"); return; }
+    if (!consent) { toast.error(FAMILY_CONSENT_MISSING); return; }
 
     const memberData = {
       fullName: fullName.trim(),
@@ -173,6 +176,8 @@ const AddFamilyMemberScreen = () => {
               />
             </div>
           )}
+
+          <FamilyConsentCheck checked={consent} onChange={setConsent} />
         </div>
       </div>
 

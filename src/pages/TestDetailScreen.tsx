@@ -503,6 +503,10 @@ const TestDetailScreen = () => {
             </button>
           </section>
         )}
+
+        <p className="px-5 mt-6 text-[12px] leading-relaxed text-muted-foreground">
+          This is general information, not medical advice. Please talk to a doctor about your results.
+        </p>
       </div>
 
       {/* Book bar */}

@@ -1,4 +1,6 @@
+import { SUPPORT_PHONE_DISPLAY, SUPPORT_HOURS } from "@/lib/support-contact";
 import { motion } from "framer-motion";
+import { COMPANY, POLICY_LAST_UPDATED } from "@/lib/company";
 import { Shield, Database, Share2, Lock, Clock, UserCheck, Bell, Trash2 } from "lucide-react";
 import MobileLayout from "@/components/layout/MobileLayout";
 import ScreenHeader from "@/components/layout/ScreenHeader";
@@ -13,56 +15,56 @@ const sections = [
     icon: Database,
     accent: "text-blue-500",
     content:
-      "We collect details provided while using BloodLyn: name, mobile, email, age, gender, addresses, PIN code, family member profiles, uploaded prescriptions, and your complete booking history (labs, doctors, physio, BP, ECG).",
+      "Your name, email, phone, age, gender, addresses and PIN code; family members you add; prescriptions you upload; your bookings, reports and support tickets. Health details are sensitive personal data and are collected only with your consent.",
   },
   {
     title: "2. How We Use Your Data",
     icon: UserCheck,
     accent: "text-emerald-500",
     content:
-      "Your data is used strictly to fulfill your bookings (diagnostic tests, home sample collections, doctor/physiotherapist consultations), deliver reports, run AI explanations, and provide support. We never sell health data to advertisers.",
+      "Only to run your bookings: sending them to the lab you choose, sending a sample collector to your address, delivering your report, order updates and support. We never sell your data or use it for advertising.",
   },
   {
-    title: "3. Sharing With Healthcare Partners",
+    title: "3. Who Sees It",
     icon: Share2,
     accent: "text-amber-500",
     content:
-      "When you place an order or book a consult, only necessary information (patient details, address, booked service) is shared securely with the specific partner lab, sample collector, doctor, or physiotherapist fulfilling your request.",
+      "The lab you book sees the patient details and tests; the sample collector sees the name and address; a doctor you book sees what the consultation needs. Calls with the collector go through BloodLyn, so phone numbers stay private.",
   },
   {
     title: "4. Medical Records & Prescriptions",
     icon: Shield,
     accent: "text-purple-500",
     content:
-      "Prescriptions uploaded for booking assistance are processed securely to extract test requirements. We maintain strict confidentiality of your medical records and they are only accessible by you and authorized medical personnel.",
+      "Reports and prescriptions are visible only to you and to the lab or doctor handling that booking.",
   },
   {
     title: "5. Data Security",
     icon: Lock,
     accent: "text-rose-500",
     content:
-      "Data is transmitted over HTTPS and stored securely with Row Level Security, ensuring records are readable only by your authenticated account. Payment details are handled directly by payment gateways and never stored by us.",
+      "Data travels over encrypted connections and is stored with access rules so each account can read only its own records. If a breach affects you, we will tell you and the authorities as the law requires.",
   },
   {
     title: "6. Data Retention",
     icon: Clock,
     accent: "text-indigo-500",
     content:
-      "Booking records, health reports, and invoices are retained while your account is active to provide you with a continuous health history. You may request removal of specific reports at any time via support.",
+      "We keep your data while your account is open. After deletion, booking and report records are kept only as long as the law requires for medical and tax records.",
   },
   {
-    title: "7. Notifications & Updates",
+    title: "7. Notifications",
     icon: Bell,
     accent: "text-sky-500",
     content:
-      "We send essential transactional messages regarding OTP logins, order statuses, consultation links (for online audio/video calls), collection ETAs, and report availability via SMS, WhatsApp, or push notifications.",
+      "We send messages about your bookings, collection and reports. We don't send advertising without your permission.",
   },
   {
-    title: "8. Account Deletion & Rights",
+    title: "8. Your Rights & Account Deletion",
     icon: Trash2,
     accent: "text-red-500",
     content:
-      "You can delete your account from your Profile at any time, which permanently removes your personal data, addresses, and family members. You may also request a data export or correction by contacting support.",
+      "You can correct your details in Profile. To get a copy of your data or delete your account, choose \"Want to delete account\" in Help & Support or contact the Grievance Officer below. You can withdraw consent at any time.",
   },
 ];
 
@@ -141,15 +143,18 @@ const PrivacyPolicyScreen = () => {
             transition={{ delay: 0}}
             className="p-5 rounded-3xl bg-primary/5 border border-primary/20 text-center"
           >
-            <h3 className="text-sm font-bold text-foreground mb-1">Privacy Requests</h3>
-            <p className="text-xs text-muted-foreground font-medium mb-3">
-              Contact us for data access, correction or deletion requests.
+            <h3 className="text-sm font-bold text-foreground mb-1">Grievance Officer</h3>
+            <p className="text-xs text-muted-foreground font-medium mb-2">
+              {COMPANY.grievanceOfficers.join(" and ")} · {COMPANY.legalName}
             </p>
-            <p className="text-xs font-bold text-primary">+91 9883143033 • WhatsApp Support</p>
+            <p className="text-[11px] text-muted-foreground mb-2">{COMPANY.address}</p>
+            <p className="text-xs font-bold text-primary">{COMPANY.email}</p>
+            <p className="text-xs font-bold text-primary">{SUPPORT_PHONE_DISPLAY} • Call or WhatsApp</p>
+            <p className="text-[11px] text-muted-foreground mt-1">{SUPPORT_HOURS}</p>
           </motion.section>
 
           <p className="text-xs text-muted-foreground text-center pt-4 font-semibold">
-            Last updated: July 2026
+            Last updated: {POLICY_LAST_UPDATED}
           </p>
         </div>
       </div>

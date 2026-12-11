@@ -34,6 +34,19 @@ export function cancelledByLab(order: CancelledOrder, isVitals: boolean): boolea
   );
 }
 
+/**
+ * The patient reported that no one came for the home visit (the order was closed as a
+ * missed visit). Lab tests only: say sorry and offer the same tests at another lab.
+ */
+export function missedHomeVisit(order: CancelledOrder, isVitals: boolean): boolean {
+  return String(order.status ?? "").toLowerCase() === "cancelled" && !isVitals && !!order.is_escalated;
+}
+
+export const MISSED_VISIT_SORRY = {
+  title: "We're sorry the sample collector didn't come",
+  message: "We've told the lab. You can book the same tests from another lab.",
+};
+
 export function rebookState(
   order: { id: string; lab_name?: string | null; vendor_id?: string | null; family_member_id?: string | null },
   testNames: string[],

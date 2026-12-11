@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import FamilyConsentCheck, { FAMILY_CONSENT_MISSING } from "@/components/FamilyConsentCheck";
 import {
   Dialog,
   DialogContent,
@@ -36,6 +37,7 @@ const AddFamilyMemberDialog = ({ open, onOpenChange, onAdd, editMember, onEdit, 
   const [phone, setPhone] = useState("");
   const [relationship, setRelationship] = useState("");
   const [customRelationship, setCustomRelationship] = useState("");
+  const [consent, setConsent] = useState(false);
   const submittingRef = useRef(false);
 
 
@@ -64,6 +66,7 @@ const AddFamilyMemberDialog = ({ open, onOpenChange, onAdd, editMember, onEdit, 
     setPhone("");
     setRelationship("");
     setCustomRelationship("");
+    setConsent(false);
   };
 
   const handleSubmit = async () => {
@@ -74,6 +77,8 @@ const AddFamilyMemberDialog = ({ open, onOpenChange, onAdd, editMember, onEdit, 
     if (!/^\d{10}$/.test(phone)) { toast.error("Enter valid 10-digit phone"); return; }
     if (!relationship) { toast.error("Relationship is required"); return; }
     if (relationship === "Other" && !customRelationship.trim()) { toast.error("Please specify relationship"); return; }
+    // Asked when adding someone new; an edit keeps the permission given before.
+    if (!editMember && !consent) { toast.error(FAMILY_CONSENT_MISSING); return; }
 
     const trimmedName = fullName.trim();
 
@@ -204,6 +209,8 @@ const AddFamilyMemberDialog = ({ open, onOpenChange, onAdd, editMember, onEdit, 
               />
             </div>
           )}
+
+          {!editMember && <FamilyConsentCheck checked={consent} onChange={setConsent} />}
         </div>
 
         <DialogFooter className="gap-2">

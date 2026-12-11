@@ -24,7 +24,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { labCancelledMessage } from "@/lib/order-notifications";
-import { cancelledByLab as wasCancelledByLab, rebookState } from "@/lib/rebook";
+import { cancelledByLab as wasCancelledByLab, missedHomeVisit, MISSED_VISIT_SORRY, rebookState } from "@/lib/rebook";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import MobileLayout from "@/components/layout/MobileLayout";
@@ -328,11 +328,15 @@ const TrackingScreen = () => {
   // The lab declined or cancelled (not the patient, not a reported missed home visit):
   // say sorry and offer the same tests at another lab, never the lab's own typed reason.
   const cancelledByLab = wasCancelledByLab(order, isVitalsOrder) && testNames.length > 0;
+  // The patient reported a missed home visit: the same sorry and rebook.
+  const missedVisit = missedHomeVisit(order, isVitalsOrder) && testNames.length > 0;
   const rebookElsewhere = () =>
     navigate("/change-lab", { state: { rebook: rebookState(order, testNames, orderItems) } });
 
   // One plain sentence on where the order stands, shown at the top.
-  const headline = cancelledByLab
+  const headline = missedVisit
+    ? { title: MISSED_VISIT_SORRY.title, detail: MISSED_VISIT_SORRY.message }
+    : cancelledByLab
     ? { title: labCancelledMessage(order).title, detail: labCancelledMessage(order).message }
     : isCancelled
     ? { title: "Order cancelled", detail: "This order was cancelled. Nothing was charged." }
@@ -440,7 +444,7 @@ const TrackingScreen = () => {
               <p className="text-sm font-semibold text-destructive">This order was cancelled</p>
             </div>
           ) : null}
-          {cancelledByLab ? (
+          {cancelledByLab || missedVisit ? (
             <Button className="mt-3 h-11 w-full rounded-xl font-bold" onClick={rebookElsewhere}>
               <RotateCcw className="mr-2 h-4 w-4" aria-hidden />
               Book this test from another lab

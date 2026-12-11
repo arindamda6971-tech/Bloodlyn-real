@@ -1,3 +1,4 @@
+import { SUPPORT_PHONE_DISPLAY, SUPPORT_TEL, SUPPORT_WHATSAPP, SUPPORT_HOURS } from "@/lib/support-contact";
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -258,7 +259,7 @@ const LoginScreen = () => {
                 {/* Options */}
                 <div className="space-y-3">
                   <a
-                    href="tel:+919883143033"
+                    href={SUPPORT_TEL}
                     className="flex items-center gap-4 p-4 rounded-2xl bg-blue-50 hover:bg-blue-100 transition-colors"
                   >
                     <div className="w-12 h-12 rounded-full bg-blue-500 flex items-center justify-center shrink-0">
@@ -266,11 +267,11 @@ const LoginScreen = () => {
                     </div>
                     <div>
                       <p className="text-[15px] font-bold text-gray-900">Call Us</p>
-                      <p className="text-[13px] text-gray-500">+91 98831 43033</p>
+                      <p className="text-[13px] text-gray-500">{SUPPORT_PHONE_DISPLAY}</p>
                     </div>
                   </a>
                   <a
-                    href="https://wa.me/919883143033"
+                    href={SUPPORT_WHATSAPP}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex items-center gap-4 p-4 rounded-2xl bg-green-50 hover:bg-green-100 transition-colors"
@@ -280,10 +281,11 @@ const LoginScreen = () => {
                     </div>
                     <div>
                       <p className="text-[15px] font-bold text-gray-900">WhatsApp</p>
-                      <p className="text-[13px] text-gray-500">+91 98831 43033</p>
+                      <p className="text-[13px] text-gray-500">{SUPPORT_PHONE_DISPLAY}</p>
                     </div>
                   </a>
                 </div>
+                <p className="mt-4 text-center text-[13px] font-semibold text-gray-500">{SUPPORT_HOURS}</p>
               </div>
             </motion.div>
           </>

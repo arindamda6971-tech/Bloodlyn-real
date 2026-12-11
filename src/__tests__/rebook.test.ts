@@ -23,3 +23,15 @@ describe("book this test from another lab", () => {
     expect(state.tests.map((t) => [t.name, t.price, t.familyMemberId])).toEqual([["CBC", 300, "m1"], ["Thyroid Profile", 500, "m1"]]);
   });
 });
+
+import { missedHomeVisit } from "@/lib/rebook";
+describe("missed home visit", () => {
+  it("offers sorry and rebook for a reported missed visit on lab tests", () => {
+    expect(missedHomeVisit({ status: "cancelled", is_escalated: true }, false)).toBe(true);
+  });
+  it("not for BP/ECG, open orders, or ordinary cancels", () => {
+    expect(missedHomeVisit({ status: "cancelled", is_escalated: true }, true)).toBe(false);
+    expect(missedHomeVisit({ status: "pending", is_escalated: true }, false)).toBe(false);
+    expect(missedHomeVisit({ status: "cancelled", is_escalated: false }, false)).toBe(false);
+  });
+});

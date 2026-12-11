@@ -30,7 +30,7 @@ import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
 import { format } from "date-fns";
 import { useSEO } from "@/hooks/useSEO";
 import { formatTestsLabel, splitTestNames } from "@/lib/format-tests";
-import { cancelledByLab, rebookState } from "@/lib/rebook";
+import { cancelledByLab, missedHomeVisit, rebookState } from "@/lib/rebook";
 import OrderStatusTimeline from "@/components/orders/OrderStatusTimeline";
 import { useOrders, Order } from "@/hooks/useOrders";
 import { consultInfo, consultStatus, isDoctorOrder } from "@/lib/doctor-orders";
@@ -281,6 +281,7 @@ const BookingsScreen = () => {
     const isRescheduled = Number(order.reschedule_count) > 0 && order.status !== "cancelled";
     // The lab declined or cancelled: say sorry and offer the same tests at another lab.
     const labCancelled = cancelledByLab(order, isVitals) && vitalsParts.length > 0;
+    const missedVisit = missedHomeVisit(order, isVitals) && vitalsParts.length > 0;
 
     return (
       // CSS-only entrance (compositor driven). The previous spring + `layout`
@@ -348,10 +349,12 @@ const BookingsScreen = () => {
             </div>
           )}
 
-          {labCancelled && (
+          {(labCancelled || missedVisit) && (
             <div className="mt-3 rounded-2xl bg-destructive/5 p-3" onClick={(e) => e.stopPropagation()}>
               <p className="text-xs font-semibold leading-snug text-foreground">
-                Sorry, {order.lab_name || "the lab"} couldn&apos;t take this booking.
+                {missedVisit
+                  ? "We're sorry the sample collector didn't come. We've told the lab."
+                  : `Sorry, ${order.lab_name || "the lab"} couldn't take this booking.`}
               </p>
               <button
                 type="button"

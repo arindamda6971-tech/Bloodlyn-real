@@ -1,10 +1,12 @@
-import { 
+import {
   User, Shield, ShieldCheck, Settings, AlertTriangle,
-  FileText, Activity, Stethoscope, Droplet, UserPlus, FileHeart,
-  Truck, CreditCard, Wallet, RefreshCw, Gift, Tag, ActivityIcon,
-  Users, MapPin, KeyRound, Trash2
+  FileText, Stethoscope, Droplet, FileHeart,
+  Truck, CreditCard, RefreshCw, Tag,
+  Users, MapPin, KeyRound, Trash2,
 } from "lucide-react";
 import { ReactNode } from "react";
+import { COMPANY, POLICY_LAST_UPDATED } from "@/lib/company";
+import { SUPPORT_HOURS, SUPPORT_PHONE_DISPLAY } from "@/lib/support-contact";
 
 export type PolicyCategory = {
   id: string;
@@ -21,444 +23,190 @@ export type Policy = {
   content: ReactNode;
 };
 
-// Common dummy text for un-implemented policies
-const dummyContent = (
-  <div className="space-y-4 text-sm text-slate-600">
-    <p>This policy is currently being updated. Please check back later for the full details.</p>
-    <p>For any immediate questions, please contact our support team.</p>
+type Section = { h: string; p: ReactNode[] };
+
+/** One policy page: numbered sections of short paragraphs. */
+const doc = (sections: Section[]) => (
+  <div className="space-y-6 text-sm text-slate-600 leading-relaxed">
+    {sections.map((s, i) => (
+      <section key={s.h}>
+        <h3 className="text-base font-bold text-slate-900 mb-2">{i + 1}. {s.h}</h3>
+        <div className="space-y-2">
+          {s.p.map((para, j) => <p key={j}>{para}</p>)}
+        </div>
+      </section>
+    ))}
   </div>
 );
+
+/** The Grievance Officer section India's IT Rules, DPDP Act and E-Commerce Rules ask for. */
+export const grievanceSection: Section = {
+  h: "Grievance Officer & Contact",
+  p: [
+    <>For any complaint or question about your data, a booking or this policy, contact our Grievance Officers: <b>{COMPANY.grievanceOfficers.join(" and ")}</b>.</>,
+    <>{COMPANY.legalName}, {COMPANY.address}.</>,
+    <>Email: <b>{COMPANY.email}</b> · Phone and WhatsApp: <b>{SUPPORT_PHONE_DISPLAY}</b> ({SUPPORT_HOURS}). You can also raise a ticket from Help &amp; Support in the app.</>,
+    "We acknowledge every complaint within 48 hours and aim to resolve it within 30 days.",
+  ],
+};
+
+const page = (id: string, title: string, subtitle: string, icon: any, sections: Section[], withGrievance = false): Policy => ({
+  id,
+  title,
+  subtitle,
+  icon,
+  lastUpdated: POLICY_LAST_UPDATED,
+  content: doc(withGrievance ? [...sections, grievanceSection] : sections),
+});
 
 export const POLICY_CATEGORIES: PolicyCategory[] = [
   {
     id: "general",
     title: "GENERAL",
     policies: [
-      {
-        id: "user-terms",
-        title: "User Terms & Conditions",
-        subtitle: "Terms that apply when using BloodLyn",
-        icon: User,
-        lastUpdated: "April 2026",
-        content: (
-          <div className="space-y-6 text-sm text-slate-600">
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">1. Eligibility</h3>
-              <p>You must be at least 18 years old to create an account and use BloodLyn services. By using the app, you represent and warrant that you meet this requirement.</p>
-            </section>
-            
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">2. Account Registration</h3>
-              <p>To access most features, you must register for an account using a valid mobile number and OTP. You are responsible for maintaining the confidentiality of your account.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">3. OTP & Login</h3>
-              <p>Your account is secured via OTP verification. Do not share your OTP with anyone. BloodLyn will never call you to ask for your OTP.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">4. User Responsibilities</h3>
-              <p>You agree to use BloodLyn only for lawful purposes. You must not use the platform to harass, abuse, or harm another person, or to interfere with the proper working of the application.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">5. Accuracy of Information</h3>
-              <p>You must provide accurate and up-to-date information, especially regarding your health records, delivery addresses, and family member details. BloodLyn is not liable for issues arising from incorrect information.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">6. Use of BloodLyn Services</h3>
-              <p>BloodLyn acts as a technology platform connecting users with diagnostic labs, doctors, and healthcare providers. We do not directly provide medical services.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">7. Prohibited Activities</h3>
-              <p>Creating fake accounts, booking fraudulent tests, reverse engineering the app, and uploading malicious content are strictly prohibited.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">8. Payments</h3>
-              <p>All payments must be made through the approved payment gateways within the app. Prices are subject to change without prior notice.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">9. Cancellation & Refunds</h3>
-              <p>You can cancel a booking, or reschedule it once, free of charge until the lab assigns a sample collector. The full rules are in our Order Terms and Refund & Cancellation Policy.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">10. Third-Party Services</h3>
-              <p>BloodLyn integrates with third-party labs, doctors, and payment providers. We are not responsible for their independent actions, though we strive to ensure quality.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">11. Account Suspension & Termination</h3>
-              <p>BloodLyn reserves the right to suspend or terminate your account if you violate these terms or engage in fraudulent activity.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">12. Changes to Terms</h3>
-              <p>We may update these terms at any time. Continued use of the app after changes constitutes acceptance of the new terms.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">13. Contact & Grievance Support</h3>
-              <p>For any grievances, please contact our support team through the Help & Support section in the app.</p>
-            </section>
-          </div>
-        )
-      },
-      {
-        id: "privacy-policy",
-        title: "Privacy Policy",
-        subtitle: "How we collect, use and protect your data",
-        icon: Shield,
-        lastUpdated: "April 2026",
-        content: dummyContent
-      },
-      {
-        id: "data-security",
-        title: "Data & Security Policy",
-        subtitle: "How your information is stored and protected",
-        icon: ShieldCheck,
-        lastUpdated: "April 2026",
-        content: dummyContent
-      },
-      {
-        id: "cookies-policy",
-        title: "Cookies & Tracking Policy",
-        subtitle: "Information about cookies and tracking technologies",
-        icon: Settings,
-        lastUpdated: "April 2026",
-        content: dummyContent
-      },
-      {
-        id: "disclaimer",
-        title: "Disclaimer",
-        subtitle: "Important information about BloodLyn services",
-        icon: AlertTriangle,
-        lastUpdated: "April 2026",
-        content: dummyContent
-      }
-    ]
+      page("user-terms", "User Terms & Conditions", "Terms that apply when using BloodLyn", User, [
+        { h: "Who we are", p: [
+          <>{COMPANY.appName} is run by <b>{COMPANY.legalName}</b>, {COMPANY.address}. By creating an account or using the app you agree to these terms.</>,
+          "BloodLyn is a platform that connects you with independent diagnostic labs and doctors. The labs collect samples, run the tests and issue the reports; the doctors give the consultations. BloodLyn itself does not run tests or give medical advice.",
+        ]},
+        { h: "Eligibility", p: [
+          "You must be 18 or older to create an account. You may book for family members, including children, only with their permission, or as their parent or guardian.",
+        ]},
+        { h: "Your account", p: [
+          "You sign in with your email and password or with Google. Keep your password private; you are responsible for activity on your account. Tell us at once if you think someone else has used it.",
+          "Give correct details for yourself and the people you book for (name, age, gender, phone and address). Wrong details can delay collection or put the wrong name on a report.",
+        ]},
+        { h: "Bookings", p: [
+          "A booking is a request to the lab you choose. It is confirmed only when the lab accepts it. The lab may decline or cancel a booking (for example if it can't serve your area or time); you will be told and can book the same tests at another lab.",
+          "Prices, preparation (such as fasting) and report times are set by each lab and shown before you book.",
+        ]},
+        { h: "Payment", p: [
+          "At present nothing is charged online. You pay the amount shown at checkout at your home after the sample is collected.",
+        ]},
+        { h: "Fair use", p: [
+          "Do not misuse the app: no false bookings, no abuse of sample collectors, lab or support staff, and no attempt to access other people's data or interfere with the service. We may suspend accounts that break these terms.",
+        ]},
+        { h: "Liability", p: [
+          "Test results are the responsibility of the lab that issues the report, and medical advice is the responsibility of the doctor who gives it. To the extent the law allows, BloodLyn is not liable for a lab's or doctor's errors, but we will help you raise any complaint with them.",
+        ]},
+        { h: "Changes and law", p: [
+          "We may update these terms; the date above shows the latest version. These terms are governed by the laws of India, and courts in West Bengal have jurisdiction.",
+        ]},
+      ], true),
+      page("privacy-policy", "Privacy Policy", "How we collect, use and protect your data", Shield, [
+        { h: "What we collect", p: [
+          "Your name, email, phone, age, gender, addresses and PIN code; the family members you add; prescriptions you upload; your bookings, reports and support tickets; and the device information needed to send notifications.",
+          "Health details (tests booked, prescriptions, reports) are sensitive personal data. We collect them only with your consent, given when you sign up and when you add a family member.",
+        ]},
+        { h: "Why we use it", p: [
+          "Only to run your bookings: sending your booking to the lab you choose, sending a sample collector to your address, delivering your report, sending updates about your order, and answering your support requests. We do not sell your data and we do not use it for advertising.",
+        ]},
+        { h: "Who sees it", p: [
+          "The lab you book sees the patient's details and the tests. The sample collector sees the name and the collection address. A doctor you book sees what is needed for the consultation. Phone calls between you and a collector go through BloodLyn, so neither side sees the other's number.",
+          "We share data with authorities only when the law requires it.",
+        ]},
+        { h: "How long we keep it", p: [
+          "While your account is open. If your account is deleted, your profile, addresses, family members, cart and saved prescriptions are deleted. Booking and report records are kept as long as the law requires for medical and tax records, and are not used for anything else.",
+        ]},
+        { h: "Your rights", p: [
+          "You can see and correct your details in Profile. You can ask for a copy of your data, a correction, or deletion of your account from Help & Support (\"Want to delete account\") or by contacting the Grievance Officer below. You can withdraw consent at any time; we may then be unable to provide bookings.",
+        ]},
+        { h: "Security", p: [
+          "Data travels over encrypted connections and is stored with access rules so that each account can read only its own records. No system is perfectly secure; if a breach affects you, we will tell you and the authorities as the law requires.",
+        ]},
+      ], true),
+      page("data-security", "Data & Security Policy", "How your information is stored and protected", ShieldCheck, [
+        { h: "Storage", p: ["Your data is stored with our cloud database provider over encrypted connections. Each account can read only its own records."] },
+        { h: "Access", p: ["Only the lab, collector or doctor handling your booking can see the details needed for it. BloodLyn staff access data only to resolve a booking or support request."] },
+        { h: "Your part", p: ["Keep your password private and sign out on shared phones. BloodLyn will never ask for your password."] },
+        { h: "If something goes wrong", p: ["If we find a breach that affects your data, we will tell you and the authorities as Indian law requires."] },
+      ], true),
+      page("cookies-policy", "Cookies & Tracking Policy", "Information about cookies and tracking technologies", Settings, [
+        { h: "What the app stores", p: ["The app keeps your sign-in and a copy of recent data on your phone so it opens quickly. This is cleared when you log out."] },
+        { h: "No advertising trackers", p: ["We don't use advertising cookies or sell tracking data. We record app errors (without your health details) only to fix problems."] },
+      ]),
+      page("disclaimer", "Disclaimer", "Important information about BloodLyn services", AlertTriangle, [
+        { h: "Not medical advice", p: ["Information in the app about tests and health is general information, not medical advice. Please talk to a doctor about your results and before making any health decision."] },
+        { h: "Labs and doctors", p: ["Tests are done and reports issued by independent labs; consultations are given by independent doctors. They are responsible for their own work."] },
+        { h: "Emergencies", p: ["BloodLyn is not an emergency service. In an emergency call 112 or go to the nearest hospital."] },
+      ]),
+    ],
   },
   {
     id: "orders-services",
     title: "ORDERS & SERVICES",
     policies: [
-      {
-        id: "order-terms",
-        title: "Order Terms & Conditions",
-        subtitle: "Rules related to placing and managing orders",
-        icon: FileText,
-        lastUpdated: "November 2026",
-        content: (
-          <div className="space-y-6 text-sm text-slate-600">
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">1. Order Placement</h3>
-              <p>Orders can be placed through the BloodLyn app by selecting the desired tests, profiles, or packages. An order is only considered valid once payment is successfully processed or Cash on Collection is confirmed.</p>
-            </section>
-            
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">2. Order Confirmation</h3>
-              <p>You will receive an in-app notification and SMS/Email confirming your order details and the scheduled slot for sample collection.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">3. Service Availability</h3>
-              <p>All services are subject to pin code serviceability and slot availability. If a selected slot becomes unavailable, our support team will contact you to reschedule.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">4. Diagnostic Test Availability</h3>
-              <p>Tests are performed by our partner labs. We do not guarantee that all tests will be available at all times. Test methodology is determined by the partner lab.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">5. Home Sample Collection</h3>
-              <p>A sample collector will arrive at your provided address within the scheduled time slot. You must ensure you follow any pre-test preparations (e.g., fasting).</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">6. Rescheduling</h3>
-              <p>Until the lab assigns a sample collector, you can move your booking once, free of charge, to the next day after it. If the lab is closed or fully booked that day, it moves to the next day the lab is open with free times. You choose the time. Open the booking and tap "Cancel or reschedule". A booking that was already moved can still be cancelled, but not moved again. Once a sample collector is assigned, contact support to change the booking.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">7. Cancellation</h3>
-              <p>Until the lab assigns a sample collector, you can cancel your booking in the app, free of charge. Once a sample collector is assigned, contact support to cancel.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">8. Failed Collection</h3>
-              <p>If sample collection fails because the patient was unavailable or not prepared, or the address could not be reached, the booking may be closed and you can book again.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">9. Sample Rejection</h3>
-              <p>Labs may reject samples if they are hemolyzed, clotted, or insufficient. In such cases, a free re-collection will be scheduled.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">10. Report Delivery</h3>
-              <p>Digital reports will be uploaded to your BloodLyn app within the turnaround time (TAT) specified for each test.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">11. Delayed Reports</h3>
-              <p>While we strive to meet TATs, delays may occur due to technical issues at the lab or complex test requirements. BloodLyn is not liable for medical delays caused by delayed reports.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">12. Refund Rules</h3>
-              <p>Payment is taken after your sample is collected, so cancelling or rescheduling before collection costs nothing. If you paid online for an order that is later cancelled, the amount is refunded to your original payment method.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">13. Order Disputes</h3>
-              <p>Any disputes regarding the service or reports must be raised within 7 days of report generation.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">14. Diagnostic Center / Partner Responsibilities</h3>
-              <p>Our partner labs are solely responsible for the medical accuracy of the tests, sample processing, and report generation.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">15. User Responsibilities</h3>
-              <p>You must provide a safe environment for the sample collector and accurate medical history if requested prior to the test.</p>
-            </section>
-          </div>
-        )
-      },
-      {
-        id: "diagnostic-policy",
-        title: "Diagnostic Test Policy",
-        subtitle: "Terms related to diagnostic and laboratory tests",
-        icon: Activity,
-        lastUpdated: "April 2026",
-        content: dummyContent
-      },
-      {
-        id: "home-sample-policy",
-        title: "Home Sample Collection Policy",
-        subtitle: "Rules for doorstep sample collection",
-        icon: Droplet,
-        lastUpdated: "April 2026",
-        content: dummyContent
-      },
-      {
-        id: "report-policy",
-        title: "Report & Result Policy",
-        subtitle: "Information about reports, results and delivery",
-        icon: FileHeart,
-        lastUpdated: "April 2026",
-        content: dummyContent
-      },
-      {
-        id: "doctor-consult-terms",
-        title: "Doctor Consultation Terms",
-        subtitle: "Terms for online doctor consultations",
-        icon: Stethoscope,
-        lastUpdated: "April 2026",
-        content: dummyContent
-      },
-      {
-        id: "physiotherapy-terms",
-        title: "Physiotherapy Terms",
-        subtitle: "Terms related to physiotherapy services",
-        icon: UserPlus,
-        lastUpdated: "April 2026",
-        content: dummyContent
-      },
-      {
-        id: "delivery-service-policy",
-        title: "Delivery & Service Policy",
-        subtitle: "Delivery, service availability and partner responsibilities",
-        icon: Truck,
-        lastUpdated: "April 2026",
-        content: dummyContent
-      }
-    ]
+      page("order-terms", "Order Terms & Conditions", "Rules that apply to every booking", FileText, [
+        { h: "Placing a booking", p: ["Choose the tests, the lab, the patient, the address and a time. Your booking goes to the lab and is confirmed when the lab accepts it."] },
+        { h: "If the lab can't take it", p: ["If the lab declines or cancels, you'll get a message and can book the same tests at another lab in one tap. Nothing is charged."] },
+        { h: "Changing or cancelling", p: ["You can cancel or reschedule from the order screen before the sample is collected. Nothing is charged for a cancelled booking."] },
+        { h: "Collection code", p: ["Share your collection code with the sample collector only after your sample is collected. It confirms the collection was done."] },
+      ], true),
+      page("diagnostic-policy", "Diagnostic Test Policy", "How lab tests are done", Droplet, [
+        { h: "The lab's work", p: ["Each lab runs the tests and is responsible for its methods, equipment and results."] },
+        { h: "Preparation", p: ["Follow the preparation shown for your test (for example fasting). Not following it can change your results."] },
+        { h: "Repeat samples", p: ["Sometimes a lab needs a new sample (for example if the sample was damaged). The lab will contact you to arrange it."] },
+      ]),
+      page("home-sample-policy", "Home Sample Collection Policy", "What to expect at home collection", Truck, [
+        { h: "The visit", p: ["A sample collector from your lab comes to your address in the chosen time. You can see their name and call them through the app; your number stays private."] },
+        { h: "Woman sample collector", p: ["You can ask for a woman sample collector at checkout. We pass the request to the lab; it depends on who is available."] },
+        { h: "If no one comes", p: ["If the collector doesn't come, tell us from the order screen. We tell the lab, and you can book the same tests at another lab."] },
+      ]),
+      page("report-policy", "Report & Result Policy", "How you receive your report", FileHeart, [
+        { h: "Getting your report", p: ["The lab uploads your report to the app. You'll get a notification and can view or download it in Reports."] },
+        { h: "Understanding it", p: ["If any value is marked outside the normal range, please show your report to a doctor. Small changes are common."] },
+        { h: "Questions about results", p: ["Questions about a result go to the lab that issued it. We can help you reach them through Help & Support."] },
+      ]),
+      page("doctor-consult-terms", "Doctor Consultation Terms", "Online consultations with doctors", Stethoscope, [
+        { h: "The doctor", p: ["Doctors on BloodLyn are registered medical practitioners, checked by BloodLyn. The doctor is responsible for their advice and prescriptions."] },
+        { h: "Consent", p: ["By booking you agree to an online consultation. The doctor may ask you to visit in person if a remote consultation isn't enough."] },
+        { h: "Not for emergencies", p: ["Online consultations are not for emergencies. Call 112 or go to the nearest hospital."] },
+      ]),
+      page("delivery-service-policy", "Delivery & Service Policy", "Where and when services are available", MapPin, [
+        { h: "Service area", p: ["Services are available only at PIN codes served by labs on BloodLyn. The app shows only labs that serve your address."] },
+        { h: "Timings", p: ["Collection times depend on each lab's working hours and free slots, shown when you book."] },
+      ]),
+    ],
   },
   {
-    id: "payments-wallet",
-    title: "PAYMENTS & WALLET",
+    id: "payments",
+    title: "PAYMENTS & REFUNDS",
     policies: [
-      {
-        id: "payment-policy",
-        title: "Payment Policy",
-        subtitle: "Payment methods and transaction rules",
-        icon: CreditCard,
-        lastUpdated: "April 2026",
-        content: dummyContent
-      },
-      {
-        id: "wallet-policy",
-        title: "BloodLyn Wallet Policy",
-        subtitle: "How your wallet balance works",
-        icon: Wallet,
-        lastUpdated: "April 2026",
-        content: (
-          <div className="space-y-6 text-sm text-slate-600">
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">1. What is BloodLyn Wallet?</h3>
-              <p>The BloodLyn Wallet is a closed-loop digital wallet system designed specifically for the BloodLyn platform. It allows users to store funds for quick checkouts and receive promotional cashbacks.</p>
-            </section>
-            
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">2. How to Add Money</h3>
-              <p>You can add funds to your wallet using supported Payment Gateways via UPI, Credit/Debit cards, or Net Banking. BloodLyn does not store your card details directly.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">3. How Wallet Balance Can Be Used</h3>
-              <p>Wallet balance can be used to pay for up to 100% of your cart value for diagnostic tests, consultations, and other services on the BloodLyn app.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">4. Wallet Payment Rules</h3>
-              <p>If your wallet balance is insufficient to cover the total order cost, you can pay the remaining amount using other available payment methods.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">5. Refunds to Wallet</h3>
-              <p>By default, refunds for cancelled orders are instantly credited to your BloodLyn Wallet to ensure immediate availability of funds. You may request a transfer to the original payment source by contacting support.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">6. Cashback Credits</h3>
-              <p>Promotional cashbacks are credited as "Bonus Wallet Balance". Bonus balance may have an expiration date and usage limits (e.g., maximum 10% per transaction) as determined by specific promotional rules.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">7. Wallet Transaction History</h3>
-              <p>All wallet transactions, including deposits, deductions, and refunds, are recorded and visible in the Wallet section of the app.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">8. Failed Transactions</h3>
-              <p>If money is deducted from your bank but not added to your wallet, the amount is usually auto-refunded by your bank within 3-5 working days.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">9. Unauthorized Transactions</h3>
-              <p>If you notice an unauthorized wallet deduction, you must report it to BloodLyn Support within 24 hours. We will investigate and suspend the wallet if necessary.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">10. Wallet Withdrawal Rules</h3>
-              <p>Wallet balances are generally non-transferable and non-withdrawable to bank accounts as per closed-loop wallet regulations, except for explicit order refunds.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">11. Account Closure and Wallet Balance</h3>
-              <p>If you choose to delete your BloodLyn account, you must utilize your wallet balance before deletion. Unused balances will be forfeited upon account closure.</p>
-            </section>
-
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">12. Dispute & Support</h3>
-              <p>For any wallet-related disputes, please raise a ticket via the Help & Support section. All wallet rules depend on BloodLyn's internal business logic and are subject to change.</p>
-            </section>
-          </div>
-        )
-      },
-      {
-        id: "refund-policy",
-        title: "Refund & Cancellation Policy",
-        subtitle: "Cancellation, refund and wallet refund rules",
-        icon: RefreshCw,
-        lastUpdated: "November 2026",
-        content: (
-          <div className="space-y-6 text-sm text-slate-600">
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">1. Free changes until a sample collector is assigned</h3>
-              <p>Until the lab assigns a sample collector to your booking, you can cancel it free of charge, or move it once to the next day the lab is open with free times after your booked day. Open the booking and tap "Cancel or reschedule".</p>
-            </section>
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">2. After a sample collector is assigned</h3>
-              <p>The collector is on their way to you, so the booking can no longer be changed in the app. Contact support if you need to cancel or move it.</p>
-            </section>
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">3. If the lab cancels</h3>
-              <p>If the lab cancels your booking, you are told why in the app and can book again with any lab that serves your area.</p>
-            </section>
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">4. Missed collection</h3>
-              <p>If the collector does not come in your booked slot, report it from the booking once the slot has ended. The booking is cancelled and the lab is held to account.</p>
-            </section>
-            <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">5. Refunds</h3>
-              <p>Payment is taken after your sample is collected, so a cancelled booking costs nothing. If you paid online for an order that is later cancelled, the amount is refunded to your original payment method.</p>
-            </section>
-          </div>
-        )
-      },
-      {
-        id: "cashback-policy",
-        title: "Cashback & Rewards Policy",
-        subtitle: "Rules for cashback, credits and rewards",
-        icon: Gift,
-        lastUpdated: "April 2026",
-        content: dummyContent
-      },
-      {
-        id: "offers-policy",
-        title: "Offers & Coupon Policy",
-        subtitle: "Terms for promotional offers and coupons",
-        icon: Tag,
-        lastUpdated: "April 2026",
-        content: dummyContent
-      },
-      {
-        id: "wallet-transaction-policy",
-        title: "Wallet Transaction Policy",
-        subtitle: "Wallet transactions, failed payments and disputes",
-        icon: ActivityIcon,
-        lastUpdated: "April 2026",
-        content: dummyContent
-      }
-    ]
+      page("payment-policy", "Payment Policy", "How you pay for bookings", CreditCard, [
+        { h: "Pay at collection", p: ["Nothing is charged online at present. You pay the amount shown at checkout at your home after the sample is collected."] },
+        { h: "What the price includes", p: ["The price shown at checkout includes the lab's test price, any home collection fee and the platform fee. There are no hidden charges."] },
+      ], true),
+      page("refund-policy", "Refund & Cancellation Policy", "Cancellations and refunds", RefreshCw, [
+        { h: "Cancellations", p: ["You can cancel before your sample is collected. Since nothing is paid in advance, nothing is charged."] },
+        { h: "Refunds", p: ["If you paid at collection and the test could not be done (for example the lab couldn't process your sample and no repeat was possible), contact Help & Support and we will help you get your money back from the lab."] },
+      ], true),
+      page("offers-policy", "Offers Policy", "How lab offers work", Tag, [
+        { h: "Lab offers", p: ["Some labs run offers. The offer's conditions (such as a minimum order) are shown in the app, and the discount is checked and applied at checkout."] },
+        { h: "Changes", p: ["A lab may end or change an offer; the offer shown when you book is the one that applies to that booking."] },
+      ]),
+    ],
   },
   {
     id: "account",
     title: "ACCOUNT",
     policies: [
-      {
-        id: "family-member-policy",
-        title: "Family Member Policy",
-        subtitle: "Rules for managing family member profiles",
-        icon: Users,
-        lastUpdated: "April 2026",
-        content: dummyContent
-      },
-      {
-        id: "saved-address-policy",
-        title: "Saved Address Policy",
-        subtitle: "Terms related to saved delivery addresses",
-        icon: MapPin,
-        lastUpdated: "April 2026",
-        content: dummyContent
-      },
-      {
-        id: "account-login-policy",
-        title: "Account & Login Policy",
-        subtitle: "Account security, OTP and login rules",
-        icon: KeyRound,
-        lastUpdated: "April 2026",
-        content: dummyContent
-      },
-      {
-        id: "account-deletion-policy",
-        title: "Account Deletion Policy",
-        subtitle: "How to deactivate or delete your BloodLyn account",
-        icon: Trash2,
-        lastUpdated: "April 2026",
-        content: dummyContent
-      }
-    ]
-  }
+      page("family-member-policy", "Family Member Policy", "Booking for people you care for", Users, [
+        { h: "Permission", p: ["Add a family member only with their permission. For a child under 18, you must be their parent or guardian."] },
+        { h: "Their data", p: ["Their details and reports are kept in your account and treated with the same care as your own."] },
+      ]),
+      page("saved-address-policy", "Saved Address Policy", "How your addresses are used", MapPin, [
+        { h: "Use", p: ["Your saved addresses are used only to send a sample collector to you, and are shared only with the lab and collector for that booking."] },
+      ]),
+      page("account-login-policy", "Account & Login Policy", "Signing in safely", KeyRound, [
+        { h: "Signing in", p: ["Sign in with your email and password or with Google. BloodLyn will never ask for your password by phone or message."] },
+      ]),
+      page("account-deletion-policy", "Account Deletion Policy", "How to delete your BloodLyn account", Trash2, [
+        { h: "How to ask", p: ["Open Help & Support in the app and choose \"Want to delete account\", or email the Grievance Officer below. We will confirm it's you and delete the account within 30 days."] },
+        { h: "What is deleted", p: ["Your profile, addresses, family members, cart and saved prescriptions. Booking and report records are kept only as long as the law requires for medical and tax records."] },
+        { h: "Before deletion", p: ["Please finish or cancel any booking that is still waiting for sample collection."] },
+      ], true),
+    ],
+  },
 ];
 
 export const getPolicyById = (id: string): Policy | undefined => {

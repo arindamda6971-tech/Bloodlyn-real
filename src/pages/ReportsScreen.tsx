@@ -399,6 +399,9 @@ const ReportsScreen = () => {
               </div>
             ) : (
               <div className="space-y-5 list-virtual-lg">
+                <p className="rounded-2xl bg-sky-50 px-4 py-3 text-[13px] leading-relaxed text-slate-600">
+                  If any value is marked outside the normal range, don't worry. Small changes are common. Please show your report to a doctor.
+                </p>
                 {groups.map((group) => (
                   <section key={group.label}>
                     <h2 className="mb-2 px-1 text-[12px] font-bold uppercase tracking-[0.08em] text-slate-400">{group.label}</h2>

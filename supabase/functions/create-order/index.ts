@@ -38,6 +38,9 @@ interface VisitPatient {
   phone: string;
 }
 
+/** Read by the lab portal (BloodLynOrderCard) to show a "Prefers a woman collector" badge. */
+const WOMAN_COLLECTOR_NOTE = "Prefers a woman sample collector";
+
 interface CreateOrderRequest {
   cartItems: OrderItemInput[];
   addressId: string | null;
@@ -56,6 +59,8 @@ interface CreateOrderRequest {
   patientGender?: string | null;
   patientPhone?: string | null;
   reason?: string;
+  /** The patient asked for a woman sample collector (a request to the lab, not a promise). */
+  preferWomanCollector?: boolean;
   labId?: string | null;
   labName?: string | null;
   vendorId?: string | null;
@@ -175,6 +180,7 @@ Deno.serve(async (req) => {
       patientPhone: z.string().regex(/^\d{10}$/, "Phone must be 10 digits").nullable().optional(),
       // Doctor bookings: what the patient wants to discuss.
       reason: z.string().trim().max(500).optional(),
+      preferWomanCollector: z.boolean().optional(),
       labId: z.string().uuid().nullable().optional(),
       labName: z.string().max(200).nullable().optional(),
       vendorId: z.string().uuid().nullable().optional(),
@@ -685,6 +691,9 @@ Deno.serve(async (req) => {
     if (reason) {
       parts.push(`Reason: ${reason.replace(/\|/g, "/")}`);
     }
+    if (body.preferWomanCollector) {
+      parts.push(WOMAN_COLLECTOR_NOTE);
+    }
     if (parts.length > 0) {
       specialInstructions = parts.join(" | ");
     }
@@ -1075,6 +1084,7 @@ Deno.serve(async (req) => {
       const visitNote = `Home visit for ${people.length} people, collect together: ${names.join(", ")}`;
       const sharedNotes = [
         prescriptionUrl ? `Prescription: ${prescriptionUrl}` : null,
+        body.preferWomanCollector ? WOMAN_COLLECTOR_NOTE : null,
       ].filter(Boolean) as string[];
 
       const visitRows = people.map(({ person, items }, index) => ({

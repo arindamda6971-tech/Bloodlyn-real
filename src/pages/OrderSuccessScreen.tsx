@@ -266,9 +266,11 @@ const OrderSuccessScreen = () => {
                 <div className="mt-3 flex items-center justify-between gap-4 border-t border-border pt-3">
                   <div className="min-w-0">
                     <p className="text-[14px] font-semibold text-foreground">{payLater ? "To pay at collection" : "Amount paid"}</p>
-                    {bookingState.selectedPaymentName && (
+                    {payLater ? (
+                      <p className="text-[11px] text-muted-foreground">Pay at home after the sample is collected. Nothing was charged now.</p>
+                    ) : bookingState.selectedPaymentName ? (
                       <p className="text-[11px] text-muted-foreground">{bookingState.selectedPaymentName}</p>
-                    )}
+                    ) : null}
                   </div>
                   <p className="shrink-0 text-[20px] font-bold tabular-nums text-foreground">{formatINR(bookingState.total)}</p>
                 </div>
