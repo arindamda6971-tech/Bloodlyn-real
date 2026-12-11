@@ -343,7 +343,7 @@ const PackageDetailScreen = () => {
             <div className="flex-1 min-w-0">
               <p className="text-sm font-extrabold text-foreground truncate">{lab.name}</p>
               <div className="mt-1 flex items-center gap-2 flex-wrap">
-                <LabRating rating={lab.rating} reviews={lab.reviews} />
+                <LabRating rating={lab.rating} reviews={lab.reviews} showNew={false} />
                 <LabOpenBadge vendorId={lab.vendorId} isActive={lab.isActive} />
               </div>
             </div>
