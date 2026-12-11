@@ -9,6 +9,7 @@ import {
 } from "@/lib/order-prescription";
 import { PrescriptionUpload, type PrescriptionUploadHandle } from "@/components/booking/PrescriptionUpload";
 import { useLiveTestRules } from "@/hooks/useLiveTestRules";
+import { usePackageContents } from "@/hooks/usePackageContents";
 import { TestFacts } from "@/components/tests/TestFacts";
 import { testNameParts, testSample } from "@/utils/simplify-test-name";
 import { liveRuleFor } from "@/lib/prescription-requirement";
@@ -456,6 +457,10 @@ const CartScreen = () => {
     });
   };
 
+  // "Includes: …" under packages. Before the early returns (hooks rule). Packages, and older
+  // cart rows without a kind, may hold a test list; plain tests and services never match.
+  const packageContents = usePackageContents((items ?? []).filter((i) => i.kind !== "test").map((i) => i.id));
+
   if (isLoading) {
     return (
       <MobileLayout showNav={false}>
@@ -619,6 +624,9 @@ const CartScreen = () => {
                 <li key={item.id} className="px-4 py-3.5 flex items-start gap-3">
                   <div className="flex-1 min-w-0">
                     <h4 className="font-bold text-foreground text-sm leading-snug">{testNameParts(item.name).title}</h4>
+                    {packageContents[item.id] && (
+                      <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">{packageContents[item.id]}</p>
+                    )}
                     <TestFacts
                       withInstructions
                       className="mt-1"
