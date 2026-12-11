@@ -1,3 +1,4 @@
+import { formatRupees } from "@/lib/booking-format";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
@@ -64,67 +65,6 @@ import { LabCover, type LabArt } from "@/components/labs/LabCover";
 import { offeredCollectionSlots, tidyLabAddress } from "@/lib/lab-hours";
 import { labServesPincode, useUserPincode } from "@/hooks/useUserPincode";
 import { activeLabOffers, describeLabOffer, type LabOffer } from "../../supabase/functions/_shared/lab-offers";
-
-// Lab brand data for visual identity
-const labBrandData: Record<string, { 
-  logo: string; 
-  bannerGradient: string;
-  bannerImage: string;
-  tagline: string;
-  accentColor: string;
-}> = {
-  "Dr. Lal PathLabs": {
-    logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3f/Dr_Lal_PathLabs_logo.svg/200px-Dr_Lal_PathLabs_logo.svg.png",
-    bannerGradient: "from-[#003087] via-[#0052cc] to-[#0073e6]",
-    bannerImage: "https://images.unsplash.com/photo-1579684385127-1ef15d508118?w=800&q=80",
-    tagline: "India's Most Trusted Lab",
-    accentColor: "#0052cc"
-  },
-  "Thyrocare": {
-    logo: "https://www.thyrocare.com/NewAssets2/images/thyrocare-logo.png",
-    bannerGradient: "from-[#6b21a8] via-[#7c3aed] to-[#8b5cf6]",
-    bannerImage: "https://images.unsplash.com/photo-1631549916768-4119b2e5f926?w=800&q=80",
-    tagline: "Quality at Affordable Prices",
-    accentColor: "#7c3aed"
-  },
-  "Metropolis Healthcare": {
-    logo: "https://www.metropolisindia.com/assets/images/metropolis-logo-new.svg",
-    bannerGradient: "from-[#0d9488] via-[#14b8a6] to-[#2dd4bf]",
-    bannerImage: "https://images.unsplash.com/photo-1587854692152-cbe660dbde88?w=800&q=80",
-    tagline: "Pathology Experts Since 1980",
-    accentColor: "#14b8a6"
-  },
-  "SRL Diagnostics": {
-    logo: "https://www.srlworld.com/assets/images/srl-logo.svg",
-    bannerGradient: "from-[#b91c1c] via-[#dc2626] to-[#ef4444]",
-    bannerImage: "https://images.unsplash.com/photo-1576091160550-2173dba999ef?w=800&q=80",
-    tagline: "Excellence in Diagnostics",
-    accentColor: "#dc2626"
-  },
-  "Apollo Diagnostics": {
-    logo: "https://www.apollodiagnostics.in/assets/images/apollo-logo.png",
-    bannerGradient: "from-[#0841D4] via-[#0474DC] to-[#46B2FF]",
-    bannerImage: "https://images.unsplash.com/photo-1538108149393-fbbd81895907?w=800&q=80",
-    tagline: "Healthcare You Can Trust",
-    accentColor: "#0474DC"
-  },
-  "LifeCare Diagnostics": {
-    logo: "https://images.unsplash.com/photo-1576091160550-2173dba999ef?w=100&q=80",
-    bannerGradient: "from-[#047857] via-[#059669] to-[#10b981]",
-    bannerImage: "https://images.unsplash.com/photo-1579684385127-1ef15d508118?w=800&q=80",
-    tagline: "Quality Care, Affordable Prices",
-    accentColor: "#059669"
-  },
-};
-
-// Fallback gradients for unknown labs
-const fallbackThemes = [
-  { gradient: "from-[#1e40af] via-[#3b82f6] to-[#60a5fa]", tagline: "Trusted Health Partner" },
-  { gradient: "from-[#7e22ce] via-[#a855f7] to-[#c084fc]", tagline: "Accurate Results, Fast" },
-  { gradient: "from-[#059669] via-[#10b981] to-[#34d399]", tagline: "Your Health, Our Priority" },
-  { gradient: "from-[#ea580c] via-[#f97316] to-[#fb923c]", tagline: "Advanced Diagnostics" },
-  { gradient: "from-[#be185d] via-[#ec4899] to-[#f472b6]", tagline: "Precision Healthcare" },
-];
 
 type TabKey = "general" | "specialized" | "packages";
 const TABS: { key: TabKey; label: string }[] = [
@@ -607,13 +547,9 @@ const LabDetailScreen = () => {
   };
 
   // Get visual theme for lab
+  // Each lab shows only its own name and logo: no built-in brands or made-up slogans.
   const labName = lab?.name || "Diagnostic Center";
-  const brandData = labBrandData[labName];
-  const charCode = labName.length > 0 ? labName.charCodeAt(0) : 76;
-  const fallbackTheme = fallbackThemes[Math.abs(charCode % fallbackThemes.length)];
-  const bannerGradient = brandData?.bannerGradient || fallbackTheme.gradient;
-  const tagline = brandData?.tagline || fallbackTheme.tagline;
-  const logoUrl = brandData?.logo || (labFromDb?.logo_url) || null;
+  const logoUrl = labFromDb?.logo_url || null;
 
   if (isLoading) {
     return (
@@ -809,7 +745,7 @@ const LabDetailScreen = () => {
                 </span>
                 <span className="min-w-0">
                   <span className="block truncate text-[12px] font-bold text-foreground">{serviceCount === 3 ? "BP" : "BP check"}</span>
-                  <span className="block truncate text-[11.5px] font-semibold text-muted-foreground">₹{labFromDb?.home_bp_price || 199}</span>
+                  <span className="block truncate text-[11.5px] font-semibold text-muted-foreground">{formatRupees(labFromDb?.home_bp_price || 199)}</span>
                 </span>
               </button>
             )}
@@ -839,7 +775,7 @@ const LabDetailScreen = () => {
                 </span>
                 <span className="min-w-0">
                   <span className="block truncate text-[12px] font-bold text-foreground">ECG</span>
-                  <span className="block truncate text-[11.5px] font-semibold text-muted-foreground">₹{labFromDb?.ecg_price || 599}</span>
+                  <span className="block truncate text-[11.5px] font-semibold text-muted-foreground">{formatRupees(labFromDb?.ecg_price || 599)}</span>
                 </span>
               </button>
             )}
@@ -991,9 +927,9 @@ const LabDetailScreen = () => {
                       )}
                     </button>
                     <div className="shrink-0 text-right">
-                      <p className="text-[15px] font-black text-foreground tabular-nums leading-none">₹{test.price}</p>
+                      <p className="text-[15px] font-black text-foreground tabular-nums leading-none">{formatRupees(test.price)}</p>
                       {test.originalPrice && (
-                        <p className="mt-1 text-[11px] font-semibold text-muted-foreground line-through tabular-nums leading-none">₹{test.originalPrice}</p>
+                        <p className="mt-1 text-[11px] font-semibold text-muted-foreground line-through tabular-nums leading-none">{formatRupees(test.originalPrice)}</p>
                       )}
                       {(test.discountPercent || test.originalPrice) && (
                         <p className="mt-1 text-[10px] font-bold text-emerald-600 leading-none">
@@ -1069,7 +1005,7 @@ const LabDetailScreen = () => {
               </span>
             </span>
             <span className="min-w-0 flex-1 text-left">
-              <span className="block text-[17px] font-black tabular-nums leading-tight">₹{cartSubtotal}</span>
+              <span className="block text-[17px] font-black tabular-nums leading-tight">{formatRupees(cartSubtotal)}</span>
               <span className="block truncate text-[11px] font-semibold text-white/60">
                 {items.length} {items.length === 1 ? "test" : "tests"} · {lab.name}
               </span>

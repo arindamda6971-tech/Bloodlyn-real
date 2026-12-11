@@ -48,6 +48,7 @@ export interface OrderData {
   /** Doctor consultations: the digital prescription (see lib/prescription.ts). */
   prescription?: unknown;
   cancellation_reason?: string | null;
+  family_member_id?: string | null;
   /** Doctor consultations: the patient's 1-5 rating once it is finished. */
   consult_rating?: number | null;
   consult_review?: string | null;

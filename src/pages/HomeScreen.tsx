@@ -37,7 +37,6 @@ import StickySearch from "@/components/ui/StickySearch";
 import { SearchScreen, useSearchMode } from "@/components/search/SearchScreen";
 import { ZomatoStyleHeader } from "@/components/layout/ZomatoStyleHeader";
 import { PredictiveLink } from "@/components/ui/PredictiveLink";
-import OptimizedImage from "@/components/ui/OptimizedImage";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } from "@/components/ui/drawer";
 
 // Optimized greeting
@@ -69,7 +68,7 @@ type PreviousOrder = {
 };
 
 const HomeScreen = () => {
-  useSEO({ title: "BloodLyn — Book Health Tests at Home", description: "Book NABL-certified home health tests in 60 minutes." });
+  useSEO({ title: "BloodLyn — Book Health Tests at Home", description: "Book lab tests with home sample collection from verified labs. Reports on your phone." });
   const navigate = useNavigate();
   const carouselRef = useRef<HTMLDivElement>(null);
   const { unreadCount } = useNotifications();
@@ -159,8 +158,8 @@ const HomeScreen = () => {
               <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-1 shadow-sm">
                 <ShieldCheck className="w-4 h-4" />
               </div>
-              <p className="text-[11px] sm:text-[11.5px] font-bold text-slate-800 leading-tight truncate max-w-full">100% NABL</p>
-              <p className="text-[9.5px] sm:text-[10px] text-slate-500 font-medium mt-0.5 leading-tight truncate max-w-full">Certified Labs</p>
+              <p className="text-[11px] sm:text-[11.5px] font-bold text-slate-800 leading-tight truncate max-w-full">Verified Labs</p>
+              <p className="text-[9.5px] sm:text-[10px] text-slate-500 font-medium mt-0.5 leading-tight truncate max-w-full">Documents checked</p>
             </div>
 
             <div className="flex flex-col items-center text-center border-x border-slate-100/70 px-1">
@@ -168,15 +167,15 @@ const HomeScreen = () => {
                 <Clock className="w-4 h-4" />
               </div>
               <p className="text-[11px] sm:text-[11.5px] font-bold text-slate-800 leading-tight truncate max-w-full">Home Pickup</p>
-              <p className="text-[9.5px] sm:text-[10px] text-slate-500 font-medium mt-0.5 leading-tight truncate max-w-full">Safe & On-Time</p>
+              <p className="text-[9.5px] sm:text-[10px] text-slate-500 font-medium mt-0.5 leading-tight truncate max-w-full">At your doorstep</p>
             </div>
 
             <div className="flex flex-col items-center text-center px-1">
               <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-1 shadow-sm">
                 <Award className="w-4 h-4" />
               </div>
-              <p className="text-[11px] sm:text-[11.5px] font-bold text-slate-800 leading-tight truncate max-w-full">Fast Reports</p>
-              <p className="text-[9.5px] sm:text-[10px] text-slate-500 font-medium mt-0.5 leading-tight truncate max-w-full">Digital in 6-24h</p>
+              <p className="text-[11px] sm:text-[11.5px] font-bold text-slate-800 leading-tight truncate max-w-full">Digital Reports</p>
+              <p className="text-[9.5px] sm:text-[10px] text-slate-500 font-medium mt-0.5 leading-tight truncate max-w-full">On your phone</p>
             </div>
           </div>
         </div>
@@ -206,13 +205,12 @@ const HomeScreen = () => {
         <section className="home-render-section px-4 mt-8 mb-8">
           <button onClick={() => navigate('/categories')} className="w-full relative overflow-hidden isolate rounded-3xl group active:scale-[0.98] transition-transform shadow-xl shadow-black/5 h-[200px]">
             
-            {/* Background Image */}
-            <OptimizedImage
-              src="https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&q=80&w=800" 
-              alt="Health Checkup"
-              containerClassName="absolute inset-0 w-full h-full z-0"
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-            />
+            {/* Background drawn in the app (no outside photo): loads instantly on slow networks. */}
+            <div aria-hidden className="absolute inset-0 z-0 bg-gradient-to-br from-[#0B3B8C] via-[#1D6FE0] to-[#0EA5E9]">
+              <div className="absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/10" />
+              <div className="absolute right-12 bottom-[-3rem] h-36 w-36 rounded-full bg-white/10" />
+              <div className="absolute -left-8 bottom-6 h-24 w-24 rounded-full bg-sky-300/20 blur-xl" />
+            </div>
 
             {/* Gradient Overlays for Readability */}
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-900/40 to-transparent z-0" />
@@ -223,7 +221,7 @@ const HomeScreen = () => {
               <div className="flex flex-col items-start pt-2">
                 <div className="flex items-center gap-1.5 mb-2">
                   <div className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
-                  <p className="text-blue-300 text-[10px] font-black uppercase tracking-widest">Doctor Recommended</p>
+                  <p className="text-blue-300 text-[10px] font-black uppercase tracking-widest">Health Packages</p>
                 </div>
                 <h3 className="text-white text-[24px] font-black leading-tight tracking-tight drop-shadow-md">
                   Full Body Health<br/>Checkup Today

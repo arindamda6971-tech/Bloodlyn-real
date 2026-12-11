@@ -15,15 +15,7 @@ export interface LabBannerTheme {
   accent: string;
 }
 
-const THEMES: Record<string, LabBannerTheme> = {
-  "Dr. Lal PathLabs":     { from: "#001f5b", via: "#0052cc", to: "#0a82ff", accent: "#8CC4FF" },
-  "Thyrocare":            { from: "#3b0764", via: "#7c3aed", to: "#a855f7", accent: "#f0abfc" },
-  "Metropolis Healthcare":{ from: "#064e3b", via: "#14b8a6", to: "#5eead4", accent: "#a7f3d0" },
-  "SRL Diagnostics":      { from: "#7f1d1d", via: "#dc2626", to: "#fb7185", accent: "#fecaca" },
-  "Apollo Diagnostics":   { from: "#0A2A6B", via: "#0474DC", to: "#46B2FF", accent: "#bae6fd" },
-  "LifeCare Diagnostics": { from: "#064e3b", via: "#059669", to: "#34d399", accent: "#bbf7d0" },
-};
-
+// Colours only, picked from the lab's own name: no lab gets another company's brand look.
 const FALLBACKS: LabBannerTheme[] = [
   { from: "#1e1b4b", via: "#4338ca", to: "#818cf8", accent: "#c7d2fe" },
   { from: "#0f172a", via: "#05A2E6", to: "#46B2FF", accent: "#bae6fd" },
@@ -33,7 +25,6 @@ const FALLBACKS: LabBannerTheme[] = [
 
 export function getLabBannerTheme(labName?: string): LabBannerTheme {
   const safeName = typeof labName === "string" && labName ? labName : "Lab";
-  if (THEMES[safeName]) return THEMES[safeName];
   // deterministic by name
   let hash = 0;
   for (let i = 0; i < safeName.length; i++) hash = (hash * 31 + safeName.charCodeAt(i)) >>> 0;

@@ -18,7 +18,7 @@ describe("collector on the way", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-10T02:00:00Z"));
     const at = "2026-12-10T01:55:00Z";
-    expect(onTheWayNotification({ on_the_way_at: at, status: "partner_assigned" })?.title).toBe("Your collector is on the way 🚗");
+    expect(onTheWayNotification({ on_the_way_at: at, status: "partner_assigned" })?.title).toBe("Your sample collector is on the way 🚗");
     expect(onTheWayNotification({ on_the_way_at: at, status: "partner_assigned" })?.message).toMatch(/Please be ready/);
     expect(onTheWayNotification({ on_the_way_at: at, status: "sample_collected" })).toBeNull();
     expect(onTheWayNotification({ on_the_way_at: at, status: "cancelled" })).toBeNull();
@@ -31,6 +31,6 @@ describe("collector on the way", () => {
       <CollectionConfirmPrompt orderId="12345678-1234-4234-8234-123456789012" scheduledDate="2099-01-01" scheduledTimeSlot="Morning (6 AM - 8 AM)"
         onTheWayAt="2026-12-10T01:55:00Z" partnerName="Ravi Kumar" onConfirmed={() => {}} />,
     );
-    expect(screen.getByText(/Your collector is on the way\. Please be ready/)).toBeInTheDocument();
+    expect(screen.getByText(/Ravi Kumar is on the way and will reach you soon\. Please be ready/)).toBeInTheDocument();
   });
 });

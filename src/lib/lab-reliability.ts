@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 
 /**
- * Missed visits (a collection partner who didn't come on time) push a lab down the lists,
+ * Missed visits (a sample collector who didn't come on time) push a lab down the lists,
  * and 3 within 7 days pause its new bookings for 48 hours (the database sets
  * diagnostic_centers.paused_until and refuses bookings meanwhile). An Admin suspension
  * (is_active = false) is separate.

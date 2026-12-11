@@ -1,3 +1,4 @@
+import { formatRupees } from "@/lib/booking-format";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -399,21 +400,21 @@ const AppointmentDetailScreen = () => {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-sm">
                   <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Wallet className="h-3.5 w-3.5" /> Consultation fee</p>
-                  <p className="font-bold tabular-nums text-foreground">₹{consultationFee}</p>
+                  <p className="font-bold tabular-nums text-foreground">{formatRupees(consultationFee)}</p>
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <p className="pl-5 text-xs text-muted-foreground">Platform fee</p>
-                  <p className="font-bold tabular-nums text-foreground">₹{platformFee}</p>
+                  <p className="font-bold tabular-nums text-foreground">{formatRupees(platformFee)}</p>
                 </div>
                 <div className="flex items-center justify-between border-t border-border/60 pt-1.5">
                   <p className="pl-5 text-xs font-bold text-foreground">Total</p>
-                  <p className="text-base font-black tabular-nums text-foreground">₹{order.total}</p>
+                  <p className="text-base font-black tabular-nums text-foreground">{formatRupees(order.total)}</p>
                 </div>
               </div>
             ) : (
               <div className="flex items-center justify-between">
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Wallet className="h-3.5 w-3.5" /> Fee</p>
-                <p className="text-base font-black tabular-nums text-foreground">₹{order.total}</p>
+                <p className="text-base font-black tabular-nums text-foreground">{formatRupees(order.total)}</p>
               </div>
             )}
             {status === "upcoming" && (

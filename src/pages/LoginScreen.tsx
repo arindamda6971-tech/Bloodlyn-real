@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Eye, EyeOff, Loader2, Droplet, Phone, X, MessageCircle, Headset } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { z } from "zod";
@@ -27,6 +28,8 @@ const getPasswordStrength = (pass: string) => {
   return { label: "Strong", color: "bg-green-500", textClass: "text-green-500", bars: 3 };
 };
 
+const SIGNUP_DRAFT_KEY = "bl_signup_draft";
+
 const LoginScreen = () => {
   useSEO({ title: "Sign in to BloodLyn", description: "Sign in to BloodLyn to book home diagnostic tests and access your health reports." });
   const navigate = useNavigate();
@@ -39,11 +42,32 @@ const LoginScreen = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   // Onboarding's "Get started" opens sign-up; its "Log in" link and every other entry open log-in.
-  const [isSignUp, setIsSignUp] = useState(() => (location.state as { signUp?: boolean } | null)?.signUp === true);
+  // Reading the Terms or Privacy Policy from sign-up keeps what was typed (never the
+  // password): it's saved for this visit only and filled back in on return.
+  const [draft] = useState<{ fullName?: string; email?: string; phoneNumber?: string } | null>(() => {
+    try {
+      const saved = sessionStorage.getItem(SIGNUP_DRAFT_KEY);
+      sessionStorage.removeItem(SIGNUP_DRAFT_KEY);
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [isSignUp, setIsSignUp] = useState(() => !!draft || (location.state as { signUp?: boolean } | null)?.signUp === true);
 
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phoneNumber, setPhoneNumber] = useState("");
+  const [fullName, setFullName] = useState(draft?.fullName ?? "");
+  const [email, setEmail] = useState(draft?.email ?? "");
+  const [phoneNumber, setPhoneNumber] = useState(draft?.phoneNumber ?? "");
+  // Health data needs the patient's clear agreement before an account is made.
+  const [agreed, setAgreed] = useState(false);
+  const openPolicy = (path: string) => {
+    try {
+      sessionStorage.setItem(SIGNUP_DRAFT_KEY, JSON.stringify({ fullName, email, phoneNumber }));
+    } catch {
+      /* private mode: they just type it again */
+    }
+    navigate(path);
+  };
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
@@ -93,6 +117,10 @@ const LoginScreen = () => {
         }
         if (!fullName.trim()) {
           toast({ title: "Name Required", description: "Please enter your full name.", variant: "destructive" });
+          return;
+        }
+        if (!agreed) {
+          toast({ title: "Please agree to continue", description: "Tick the box to agree to the Terms and Privacy Policy.", variant: "destructive" });
           return;
         }
       }
@@ -464,6 +492,27 @@ const LoginScreen = () => {
                         {showConfirmPassword ? <EyeOff className="w-[18px] h-[18px]" /> : <Eye className="w-[18px] h-[18px]" />}
                       </button>
                     </div>
+                  </div>
+
+                  {/* Agreement: the patient ticks it themselves (DPDP Act consent for health data). */}
+                  <div className="flex items-start gap-2.5 pt-1">
+                    <Checkbox
+                      id="agree-terms"
+                      checked={agreed}
+                      onCheckedChange={(v) => setAgreed(v === true)}
+                      className="mt-0.5 h-[18px] w-[18px] rounded-[5px]"
+                    />
+                    <label htmlFor="agree-terms" className="text-[12.5px] leading-snug text-gray-600">
+                      I agree to BloodLyn&apos;s{" "}
+                      <button type="button" onClick={() => openPolicy("/policy/user-terms")} className="font-semibold text-primary underline-offset-2 hover:underline">
+                        Terms
+                      </button>{" "}
+                      and{" "}
+                      <button type="button" onClick={() => openPolicy("/privacy")} className="font-semibold text-primary underline-offset-2 hover:underline">
+                        Privacy Policy
+                      </button>
+                      , and to my health details being shared only with the lab or doctor I book.
+                    </label>
                   </div>
 
                   {/* Create Account Button */}

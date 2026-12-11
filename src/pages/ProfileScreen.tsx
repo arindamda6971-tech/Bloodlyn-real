@@ -166,7 +166,7 @@ const ProfileScreen = () => {
 
         {/* Footer */}
         <div className="text-center pb-2">
-          <p className="text-[11px] text-slate-400 font-bold tracking-widest uppercase">BloodLyn v2.2.0</p>
+          <p className="text-[11px] text-slate-400 font-bold tracking-widest uppercase">BloodLyn v{typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : ""}</p>
           <p className="text-[10px] text-slate-400 mt-1 font-medium">Care Today For A Healthier Tomorrow</p>
         </div>
 

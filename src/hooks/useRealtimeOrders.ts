@@ -73,13 +73,13 @@ export const useRealtimeOrders = (orderId?: string) => {
       // Show toast for status changes
       if (oldData.status !== newData.status && newData.status) {
         const statusMessages: Record<string, string> = {
-          pending: "Your order is pending confirmation",
-          confirmed: "Your order has been confirmed! 🎉",
-          accepted: "Your order has been accepted! 🎉",
-          assigned: "Collection partner has been assigned",
-          partner_assigned: "Collection partner has been assigned",
-          out_for_collection: "Collection partner has been assigned",
-          processing: "Collection partner has been assigned",
+          pending: "Waiting for the lab to accept your booking",
+          confirmed: "Your booking has reached the lab",
+          accepted: "The lab accepted your booking 🎉",
+          assigned: "Sample collector has been assigned",
+          partner_assigned: "Sample collector has been assigned",
+          out_for_collection: "Sample collector has been assigned",
+          processing: "Sample collector has been assigned",
           collection_pending: "The lab has been notified that collection is pending",
           in_progress: "Sample collection is in progress",
           sample_collected: "Sample has been collected! 🧪",
@@ -90,7 +90,7 @@ export const useRealtimeOrders = (orderId?: string) => {
           report_delivered: "Your report is ready! 📋",
           completed: "Your order has been completed! ✅",
           checked: "Your check has been completed! ✅",
-          cancelled: "Your order has been cancelled",
+          cancelled: "Sorry, your booking was cancelled",
         };
 
         const message = statusMessages[newData.status];

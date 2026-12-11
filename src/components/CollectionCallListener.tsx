@@ -10,8 +10,8 @@ import { startRingtone, stopRingtone } from "@/lib/ringtone";
 import { CallSession, callClock, getMicrophone, micErrorMessage, type SessionState } from "@/lib/collection-call-session";
 
 /**
- * The lab's collection partner calls from their WhatsApp link: the patient's app rings
- * ("Collection partner is calling"), they answer, and the two talk over the internet.
+ * The lab's sample collector calls from their WhatsApp link: the patient's app rings
+ * ("Sample collector is calling"), they answer, and the two talk over the internet.
  * Neither sees the other's phone number.
  *
  * Phase one rings while the app is open (or was opened within the ring time); ringing
@@ -29,7 +29,7 @@ interface CallRow {
   lab_name: string | null;
   /** "to_partner" rows are the patient's own calls to the partner: never ring for those. */
   direction?: string | null;
-  /** Who is ringing: the collection partner ("partner") or the lab from its dashboard ("lab"). */
+  /** Who is ringing: the sample collector ("partner") or the lab from its dashboard ("lab"). */
   caller_role?: string | null;
 }
 
@@ -78,8 +78,8 @@ export function CollectionCallListener() {
             ...(isLabCall(row)
               ? { title: "Your lab is calling", body: `${row.lab_name || "Your lab"}, about your booking. Open BloodLyn to answer.` }
               : {
-                  title: "Your collection partner is calling",
-                  body: `${row.caller_name || "Collection partner"}${row.lab_name ? ` from ${row.lab_name}` : ""}. Open BloodLyn to answer.`,
+                  title: "Your sample collector is calling",
+                  body: `${row.caller_name || "Sample collector"}${row.lab_name ? ` from ${row.lab_name}` : ""}. Open BloodLyn to answer.`,
                 }),
             schedule: { at: new Date(Date.now() + 300) },
           },
@@ -220,7 +220,7 @@ export function CollectionCallListener() {
   };
 
   const byLab = isLabCall(call);
-  const who = byLab ? call?.lab_name || "Your lab" : call?.caller_name || "Collection partner";
+  const who = byLab ? call?.lab_name || "Your lab" : call?.caller_name || "Sample collector";
   const from = call?.lab_name ? `from ${call.lab_name}` : "for your home collection";
   const inCall = phase.kind !== "ringing";
   const CallerIcon = byLab ? FlaskConical : Truck;
@@ -248,7 +248,7 @@ export function CollectionCallListener() {
                 {phase.kind === "ringing"
                   ? byLab
                     ? "Your lab is calling about your booking"
-                    : `Your collection partner ${from} is calling`
+                    : `Your sample collector ${from} is calling`
                   : phase.kind === "joining" || phase.kind === "waiting" || phase.kind === "connecting"
                     ? "Connecting…"
                     : phase.kind === "connected"

@@ -22,6 +22,11 @@ export interface Order {
   family_members?: {
     full_name: string;
   } | null;
+  /** For "Book this test from another lab" when the lab cancelled. */
+  vendor_id?: string | null;
+  family_member_id?: string | null;
+  is_escalated?: boolean | null;
+  cancellation_reason?: string | null;
 }
 
 export const useOrders = () => {

@@ -50,8 +50,8 @@ interface ProcessingState {
 const STAGES = [
   { id: "verify", label: "Checking your details", sublabel: "Making sure everything is in order", step: "Verifying your details", doneStep: "Details verified", icon: ShieldCheck },
   { id: "process", label: "Reserving your slot", sublabel: "Sending your booking to the lab", step: "Reserving your slot with the lab", doneStep: "Slot reserved with the lab", icon: FlaskConical },
-  { id: "confirm", label: "Confirming your booking", sublabel: "Almost done", step: "Confirming booking", doneStep: "Booking confirmed", icon: CalendarCheck },
-  { id: "done", label: "Booking confirmed", sublabel: "Opening your booking", step: "Booking confirmed", doneStep: "Booking confirmed", icon: Check },
+  { id: "confirm", label: "Placing your booking", sublabel: "Almost done", step: "Placing booking", doneStep: "Booking placed", icon: CalendarCheck },
+  { id: "done", label: "Booking placed", sublabel: "Opening your booking", step: "Booking placed", doneStep: "Booking placed", icon: Check },
 ] as const;
 
 const WORK_STAGES = STAGES.length - 1;

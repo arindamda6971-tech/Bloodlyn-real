@@ -42,6 +42,9 @@ export const formatTimeWindow = (value?: string | null): string | null => {
 
 export const formatINR = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
+/** ₹1,500 style for any price value (number, numeric text or empty). */
+export const formatRupees = (v: number | string | null | undefined) => formatINR(Number(v) || 0);
+
 /**
  * "Blood · Fasting required" from the Partner test metadata carried on cart items.
  * Fasting is only mentioned when the lab marked it as required.

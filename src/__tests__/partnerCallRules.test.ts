@@ -5,7 +5,7 @@ const now = new Date("2026-11-19T10:00:00Z");
 const ago = (s: number) => new Date(now.getTime() - s * 1000).toISOString();
 const call = (direction: string, status: string, secondsAgo: number) => ({ direction, status, created_at: ago(secondsAgo) });
 
-describe("the patient calling the collection partner", () => {
+describe("the patient calling the sample collector", () => {
   it("can call when nothing is going on", () => {
     expect(partnerCallProblem([], now)).toBeNull();
   });

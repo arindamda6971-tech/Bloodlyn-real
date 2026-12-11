@@ -79,15 +79,15 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         const order = payload.new as { order_number: string; status: string };
         shouldNotifyStatus((payload.new as { id: string }).id, order.status);
         addNotification({
-          title: "Booking Confirmed! 🩸",
-          message: "Home sample collection scheduled. A certified phlebotomist will arrive at your address.",
+          title: "Booking placed 🩸",
+          message: "We've sent your booking to the lab. We'll tell you as soon as they accept it.",
           type: "order",
           data: { orderId: (payload.new as { id: string }).id, orderNumber: order.order_number },
         });
       } else if (payload.eventType === "UPDATE") {
         // Realtime sends only the new row (no previous status), so notify once
         // per order per status — other edits to the row don't repeat it.
-        const order = payload.new as { id: string; order_number: string; status: string; late_until?: string | null; on_the_way_at?: string | null };
+        const order = payload.new as { id: string; order_number: string; status: string; late_until?: string | null; on_the_way_at?: string | null; delivery_partner_name?: string | null; lab_name?: string | null; is_escalated?: boolean | null };
         const onTheWay = onTheWayNotification(order);
         if (onTheWay && shouldNotifyStatus(order.id, "on_the_way")) {
           addNotification({ ...onTheWay, type: "order", data: { orderId: order.id, orderNumber: order.order_number } });

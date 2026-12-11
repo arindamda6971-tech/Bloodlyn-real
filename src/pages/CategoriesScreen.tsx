@@ -140,7 +140,7 @@ const CategoriesScreen = () => {
       <div className="px-5 pt-3 pb-1">
         <PremiumPageHeader
           title="Explore Tests"
-          subtitle="Curated diagnostics · NABL certified labs"
+          subtitle="Curated diagnostics · Verified labs"
           icon={Beaker}
           badgeText="Tests"
         />

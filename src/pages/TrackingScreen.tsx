@@ -1,3 +1,4 @@
+import { formatRupees } from "@/lib/booking-format";
 import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -20,7 +21,10 @@ import {
   Check,
   ChevronRight,
   LifeBuoy,
+  RotateCcw,
 } from "lucide-react";
+import { labCancelledMessage } from "@/lib/order-notifications";
+import { cancelledByLab as wasCancelledByLab, rebookState } from "@/lib/rebook";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import MobileLayout from "@/components/layout/MobileLayout";
@@ -57,7 +61,7 @@ const COLLECTED_STATUSES = [
   "lab_processing",
 ];
 // `processing` is the legacy value currently emitted by the Partner app when
-// it assigns a collection partner. It must not advance collection completion.
+// it assigns a sample collector. It must not advance collection completion.
 const ASSIGNED_STATUSES = ["assigned", "partner_assigned", "out_for_collection", "processing"];
 
 /** Lab has explicitly accepted the order in the Partner dashboard. */
@@ -92,17 +96,17 @@ const getDisplayStatus = (status: string | null) => {
     case "partner_assigned":
     case "out_for_collection":
     case "processing":
-      return { label: "Partner assigned", tone: "bg-primary/10 text-primary" };
+      return { label: "Collector assigned", tone: "bg-primary/10 text-primary" };
     case "lab_processing":
       return { label: "Lab processing", tone: "bg-primary/10 text-primary" };
     case "accepted":
       return { label: "Accepted", tone: "bg-primary/10 text-primary" };
     case "confirmed":
-      return { label: "Confirmed", tone: "bg-primary/10 text-primary" };
+      return { label: "Sent to lab", tone: "bg-primary/10 text-primary" };
     case "collection_pending":
       return { label: "Collection pending", tone: "bg-amber-500/15 text-amber-700 dark:text-amber-400" };
     case "pending":
-      return { label: "Pending", tone: "bg-amber-500/15 text-amber-700 dark:text-amber-400" };
+      return { label: "Waiting for lab", tone: "bg-amber-500/15 text-amber-700 dark:text-amber-400" };
     case "cancelled":
       return { label: "Cancelled", tone: "bg-destructive/10 text-destructive" };
     default:
@@ -235,7 +239,7 @@ const TrackingScreen = () => {
     isVitalsOrder
       ? ["completed", "checked", "report_ready", "report_delivered"].includes(statusLower)
       : COLLECTED_STATUSES.includes(statusLower) || REPORT_STATUSES.includes(statusLower);
-  // Until a collection partner is assigned; the server applies the same rule.
+  // Until a sample collector is assigned; the server applies the same rule.
   const canChangeBooking = canPatientChangeBooking(order);
   // Moved once already: it can still be cancelled, not moved again.
   const rescheduleUsed = hasUsedReschedule(order);
@@ -319,11 +323,19 @@ const TrackingScreen = () => {
     ? `${format(new Date(order.scheduled_date), "EEE, dd MMM")}${order.scheduled_time_slot ? ` · ${slotLabel(order.scheduled_time_slot)}` : ""}`
     : order.scheduled_time_slot ? slotLabel(order.scheduled_time_slot) : "";
   const isReportReady = REPORT_STATUSES.includes(statusLower) || (isVitalsOrder && collectionDone);
-  const partnerWord = isVitalsOrder ? "service" : "collection";
+  // Who comes to the patient: a sample collector for tests, a service partner for BP/ECG.
+  const partnerWord = isVitalsOrder ? "service partner" : "sample collector";
+  // The lab declined or cancelled (not the patient, not a reported missed home visit):
+  // say sorry and offer the same tests at another lab, never the lab's own typed reason.
+  const cancelledByLab = wasCancelledByLab(order, isVitalsOrder) && testNames.length > 0;
+  const rebookElsewhere = () =>
+    navigate("/change-lab", { state: { rebook: rebookState(order, testNames, orderItems) } });
 
   // One plain sentence on where the order stands, shown at the top.
-  const headline = isCancelled
-    ? { title: "Order cancelled", detail: "This order was cancelled. Any amount paid is refunded as per policy." }
+  const headline = cancelledByLab
+    ? { title: labCancelledMessage(order).title, detail: labCancelledMessage(order).message }
+    : isCancelled
+    ? { title: "Order cancelled", detail: "This order was cancelled. Nothing was charged." }
     : isReportReady
       ? isVitalsOrder
         ? { title: "Service completed", detail: "Your home check is done." }
@@ -335,7 +347,7 @@ const TrackingScreen = () => {
           : partnerAssigned
             ? { title: `${isVitalsOrder ? "Service" : "Collection"} partner assigned`, detail: `${order.delivery_partner_name || "A partner"} will visit you${scheduleText ? ` on ${scheduleText}` : ""}.` }
             : labAccepted
-              ? { title: "Order accepted", detail: `The lab is assigning a ${partnerWord} partner.` }
+              ? { title: "Order accepted", detail: `The lab is assigning a ${partnerWord}.` }
               : { title: "Waiting for the lab", detail: "The lab will accept your order shortly." };
 
   const paymentLabel = (() => {
@@ -411,7 +423,7 @@ const TrackingScreen = () => {
             <p className="text-sm font-bold text-amber-900 dark:text-amber-200">The lab needs one more sample</p>
             <p className="mt-1 text-xs leading-relaxed text-amber-900/90 dark:text-amber-200/90">
               {order.repeat_sample_reason ? `${order.repeat_sample_reason}. ` : ""}
-              It's free for you. A collection partner will come
+              It's free for you. A sample collector will come
               {order.scheduled_date ? ` on ${format(new Date(order.scheduled_date), "EEE, d MMM")}` : ""}
               {order.scheduled_time_slot ? `, ${order.scheduled_time_slot}` : ""}.
             </p>
@@ -427,7 +439,14 @@ const TrackingScreen = () => {
               <XCircle className="w-5 h-5 text-destructive shrink-0" />
               <p className="text-sm font-semibold text-destructive">This order was cancelled</p>
             </div>
-          ) : (
+          ) : null}
+          {cancelledByLab ? (
+            <Button className="mt-3 h-11 w-full rounded-xl font-bold" onClick={rebookElsewhere}>
+              <RotateCcw className="mr-2 h-4 w-4" aria-hidden />
+              Book this test from another lab
+            </Button>
+          ) : null}
+          {isCancelled ? null : (
             <ol className="relative">
               {activeWorkflowSteps.map((step, index) => {
                 const isCompleted = index <= completedIndex;
@@ -537,7 +556,7 @@ const TrackingScreen = () => {
         {/* Collection / service partner: only until the sample is collected */}
         {!isCancelled && !collectionDone && (
           <section className="rounded-2xl border border-border/60 bg-card shadow-sm p-4">
-            <h3 className="text-sm font-bold text-foreground mb-3">{isVitalsOrder ? "Service partner" : "Collection partner"}</h3>
+            <h3 className="text-sm font-bold text-foreground mb-3">{isVitalsOrder ? "Service partner" : "Sample collector"}</h3>
             {order.delivery_partner_name ? (
               <div className="flex items-center gap-3">
                 <div className="w-11 h-11 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
@@ -563,7 +582,7 @@ const TrackingScreen = () => {
                   <p className="text-sm font-semibold text-foreground">Not assigned yet</p>
                   <p className="text-xs text-muted-foreground mt-0.5">
                     {labAccepted
-                      ? `The lab will assign a ${partnerWord} partner before your slot.`
+                      ? `The lab will assign a ${partnerWord} before your slot.`
                       : "You'll see the partner here once the lab accepts your order."}
                   </p>
                 </div>
@@ -633,25 +652,25 @@ const TrackingScreen = () => {
               <>
                 <div className="flex justify-between">
                   <dt className="text-muted-foreground">{testCount === 1 ? "Test price" : "Tests total"}</dt>
-                  <dd className="font-semibold text-foreground tabular-nums">₹{order.subtotal}</dd>
+                  <dd className="font-semibold text-foreground tabular-nums">{formatRupees(order.subtotal)}</dd>
                 </div>
                 {otherCharges > 0 && (
                   <div className="flex justify-between">
                     <dt className="text-muted-foreground">Home collection & other charges</dt>
-                    <dd className="font-semibold text-foreground tabular-nums">₹{otherCharges}</dd>
+                    <dd className="font-semibold text-foreground tabular-nums">{formatRupees(otherCharges)}</dd>
                   </div>
                 )}
                 {discount > 0 && (
                   <div className="flex justify-between">
                     <dt className="text-muted-foreground">Discount</dt>
-                    <dd className="font-semibold text-success tabular-nums">−₹{discount}</dd>
+                    <dd className="font-semibold text-success tabular-nums">−{formatRupees(discount)}</dd>
                   </div>
                 )}
               </>
             )}
             <div className={`flex justify-between items-baseline ${showBreakdown ? "pt-2 border-t border-border/60" : ""}`}>
               <dt className="font-bold text-foreground">Total</dt>
-              <dd className="text-xl font-black text-foreground tabular-nums">₹{order.total}</dd>
+              <dd className="text-xl font-black text-foreground tabular-nums">{formatRupees(order.total)}</dd>
             </div>
           </dl>
           {paymentLabel && (
@@ -682,7 +701,7 @@ const TrackingScreen = () => {
           )}
           {!canChangeBooking && partnerAssigned && !collectionDone && !isCancelled && (
             <p className="px-4 py-3 text-xs text-muted-foreground">
-              Your {partnerWord} partner is assigned, so this booking can't be cancelled or moved in the app. Contact support if you need to change it.
+              Your {partnerWord} is assigned, so this booking can't be cancelled or moved in the app. Contact support if you need to change it.
             </p>
           )}
           <button
@@ -697,7 +716,7 @@ const TrackingScreen = () => {
         </section>
         {!isCancelled && (partnerAssigned || (!isVitalsOrder && completedIndex >= 1)) && !collectionDone && (
           <p className="text-xs text-muted-foreground text-center px-4">
-            Cancellation is unavailable — a {partnerWord} partner has been assigned to your order.
+            Cancellation is unavailable — a {partnerWord} has been assigned to your order.
           </p>
         )}
 

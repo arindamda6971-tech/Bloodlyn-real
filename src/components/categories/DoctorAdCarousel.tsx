@@ -14,14 +14,9 @@ const DoctorAdCarousel = ({ categories }: Props) => {
       onClick={() => navigate("/categories")}
     >
       <div className="absolute inset-0 bg-gradient-to-r from-indigo-500 to-purple-600" />
-      {/* Background Graphic or Image */}
-      <img
-        src="https://images.unsplash.com/photo-1582719478250-c894e4dc929e?auto=format,webp&q=80&w=800"
-        alt="Featured"
-        className="absolute inset-0 w-full h-full object-cover mix-blend-overlay opacity-40 group-hover:scale-105 transition-transform duration-700"
-        loading="lazy"
-        decoding="async"
-      />
+      {/* Shapes drawn in the app (no outside photo). */}
+      <div aria-hidden className="absolute -right-8 -top-8 h-40 w-40 rounded-full bg-white/10" />
+      <div aria-hidden className="absolute right-16 -bottom-12 h-32 w-32 rounded-full bg-white/10" />
       <div className="absolute inset-0 bg-gradient-to-r from-indigo-950/80 to-transparent" />
       
       <div className="relative p-5 md:p-6 flex flex-col justify-between h-[190px]">
@@ -29,7 +24,7 @@ const DoctorAdCarousel = ({ categories }: Props) => {
           <div className="flex items-center gap-1.5 mb-2">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
             <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
-              NABL Certified Labs
+              Verified Labs
             </span>
           </div>
           <h3 className="text-[22px] font-black text-white leading-tight drop-shadow-md">

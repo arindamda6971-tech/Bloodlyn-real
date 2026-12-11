@@ -1,15 +1,29 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { orderStatusNotification, shouldNotifyStatus } from "./order-notifications";
+import { collectorName, onTheWayNotification, orderStatusNotification, runningLateNotification, shouldNotifyStatus } from "./order-notifications";
 
 describe("orderStatusNotification", () => {
-  it("names the phlebotomist the lab assigned", () => {
-    const n = orderStatusNotification({ status: "partner_assigned", delivery_partner_name: "Rahul Das", delivery_partner_phone: "9876543210" });
-    expect(n?.title).toBe("Phlebotomist assigned 🩺");
-    expect(n?.message).toContain("Rahul Das will collect your sample (9876543210)");
+  it("names the sample collector the lab assigned, never their phone number", () => {
+    const n = orderStatusNotification({ status: "partner_assigned", delivery_partner_name: "rahul  das" });
+    expect(n?.title).toBe("Sample collector assigned 🩺");
+    expect(n?.message).toBe("Rahul Das will collect your sample. Tap to track.");
+    expect(n?.message).not.toMatch(/\d{10}/);
+  });
+
+  it("uses the collector's name, never he or she", () => {
+    expect(collectorName({ delivery_partner_name: "  aniket   karan " })).toBe("Aniket Karan");
+    expect(collectorName({ delivery_partner_name: "" })).toBeNull();
+    const now = Date.now();
+    const onWay = onTheWayNotification({ on_the_way_at: new Date(now).toISOString(), status: "partner_assigned", delivery_partner_name: "Priya Sen" });
+    expect(onWay?.title).toBe("Priya Sen is on the way 🚗");
+    expect(onWay?.message).toContain("Priya Sen will reach you soon");
+    const late = runningLateNotification({ late_until: new Date(now + 15 * 60_000).toISOString(), status: "partner_assigned", delivery_partner_name: "Priya Sen" });
+    expect(late?.message).toMatch(/^Priya Sen is on the way and will reach you by/);
+    for (const n of [onWay, late]) expect(`${n?.title} ${n?.message}`).not.toMatch(/\b(he|she|his|her)\b/i);
+    expect(onTheWayNotification({ on_the_way_at: new Date(now).toISOString(), status: "partner_assigned" })?.title).toBe("Your sample collector is on the way 🚗");
   });
 
   it("still notifies when the name is missing", () => {
-    expect(orderStatusNotification({ status: "partner_assigned" })?.message).toContain("A phlebotomist has been assigned");
+    expect(orderStatusNotification({ status: "partner_assigned" })?.message).toContain("A sample collector has been assigned");
   });
 
   it("covers every status the Partner portal sends, without raw status codes", () => {
@@ -20,9 +34,13 @@ describe("orderStatusNotification", () => {
     }
   });
 
-  it("tells the patient why the lab cancelled, but not about their own cancel", () => {
-    expect(orderStatusNotification({ status: "cancelled", cancellation_reason: "No collector free that day" })?.message).toContain("No collector free that day");
+  it("says sorry when the lab cancels, without the lab's own reason, and stays quiet for the patient's own cancel", () => {
+    const n = orderStatusNotification({ status: "cancelled", lab_name: "City Lab", cancellation_reason: "no" });
+    expect(n?.title).toBe("Sorry, your booking was cancelled");
+    expect(n?.message).toBe("City Lab couldn't take your booking. You can book the same tests from another lab.");
+    expect(n?.message).not.toContain("no.");
     expect(orderStatusNotification({ status: "cancelled", cancellation_reason: "Cancelled by patient: My plans changed" })).toBeNull();
+    expect(orderStatusNotification({ status: "cancelled", is_escalated: true, cancellation_reason: "Nobody came" })).toBeNull();
   });
 
   it("stays quiet for statuses customers don't need", () => {

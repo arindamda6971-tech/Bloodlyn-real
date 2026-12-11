@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { isLabClosed } from "@/lib/lab-reliability";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Check, FlaskConical, Home as HomeIcon, Loader2, MapPin, SearchX } from "lucide-react";
 import { toast } from "sonner";
@@ -15,6 +15,7 @@ import { useUserPincode, labServesPincode } from "@/hooks/useUserPincode";
 import { useSEO } from "@/hooks/useSEO";
 import { testNameParts } from "@/utils/simplify-test-name";
 import { labOffers, type LabOffer, type LabProduct, type SwitchLab } from "@/lib/lab-switch";
+import type { RebookState } from "@/lib/rebook";
 
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
@@ -36,22 +37,33 @@ function priceNote(total: number, current: number): { text: string; tone: string
 const ChangeLabScreen = () => {
   useSEO({ title: "Choose another lab | BloodLyn", description: "Move your tests to another lab near you." });
   const navigate = useNavigate();
-  const { items, currentLabId, currentLabName, subtotal, replaceCart } = useCart();
+  const cart = useCart();
+  const { items, replaceCart } = cart;
+  // From a cancelled booking ("Book this test from another lab") rather than the cart.
+  const rebook = (useLocation().state as { rebook?: RebookState } | null)?.rebook ?? null;
+  const currentLabId = rebook ? null : cart.currentLabId;
+  const currentLabName = rebook ? rebook.labName : cart.currentLabName;
+  const subtotal = rebook ? rebook.subtotal : cart.subtotal;
+  const cartHasOtherTests = !!rebook && items.length > 0;
   const { pincode } = useUserPincode();
   const [moving, setMoving] = useState<string | null>(null);
 
-  const tests = useMemo(() => items.filter((item) => !!item.labId), [items]);
+  const tests = useMemo(() => rebook?.tests ?? items.filter((item) => !!item.labId), [rebook, items]);
   const testKey = tests.map((t) => t.name).join("|");
 
   const { data: offers, isLoading, isError, refetch } = useQuery({
-    queryKey: ["change-lab", testKey, pincode, currentLabId],
+    queryKey: ["change-lab", testKey, pincode, currentLabId, rebook?.vendorId ?? null],
     enabled: tests.length > 0,
     staleTime: 60_000,
     queryFn: async (): Promise<LabOffer[]> => {
       const { data: labs, error } = await supabase.from("diagnostic_centers").select("*").order("rating", { ascending: false });
       if (error) throw error;
       const nearby = ((labs ?? []) as unknown as SwitchLab[]).filter(
-        (lab) => !isLabClosed(lab) && lab.id !== currentLabId && labServesPincode(lab as never, pincode),
+        (lab) =>
+          !isLabClosed(lab) &&
+          lab.id !== currentLabId &&
+          !(rebook?.vendorId && lab.vendor_id === rebook.vendorId) &&
+          labServesPincode(lab as never, pincode),
       );
       const vendorIds = nearby.map((lab) => lab.vendor_id).filter((id): id is string => !!id);
       if (vendorIds.length === 0) return [];
@@ -68,7 +80,8 @@ const ChangeLabScreen = () => {
   const moveTo = (offer: LabOffer) => {
     if (moving) return;
     setMoving(offer.lab.id);
-    const others = items.filter((item) => !item.labId);
+    // A cancelled booking starts a fresh cart with that lab's tests (one lab per cart).
+    const others = rebook ? [] : items.filter((item) => !item.labId);
     replaceCart([...offer.items, ...others]);
     toast.success(`Your ${offer.items.length === 1 ? "test is" : "tests are"} now with ${offer.lab.name}`, {
       description: "Your details are as you left them. Check out when you're ready.",
@@ -84,7 +97,7 @@ const ChangeLabScreen = () => {
         {/* What's moving */}
         <section className="rounded-2xl border border-border/70 bg-card p-4 shadow-sm">
           <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-            {currentLabName ? `Moving from ${currentLabName}` : "Your tests"}
+            {rebook ? "Book again at another lab" : currentLabName ? `Moving from ${currentLabName}` : "Your tests"}
           </p>
           <ul className="mt-2.5 flex flex-wrap gap-1.5">
             {tests.map((t) => (
@@ -96,7 +109,13 @@ const ChangeLabScreen = () => {
           </ul>
           <p className="mt-3 text-xs leading-snug text-muted-foreground">
             These labs collect at your address{pincode ? ` (PIN ${pincode})` : ""} and do {tests.length === 1 ? "this test" : `all ${tests.length} tests`}.
+            {rebook ? " Each lab's own price is shown; check it before you book." : ""}
           </p>
+          {cartHasOtherTests && (
+            <p className="mt-2 text-xs font-semibold leading-snug text-amber-700 dark:text-amber-400">
+              Choosing a lab replaces the tests now in your cart.
+            </p>
+          )}
         </section>
 
         {tests.length === 0 ? (

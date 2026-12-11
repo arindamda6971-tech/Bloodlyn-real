@@ -1,3 +1,4 @@
+import { formatRupees } from "@/lib/booking-format";
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { BadgeCheck, Check, FileText, Phone, ShieldCheck, Star, Video, Wallet } from "lucide-react";
@@ -101,7 +102,7 @@ const DoctorProfileScreen = () => {
               </p>
             </div>
             <div>
-              <p className="text-base font-black text-foreground">₹{onlineFee(doctor)}</p>
+              <p className="text-base font-black text-foreground">{formatRupees(onlineFee(doctor))}</p>
               <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Fee from</p>
             </div>
           </div>
@@ -131,7 +132,7 @@ const DoctorProfileScreen = () => {
                     <span className="block text-sm font-bold text-foreground">{info.label}</span>
                     <span className="block text-xs text-muted-foreground">{info.note}</span>
                   </span>
-                  <span className="text-base font-black tabular-nums text-foreground">₹{feeOf(doctor, m)}</span>
+                  <span className="text-base font-black tabular-nums text-foreground">{formatRupees(feeOf(doctor, m))}</span>
                 </button>
               );
             })}
@@ -166,7 +167,7 @@ const DoctorProfileScreen = () => {
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <p className="truncate text-[11px] font-semibold text-muted-foreground">{MODES[mode].label}</p>
-            <p className="text-lg font-black tabular-nums text-foreground">₹{fee}</p>
+            <p className="text-lg font-black tabular-nums text-foreground">{formatRupees(fee)}</p>
           </div>
           <Button className="h-12 rounded-2xl px-6 text-[15px] font-bold" onClick={book} disabled={doctor.fullToday}>
             {doctor.fullToday ? "Fully booked today" : "Book consultation"}

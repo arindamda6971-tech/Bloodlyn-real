@@ -19,29 +19,56 @@ export interface OrderNotificationContent {
 interface OrderRow {
   status?: string | null;
   delivery_partner_name?: string | null;
-  delivery_partner_phone?: string | null;
+  lab_name?: string | null;
+  is_escalated?: boolean | null;
   cancellation_reason?: string | null;
   cancel_reason?: string | null;
 }
 
+/**
+ * The sample collector's name as the lab saved it ("aniket karan" → "Aniket Karan"), or
+ * null. Patients see the name, never "he" or "she" (the owner's wish, 2026-12-11), and
+ * never the collector's phone number: calls go through the app.
+ */
+export function collectorName(order: { delivery_partner_name?: string | null }): string | null {
+  const name = (order.delivery_partner_name ?? "").replace(/\s+/g, " ").trim();
+  if (!name) return null;
+  return name.replace(/(^|[\s.'-])(\p{Ll})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase());
+}
+
+/** "Aniket Karan" or "Your sample collector", to start a sentence. */
+const collectorOrDefault = (order: { delivery_partner_name?: string | null }) => collectorName(order) ?? "Your sample collector";
+
+/**
+ * A lab declined or cancelled the booking. The patient gets a fixed, kind message and
+ * never the lab's own typed reason (it's kept for Admin only), with a way to book the
+ * same tests from another lab.
+ */
+export function labCancelledMessage(order: { lab_name?: string | null }): OrderNotificationContent {
+  const lab = order.lab_name?.trim();
+  return {
+    title: "Sorry, your booking was cancelled",
+    message: `${lab || "The lab"} couldn't take your booking. You can book the same tests from another lab.`,
+  };
+}
+
 /** What to tell the customer for a status, or null when it isn't worth a notification. */
 export function orderStatusNotification(order: OrderRow): OrderNotificationContent | null {
-  const partner = order.delivery_partner_name?.trim();
-  const phone = order.delivery_partner_phone?.trim();
+  const name = collectorName(order);
   switch (order.status) {
     case "confirmed":
-      return { title: "Booking confirmed ✅", message: "Your booking is confirmed. The lab will accept it shortly." };
+      return { title: "Booking sent to the lab", message: "Your booking has reached the lab. We'll tell you as soon as they accept it." };
     case "accepted":
-      return { title: "Lab accepted your booking ✅", message: "The lab has accepted your booking. A phlebotomist will be assigned soon." };
+      return { title: "Lab accepted your booking ✅", message: "The lab has accepted your booking. A sample collector will be assigned soon." };
     case "partner_assigned":
       return {
-        title: "Phlebotomist assigned 🩺",
-        message: partner
-          ? `${partner} will collect your sample${phone ? ` (${phone})` : ""}. Tap to track.`
-          : "A phlebotomist has been assigned to collect your sample. Tap to track.",
+        title: "Sample collector assigned 🩺",
+        message: name
+          ? `${name} will collect your sample. Tap to track.`
+          : "A sample collector has been assigned to collect your sample. Tap to track.",
       };
     case "collection_pending":
-      return { title: "Sample collection scheduled", message: "Your phlebotomist is preparing to collect your sample. Tap to track." };
+      return { title: "Sample collection scheduled", message: `${collectorOrDefault(order)} is getting ready to collect your sample. Tap to track.` };
     case "sample_collected":
     case "collected":
       return { title: "Sample collected 🧪", message: "Your sample has been collected and is on its way to the lab." };
@@ -53,9 +80,9 @@ export function orderStatusNotification(order: OrderRow): OrderNotificationConte
       return { title: "Booking completed ✅", message: "Your booking is complete. Your report is available in Reports." };
     case "cancelled": {
       const reason = (order.cancellation_reason || order.cancel_reason || "").trim();
-      // The patient cancelled it themselves; the app already confirmed that.
-      if (cancelledByPatient(reason)) return null;
-      return { title: "Booking cancelled", message: reason ? `Your booking was cancelled: ${reason}` : "Your booking was cancelled." };
+      // The patient cancelled it, or reported a missed home visit; the app already confirmed that.
+      if (cancelledByPatient(reason) || order.is_escalated) return null;
+      return labCancelledMessage(order);
     }
     default:
       return null; // e.g. pending, or statuses customers don't need to hear about
@@ -93,18 +120,18 @@ export function shouldNotifyStatus(orderId: string, status: string, storage: Sto
 }
 
 /**
- * The collector said he is running late ("arriving by" a time). Notified once per
+ * The collector said they are running late ("arriving by" a time). Notified once per
  * time given (the caller remembers `late:<time>`); null when there's nothing to say.
  */
-export function runningLateNotification(order: { late_until?: string | null; status?: string | null }): OrderNotificationContent | null {
+export function runningLateNotification(order: { late_until?: string | null; status?: string | null; delivery_partner_name?: string | null }): OrderNotificationContent | null {
   const at = order.late_until ? Date.parse(order.late_until) : NaN;
   if (Number.isNaN(at) || at <= Date.now() || order.status === "cancelled") return null;
   const time = new Date(at)
     .toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true })
     .toUpperCase();
   return {
-    title: "Your collector is running late",
-    message: `Your collector says he is on the way and will arrive by ${time}.`,
+    title: `${collectorOrDefault(order)} is running a little late`,
+    message: `${collectorOrDefault(order)} is on the way and will reach you by ${time}.`,
   };
 }
 
@@ -112,15 +139,15 @@ export function runningLateNotification(order: { late_until?: string | null; sta
 const PAST_ON_THE_WAY = ["sample_collected", "collection_complete", "sample_received", "lab_processing", "report_ready", "report_delivered", "completed", "checked", "cancelled"];
 
 /**
- * The collector tapped Start in his app: tell the patient once to be ready. Null when
+ * The collector tapped Start in their app: tell the patient once to be ready. Null when
  * there's nothing to say. The caller remembers it per order (`on_the_way`).
  */
-export function onTheWayNotification(order: { on_the_way_at?: string | null; status?: string | null; is_escalated?: boolean | null }): OrderNotificationContent | null {
+export function onTheWayNotification(order: { on_the_way_at?: string | null; status?: string | null; is_escalated?: boolean | null; delivery_partner_name?: string | null }): OrderNotificationContent | null {
   if (!order.on_the_way_at || order.is_escalated || PAST_ON_THE_WAY.includes(String(order.status ?? "").toLowerCase())) return null;
   // A start from hours ago (the app was closed) isn't worth an alert any more.
   if (Date.now() - Date.parse(order.on_the_way_at) > 3 * 3_600_000) return null;
   return {
-    title: "Your collector is on the way 🚗",
-    message: "Please be ready: he'll reach you soon. Keep your collection code handy.",
+    title: `${collectorOrDefault(order)} is on the way 🚗`,
+    message: `Please be ready: ${collectorName(order) ?? "your sample collector"} will reach you soon. Keep your collection code handy.`,
   };
 }

@@ -6,8 +6,8 @@ const BLUE = "#1D6FE0";
 
 const FEATURES = [
   { Icon: Truck, lines: ["Home", "Sample Collection"] },
-  { Icon: ShieldCheck, lines: ["NABL Certified", "Labs"] },
-  { Icon: Clock, lines: ["Quick & Accurate", "Reports"] },
+  { Icon: ShieldCheck, lines: ["Verified", "Labs"] },
+  { Icon: Clock, lines: ["Reports on", "Your Phone"] },
 ];
 
 /**

@@ -36,8 +36,8 @@ describe('No-show escalation', () => {
     expect(mocks.invoke).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /^Yes$/ })).not.toBeInTheDocument();
     // The call goes through BloodLyn: a button, never the partner's number.
-    expect(screen.getByRole('button', { name: 'Call partner' })).toBeEnabled();
-    expect(screen.queryByRole('link', { name: 'Call partner' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Call Raju Das' })).toBeEnabled();
+    expect(screen.queryByRole('link', { name: 'Call Raju Das' })).not.toBeInTheDocument();
     expect(document.body.innerHTML).not.toContain('tel:');
   });
   it('keeps No disabled before the collection slot ends', () => {
@@ -79,9 +79,9 @@ describe('No-show escalation', () => {
     mount();
     expect(screen.getByRole('button', { name: /^No$/ })).toBeEnabled();
   });
-  it('with no collection partner assigned, offers only "No one came?" after the slot', () => {
+  it('with no sample collector assigned, offers only "No one came?" after the slot', () => {
     render(<CollectionConfirmPrompt orderId="12345678-1234-4234-8234-123456789012" scheduledDate="2020-01-01" scheduledTimeSlot="Morning (6 AM - 8 AM)" partnerName={null} onConfirmed={onConfirmed} />);
-    expect(screen.getByText("The lab hasn't assigned a collection partner yet")).toBeInTheDocument();
+    expect(screen.getByText("The lab hasn't assigned a sample collector yet")).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Yes$/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'No one came?' }));
     expect(screen.getByRole('button', { name: 'Report the lab' })).toBeInTheDocument();
@@ -117,23 +117,23 @@ describe('Collection code', () => {
       mount('2099-01-01');
       expect(await screen.findByRole('img', { name: 'Collection code 4 8 2 1' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Yes$/ })).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: "Partner didn't come?" })).toBeDisabled();
+      expect(screen.getByRole('button', { name: "Sample collector didn't come?" })).toBeDisabled();
     } finally {
       supa.from = before;
     }
   });
 
-  it("after the slot, 'Partner didn't come?' explains what to do, one step under another, and Back returns to the code", async () => {
+  it("after the slot, 'Sample collector didn't come?' explains what to do, one step under another, and Back returns to the code", async () => {
     const codeTable = { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { code: '4821', used_at: null } }) }) }) };
     const supa = (await import('@/integrations/supabase/client')).supabase as unknown as { from: (t: string) => unknown };
     const before = supa.from;
     supa.from = (t: string) => (t === 'collection_codes' ? codeTable : { update: mocks.update });
     try {
       mount();
-      fireEvent.click(await screen.findByRole('button', { name: "Partner didn't come?" }));
-      const panel = screen.getByRole('group', { name: "Partner didn't come?" });
-      expect(panel).toHaveTextContent('Call Raju first, he may be on the way.');
-      expect(screen.getByRole('button', { name: 'Call partner' })).toBeEnabled();
+      fireEvent.click(await screen.findByRole('button', { name: "Sample collector didn't come?" }));
+      const panel = screen.getByRole('group', { name: "Sample collector didn't come?" });
+      expect(panel).toHaveTextContent('Call Raju Das first, they may be on the way.');
+      expect(screen.getByRole('button', { name: 'Call Raju Das' })).toBeEnabled();
       expect(screen.getByRole('button', { name: 'Report the lab' })).toBeEnabled();
       fireEvent.click(screen.getByRole('button', { name: 'Back' }));
       expect(screen.getByRole('img', { name: 'Collection code 4 8 2 1' })).toBeInTheDocument();

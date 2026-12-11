@@ -1,3 +1,4 @@
+import { formatRupees } from "@/lib/booking-format";
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useDebounce } from "@/hooks/useDebounce";
@@ -17,6 +18,7 @@ import {
   Video,
   Phone,
   Building2,
+  RotateCcw,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import MobileLayout from "@/components/layout/MobileLayout";
@@ -28,6 +30,7 @@ import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
 import { format } from "date-fns";
 import { useSEO } from "@/hooks/useSEO";
 import { formatTestsLabel, splitTestNames } from "@/lib/format-tests";
+import { cancelledByLab, rebookState } from "@/lib/rebook";
 import OrderStatusTimeline from "@/components/orders/OrderStatusTimeline";
 import { useOrders, Order } from "@/hooks/useOrders";
 import { consultInfo, consultStatus, isDoctorOrder } from "@/lib/doctor-orders";
@@ -126,17 +129,17 @@ const BookingsScreen = () => {
       case "partner_assigned":
       case "out_for_collection":
       case "processing":
-        return { label: "Partner assigned", tone: "bg-primary/10 text-primary" };
+        return { label: "Collector assigned", tone: "bg-primary/10 text-primary" };
       case "lab_processing":
         return { label: "Lab processing", tone: "bg-primary/10 text-primary" };
       case "accepted":
         return { label: "Accepted", tone: "bg-primary/10 text-primary" };
       case "confirmed":
-        return { label: "Confirmed", tone: "bg-primary/10 text-primary" };
+        return { label: "Sent to lab", tone: "bg-primary/10 text-primary" };
       case "collection_pending":
         return { label: "Collection pending", tone: "bg-amber-500/15 text-amber-700 dark:text-amber-400" };
       case "pending":
-        return { label: "Pending", tone: "bg-amber-500/15 text-amber-700 dark:text-amber-400" };
+        return { label: "Waiting for lab", tone: "bg-amber-500/15 text-amber-700 dark:text-amber-400" };
       case "cancelled":
         return { label: "Cancelled", tone: "bg-destructive/10 text-destructive" };
       default:
@@ -222,7 +225,7 @@ const BookingsScreen = () => {
           <div className="flex items-center justify-between mt-3">
             <div>
               <p className="text-[10px] font-semibold text-muted-foreground">Fee</p>
-              <p className="text-base font-black text-foreground tabular-nums">₹{order.total}</p>
+              <p className="text-base font-black text-foreground tabular-nums">{formatRupees(order.total)}</p>
             </div>
             <div className="flex items-center gap-2">
               {meetLink && (
@@ -276,6 +279,8 @@ const BookingsScreen = () => {
 
     const isDone = ["completed", "report_ready", "report_delivered"].includes(order.status || "");
     const isRescheduled = Number(order.reschedule_count) > 0 && order.status !== "cancelled";
+    // The lab declined or cancelled: say sorry and offer the same tests at another lab.
+    const labCancelled = cancelledByLab(order, isVitals) && vitalsParts.length > 0;
 
     return (
       // CSS-only entrance (compositor driven). The previous spring + `layout`
@@ -332,7 +337,7 @@ const BookingsScreen = () => {
               <p className="text-xs font-bold text-foreground">
                 {order.scheduled_date ? format(new Date(order.scheduled_date), "dd MMM yyyy") : "ASAP"}
               </p>
-              <p className="text-[10px] text-muted-foreground truncate">{order.scheduled_time_slot || "60 min express"}</p>
+              <p className="text-[10px] text-muted-foreground truncate">{order.scheduled_time_slot || "As soon as possible"}</p>
             </div>
           </div>
 
@@ -343,11 +348,27 @@ const BookingsScreen = () => {
             </div>
           )}
 
+          {labCancelled && (
+            <div className="mt-3 rounded-2xl bg-destructive/5 p-3" onClick={(e) => e.stopPropagation()}>
+              <p className="text-xs font-semibold leading-snug text-foreground">
+                Sorry, {order.lab_name || "the lab"} couldn&apos;t take this booking.
+              </p>
+              <button
+                type="button"
+                className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-primary-foreground"
+                onClick={() => navigate("/change-lab", { state: { rebook: rebookState(order, vitalsParts) } })}
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+                Book this test from another lab
+              </button>
+            </div>
+          )}
+
           {/* Bottom: total & action */}
           <div className="flex items-center justify-between mt-3">
             <div>
               <p className="text-[10px] font-semibold text-muted-foreground">Total</p>
-              <p className="text-base font-black text-foreground tabular-nums">₹{order.total}</p>
+              <p className="text-base font-black text-foreground tabular-nums">{formatRupees(order.total)}</p>
             </div>
 
             <div className="flex items-center gap-2">

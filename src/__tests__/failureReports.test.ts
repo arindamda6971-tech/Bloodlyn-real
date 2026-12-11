@@ -70,7 +70,7 @@ describe("failure reports", () => {
 
   it("reports a cancel or reschedule only when something broke, not when it was refused", async () => {
     const { reportBookingChangeFailure, readRefusal } = await load();
-    const assigned = refused(409, { error: "A collection partner is already assigned" });
+    const assigned = refused(409, { error: "A sample collector is already assigned" });
     await reportBookingChangeFailure("cancel", assigned, await readRefusal(assigned));
     const crashed = refused(500, { error: "db timeout" });
     await reportBookingChangeFailure("reschedule", crashed, await readRefusal(crashed));

@@ -1,5 +1,5 @@
 /**
- * Patients can cancel or reschedule until the lab assigns a collection partner.
+ * Patients can cancel or reschedule until the lab assigns a sample collector.
  * Mirrors public.customer_can_change_order in the database, which has the final say.
  */
 const CHANGEABLE_STATUSES = new Set(["pending", "confirmed", "accepted", "collection_pending"]);

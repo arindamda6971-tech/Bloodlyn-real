@@ -27,7 +27,7 @@ const sections = [
     icon: Share2,
     accent: "text-amber-500",
     content:
-      "When you place an order or book a consult, only necessary information (patient details, address, booked service) is shared securely with the specific partner lab, phlebotomist, doctor, or physiotherapist fulfilling your request.",
+      "When you place an order or book a consult, only necessary information (patient details, address, booked service) is shared securely with the specific partner lab, sample collector, doctor, or physiotherapist fulfilling your request.",
   },
   {
     title: "4. Medical Records & Prescriptions",

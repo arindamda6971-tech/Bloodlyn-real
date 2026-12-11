@@ -1,3 +1,4 @@
+import { formatRupees } from "@/lib/booking-format";
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -720,7 +721,7 @@ const PaymentScreen = () => {
                         {desc && <p className="text-xs text-muted-foreground mt-1">{desc}</p>}
                         {!isApplicable && (
                           <p className="text-[10px] font-semibold text-destructive mt-1.5">
-                            Add items worth ₹{Math.ceil(offer.min_order_amount - effectiveSubtotal)} more to apply
+                            Add items worth {formatRupees(Math.ceil(offer.min_order_amount - effectiveSubtotal))} more to apply
                           </p>
                         )}
                       </div>
@@ -823,7 +824,7 @@ const PaymentScreen = () => {
             disabled={verifyingServiceability || isSubmittingOrder}
           >
             <span className="flex flex-col items-center leading-tight pr-3 border-r border-white/25">
-              <span className="text-sm font-bold">₹{total}</span>
+              <span className="text-sm font-bold">{formatRupees(total)}</span>
               <span className="text-[10px] font-semibold opacity-80 tracking-wide">TOTAL</span>
             </span>
             <span className="text-base font-bold">

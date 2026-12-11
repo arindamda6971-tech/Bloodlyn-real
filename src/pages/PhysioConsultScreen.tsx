@@ -1,3 +1,4 @@
+import { formatRupees } from "@/lib/booking-format";
 import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -352,7 +353,7 @@ const PhysioConsultScreen = () => {
                     onClick={() => handleProceedToBook(physio)}
                   >
                     <CheckCircle2 className="w-4 h-4 mr-2" />
-                    <span>Book Home Visit • ₹{physio.videoCallFee}</span>
+                    <span>Book Home Visit • {formatRupees(physio.videoCallFee)}</span>
                   </Button>
                 </motion.div>
               ))

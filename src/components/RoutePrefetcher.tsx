@@ -34,7 +34,6 @@ const RoutePrefetcher = () => {
       import("../pages/PaymentProcessingScreen");
       import("../pages/EditProfileScreen");
       import("../pages/NotificationsScreen");
-      import("../pages/SubscriptionScreen");
       import("../pages/SavedAddressesScreen");
       import("../pages/SavedLabsScreen");
       import("../pages/DoctorConsultScreen");

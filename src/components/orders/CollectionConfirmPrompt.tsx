@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { collectorName } from "@/lib/order-notifications";
 import { AlertTriangle, ArrowLeft, Check, Clock, Flag, KeyRound, Loader2, Truck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -196,7 +197,8 @@ const CollectionConfirmPrompt = ({
     }
   };
 
-  const partnerFirst = partnerName?.trim().split(/\s+/)[0] || "your partner";
+  // The collector's own name, never "he" or "she" (the owner's wish).
+  const collector = collectorName({ delivery_partner_name: partnerName });
   const isVitals = serviceType === "vitals";
   const openMissed = () => {
     setErrorMessage("");
@@ -208,7 +210,7 @@ const CollectionConfirmPrompt = ({
       {onTheWayAt && !missed && !collectorSaidLate && (
         <p className="flex items-start gap-2 border-b border-primary/10 bg-success/10 px-3.5 py-2.5 text-[12.5px] font-semibold leading-snug text-success">
           <Truck className="mt-px h-4 w-4 shrink-0" aria-hidden />
-          Your collector is on the way. Please be ready: he'll reach you soon.
+          {collector ?? "Your sample collector"} is on the way and will reach you soon. Please be ready.
         </p>
       )}
       {missed ? (
@@ -221,12 +223,12 @@ const CollectionConfirmPrompt = ({
             </span>
             <div className="min-w-0">
               <p id={`missed-title-${orderId}`} className="text-sm font-bold text-foreground">
-                {isVitals ? "Service not done?" : "Partner didn't come?"}
+                {isVitals ? "Service not done?" : "Sample collector didn't come?"}
               </p>
               <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
                 {hasPartner
-                  ? `Call ${partnerFirst} first, he may be on the way. If he still doesn't come, report the lab: your order is cancelled and nothing is charged.`
-                  : "The lab hasn't assigned a partner yet. You can report the lab: your order is cancelled and nothing is charged."}
+                  ? `Call ${collector} first, they may be on the way. If no one comes, report the lab: your order is cancelled and nothing is charged.`
+                  : "The lab hasn't assigned a sample collector yet. You can report the lab: your order is cancelled and nothing is charged."}
               </p>
             </div>
           </div>
@@ -244,7 +246,7 @@ const CollectionConfirmPrompt = ({
                 orderId={orderId}
                 partnerName={partnerName}
                 variant="button"
-                label="Call partner"
+                label={`Call ${collector ?? "sample collector"}`}
                 className="h-11 w-full rounded-xl border-0 bg-success text-[14px] font-semibold text-white hover:bg-success/90 hover:text-white"
               />
             )}
@@ -282,8 +284,8 @@ const CollectionConfirmPrompt = ({
               ))}
             </div>
             <p className="mx-auto mt-3 max-w-[260px] text-center text-[11.5px] leading-snug text-muted-foreground">
-              Give this code to your collection partner only <span className="font-semibold text-foreground">after</span> he has
-              collected your sample. He enters it to confirm.
+              Give this code to your sample collector only <span className="font-semibold text-foreground">after</span> your sample
+              is collected. {collector ?? "The collector"} enters it to confirm.
             </p>
           </div>
 
@@ -293,13 +295,13 @@ const CollectionConfirmPrompt = ({
             disabled={!canReportMissed}
             onClick={openMissed}
           >
-            Partner didn't come?
+            {isVitals ? "Service partner didn't come?" : "Sample collector didn't come?"}
           </Button>
         </div>
       ) : !hasPartner ? (
         /* The lab accepted but hasn't assigned anyone: the patient can still report after the slot. */
         <div className="p-3.5">
-          <p className="text-sm font-bold text-foreground">The lab hasn't assigned a collection partner yet</p>
+          <p className="text-sm font-bold text-foreground">The lab hasn't assigned a sample collector yet</p>
           <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
             If no one comes, you can report the lab after your booked slot.
           </p>
@@ -344,9 +346,9 @@ const CollectionConfirmPrompt = ({
         <p className="flex items-start gap-1.5 border-t border-primary/10 bg-background/60 px-3.5 py-2.5 text-[11px] leading-snug text-muted-foreground">
           <Clock className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
           {collectorSaidLate
-            ? `Your collector says he is on the way, arriving by ${opensAtText}. If no one comes, you can report it after that.`
+            ? `${collector ?? "Your sample collector"} is on the way and will reach you by ${opensAtText}. If no one comes, you can report it after that.`
             : opensAtText
-            ? `Your collection partner may be running a little late. If no one comes, you can report it from ${opensAtText}.`
+            ? `Your sample collector may be running a little late. If no one comes, you can report it from ${opensAtText}.`
             : `If no one comes, you can report it ${MISSED_VISIT_GRACE_MINUTES} minutes after your booked slot ends.`}
         </p>
       )}

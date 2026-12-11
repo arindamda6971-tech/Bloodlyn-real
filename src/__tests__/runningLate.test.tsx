@@ -35,7 +35,7 @@ describe("running late", () => {
   it("tells the patient once, with the time", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-10T03:10:00Z"));
-    expect(runningLateNotification({ late_until: "2026-12-10T03:45:00Z", status: "partner_assigned" })?.message).toMatch(/arrive by 9:15 AM/);
+    expect(runningLateNotification({ late_until: "2026-12-10T03:45:00Z", status: "partner_assigned" })?.message).toMatch(/will reach you by 9:15 AM/);
     expect(runningLateNotification({ late_until: "2026-12-10T03:00:00Z" })).toBeNull();
     expect(runningLateNotification({ late_until: null })).toBeNull();
   });
@@ -47,6 +47,6 @@ describe("running late", () => {
       <CollectionConfirmPrompt orderId="12345678-1234-4234-8234-123456789012" scheduledDate="2026-12-10" scheduledTimeSlot={slot}
         lateUntil="2026-12-10T03:45:00Z" partnerName="Ravi Kumar" onConfirmed={() => {}} />,
     );
-    expect(screen.getByText(/Your collector says he is on the way, arriving by 9:15 AM/)).toBeInTheDocument();
+    expect(screen.getByText(/Ravi Kumar is on the way and will reach you by 9:15 AM/)).toBeInTheDocument();
   });
 });

@@ -170,32 +170,3 @@ export const SUPPORT_CATEGORIES: SupportCategory[] = [
   }
 ];
 
-export const MOCK_ORDERS = [
-  {
-    id: "BL20260915001",
-    testName: "CBC + Lipid Profile",
-    centerName: "ABC Diagnostic Center",
-    date: "15 Sep 2026",
-    time: "08:00 AM - 09:00 AM",
-    type: "Home Collection",
-    status: "Collection Pending"
-  },
-  {
-    id: "BL20260914088",
-    testName: "Full Body Checkup Basic",
-    centerName: "Apollo Diagnostics",
-    date: "14 Sep 2026",
-    time: "09:00 AM - 10:00 AM",
-    type: "Home Collection",
-    status: "Report Uploaded"
-  },
-  {
-    id: "BL20260910045",
-    testName: "General Physician Consultation",
-    centerName: "Dr. Sarah Jenkins",
-    date: "10 Sep 2026",
-    time: "11:30 AM",
-    type: "Video Consult",
-    status: "Completed"
-  }
-];

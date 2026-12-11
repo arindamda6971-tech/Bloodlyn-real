@@ -153,7 +153,7 @@ const OrderSuccessScreen = () => {
             <div className="relative">
               <HeroCheck />
               <motion.p {...rise(0.2)} className="mt-6 text-[14px] font-medium text-white/75">
-                Booking confirmed
+                Booking placed
               </motion.p>
               <motion.h1 {...rise(0.28)} className="mt-1 text-[28px] font-bold leading-[1.15] tracking-tight">
                 Sample collection

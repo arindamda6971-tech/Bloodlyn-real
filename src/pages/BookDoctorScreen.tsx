@@ -1,3 +1,4 @@
+import { formatRupees } from "@/lib/booking-format";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ChevronDown, Heart, Loader2, Plus, ShieldCheck, User, Wallet, Zap } from "lucide-react";
@@ -224,7 +225,7 @@ const BookDoctorScreen = () => {
                   >
                     <info.icon className={`mx-auto h-4 w-4 ${active ? "text-primary" : "text-muted-foreground"}`} />
                     <p className="mt-1 text-xs font-bold text-foreground">{info.short}</p>
-                    <p className="text-[11px] font-semibold tabular-nums text-muted-foreground">₹{feeOf(doctor, t)}</p>
+                    <p className="text-[11px] font-semibold tabular-nums text-muted-foreground">{formatRupees(feeOf(doctor, t))}</p>
                   </button>
                 );
               })}
@@ -236,7 +237,7 @@ const BookDoctorScreen = () => {
                 const Icon = MODES[type].icon;
                 return <Icon className="h-3.5 w-3.5" />;
               })()}
-              {MODES[type].label} · ₹{fee}
+              {MODES[type].label} · {formatRupees(fee)}
             </p>
           )}
         </section>
@@ -359,17 +360,17 @@ const BookDoctorScreen = () => {
         <section className="rounded-3xl border border-border/60 bg-card p-4">
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted-foreground">Consultation fee</span>
-            <span className="font-bold tabular-nums text-foreground">₹{fee}</span>
+            <span className="font-bold tabular-nums text-foreground">{formatRupees(fee)}</span>
           </div>
           {platformFee > 0 && (
             <div className="mt-1.5 flex items-center justify-between text-sm">
               <span className="text-muted-foreground">Platform fee</span>
-              <span className="font-bold tabular-nums text-foreground">₹{platformFee}</span>
+              <span className="font-bold tabular-nums text-foreground">{formatRupees(platformFee)}</span>
             </div>
           )}
           <div className="mt-2 flex items-center justify-between border-t border-border pt-2 text-sm">
             <span className="font-bold text-foreground">Total</span>
-            <span className="font-black tabular-nums text-foreground">₹{total}</span>
+            <span className="font-black tabular-nums text-foreground">{formatRupees(total)}</span>
           </div>
           <div className="mt-2 flex items-center justify-between border-t border-dashed border-border pt-2 text-sm">
             <span className="font-bold text-foreground">Pay now</span>
@@ -393,7 +394,7 @@ const BookDoctorScreen = () => {
             <p className="truncate text-[11px] font-semibold capitalize text-muted-foreground">
               {patient.name} · {dayText}
             </p>
-            <p className="text-lg font-black tabular-nums text-foreground">₹{total}</p>
+            <p className="text-lg font-black tabular-nums text-foreground">{formatRupees(total)}</p>
           </div>
           <Button className="h-12 rounded-2xl px-6 text-[15px] font-bold" disabled={placing} onClick={confirm}>
             {placing ? <Loader2 className="h-4 w-4 animate-spin" /> : "Confirm booking"}

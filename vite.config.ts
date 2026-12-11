@@ -3,6 +3,20 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 import { VitePWA } from "vite-plugin-pwa";
+import fs from "fs";
+
+// The app version shown on Profile comes from the Android build (versionName), so it
+// is never typed by hand; falls back to package.json when there is no android folder.
+function appVersion(): string {
+  try {
+    const gradle = fs.readFileSync(path.resolve(__dirname, "android/app/build.gradle"), "utf8");
+    const m = gradle.match(/versionName\s+"([^"]+)"/);
+    if (m) return m[1];
+  } catch {
+    /* no android folder */
+  }
+  return JSON.parse(fs.readFileSync(path.resolve(__dirname, "package.json"), "utf8")).version;
+}
 
 // Plugin to inject font preload links into the HTML at build time
 function fontPreloadPlugin(): Plugin {
@@ -33,6 +47,9 @@ function fontPreloadPlugin(): Plugin {
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   base: './',
+  define: {
+    __APP_VERSION__: JSON.stringify(appVersion()),
+  },
   server: {
     host: "::",
     port: 5173,
@@ -50,7 +67,7 @@ export default defineConfig(({ mode }) => ({
       manifest: {
          name: "BloodLyn - Diagnostics. Faster. Smarter.",
          short_name: "BloodLyn",
-        description: "Book home health tests in 60 minutes. NABL-certified labs, AI-powered reports, and live tracking.",
+        description: "Book lab tests with home sample collection from verified labs near you. Reports come straight to your phone.",
         theme_color: "#0474DC",
         background_color: "#FFFFFF",
         display: "standalone",

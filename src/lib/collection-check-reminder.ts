@@ -12,7 +12,7 @@ import { missedVisitReportOpensAt } from "@/lib/lab-slots";
 
 export const COLLECTION_CHECK_KIND = "collection_check";
 
-/** Accepted by the lab (with or without a collection partner), sample not collected yet. */
+/** Accepted by the lab (with or without a sample collector), sample not collected yet. */
 const WAITING_FOR_COLLECTION = new Set(["accepted", "assigned", "partner_assigned", "phlebotomist_assigned", "out_for_collection", "processing", "collection_pending"]);
 
 export interface ReminderOrder {

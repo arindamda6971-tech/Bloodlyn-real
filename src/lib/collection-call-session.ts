@@ -2,7 +2,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
 /**
- * One voice call between a collection partner (the caller, on the link page) and a
+ * One voice call between a sample collector (the caller, on the link page) and a
  * patient (the callee, in the BloodLyn app).
  *
  * KEEP IN STEP with partner-pro src/lib/collectionCallSession.ts (the partner's page on

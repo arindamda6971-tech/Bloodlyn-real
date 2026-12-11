@@ -1,3 +1,4 @@
+import { formatRupees } from "@/lib/booking-format";
 import { useState, useEffect, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -783,7 +784,7 @@ const BPCheckScreen = () => {
                         </div>
                         <div className="text-right shrink-0">
                           <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Fee</p>
-                          <p className="text-base font-black text-blue-600">₹{lab.home_bp_price}</p>
+                          <p className="text-base font-black text-blue-600">{formatRupees(lab.home_bp_price)}</p>
                         </div>
                       </button>
                     );
@@ -995,7 +996,7 @@ const BPCheckScreen = () => {
                     </div>
                     <div className="flex justify-between items-center text-xs pt-2 border-t border-border/30">
                       <span className="font-medium text-foreground">Home BP Check — {selectedLab?.name}</span>
-                      <span className="font-bold text-foreground">₹{rawPrice}</span>
+                      <span className="font-bold text-foreground">{formatRupees(rawPrice)}</span>
                     </div>
                   </div>
                 )}
@@ -1007,7 +1008,7 @@ const BPCheckScreen = () => {
                 <h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground mb-1">Bill Summary</h3>
                 <div className="flex justify-between text-xs font-semibold text-muted-foreground">
                   <span>MRP Total</span>
-                  <span className="text-foreground">₹{rawPrice}.00</span>
+                  <span className="text-foreground">{formatRupees(rawPrice)}.00</span>
                 </div>
                 <div className="flex justify-between text-xs font-semibold">
                   <span className="text-muted-foreground">Home Visit Fee</span>
@@ -1015,11 +1016,11 @@ const BPCheckScreen = () => {
                 </div>
                 <div className="flex justify-between text-xs font-semibold">
                   <span className="text-muted-foreground">Platform Fee</span>
-                  <span className="text-foreground font-bold">₹{platformFee}.00</span>
+                  <span className="text-foreground font-bold">{formatRupees(platformFee)}.00</span>
                 </div>
                 <div className="pt-3 border-t border-border/40 flex justify-between items-center">
                   <span className="text-sm font-black text-foreground">Payable Amount</span>
-                  <span className="text-lg font-black text-blue-600">₹{price}.00</span>
+                  <span className="text-lg font-black text-blue-600">{formatRupees(price)}.00</span>
                 </div>
               </div>
 
@@ -1091,10 +1092,10 @@ const BPCheckScreen = () => {
               <div className="bg-card border border-border/50 rounded-3xl p-5 mb-6 shadow-sm">
                 <h3 className="text-[13px] font-black uppercase tracking-widest text-muted-foreground mb-4">Payment Details</h3>
                 <div className="space-y-3 text-sm">
-                  <div className="flex justify-between"><span className="font-semibold text-muted-foreground">Visit Charge</span><span className="font-bold text-foreground">₹{rawPrice}</span></div>
-                  <div className="flex justify-between"><span className="font-semibold text-muted-foreground">Platform Fee</span><span className="font-bold text-foreground">₹{platformFee}</span></div>
+                  <div className="flex justify-between"><span className="font-semibold text-muted-foreground">Visit Charge</span><span className="font-bold text-foreground">{formatRupees(rawPrice)}</span></div>
+                  <div className="flex justify-between"><span className="font-semibold text-muted-foreground">Platform Fee</span><span className="font-bold text-foreground">{formatRupees(platformFee)}</span></div>
                   <div className="flex justify-between"><span className="font-semibold text-muted-foreground">Convenience Fee</span><span className="font-bold text-success">Free</span></div>
-                  <div className="flex justify-between pt-3 border-t border-border/40"><span className="font-black text-foreground">Total</span><span className="font-black text-blue-600 text-lg">₹{price}</span></div>
+                  <div className="flex justify-between pt-3 border-t border-border/40"><span className="font-black text-foreground">Total</span><span className="font-black text-blue-600 text-lg">{formatRupees(price)}</span></div>
                 </div>
               </div>
             </div>

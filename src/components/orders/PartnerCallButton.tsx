@@ -1,3 +1,4 @@
+import { collectorName } from "@/lib/order-notifications";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
@@ -15,7 +16,7 @@ import {
 } from "@/lib/collection-call-session";
 
 /**
- * "Call partner": the patient calls their collection partner through BloodLyn. It rings
+ * "Call partner": the patient calls their sample collector through BloodLyn. It rings
  * in his BloodLyn Partner app (and as an alert on his phone), over the internet, so
  * neither side sees the other's phone number. The patient's app never dials his number.
  *
@@ -84,8 +85,8 @@ export function PartnerCallButton({
   const audio = useRef<HTMLAudioElement | null>(null);
   const phaseRef = useRef(phase.kind);
   phaseRef.current = phase.kind;
-  const name = partnerName?.trim() || "Your collection partner";
-  const first = name.split(/\s+/)[0];
+  // The collector's full name as the lab saved it, never "he" or "she".
+  const name = collectorName({ delivery_partner_name: partnerName }) ?? "Your sample collector";
 
   // The call clock.
   useEffect(() => {
@@ -148,7 +149,7 @@ export function PartnerCallButton({
         return setPhase({
           kind: "over",
           tone: "warn",
-          title: `${first} can't take app calls right now`,
+          title: `${name} can't take app calls right now`,
           text: "We've told the lab, and they'll contact you shortly.",
         });
       }
@@ -224,8 +225,8 @@ export function PartnerCallButton({
             {
               kind: "over",
               tone: "warn",
-              title: `${first} didn't answer`,
-              text: "He'll see your missed call and call you back. If he doesn't, we'll tell the lab.",
+              title: `${name} didn't answer`,
+              text: `${name} will see your missed call and call you back. If not, we'll tell the lab.`,
             },
             "hangup"
           );
@@ -244,8 +245,8 @@ export function PartnerCallButton({
             {
               kind: "over",
               tone: "warn",
-              title: `${first} is busy right now`,
-              text: "He'll call you back in a few minutes.",
+              title: `${name} is busy right now`,
+              text: `${name} will call you back in a few minutes.`,
             },
             null
           );
@@ -266,7 +267,7 @@ export function PartnerCallButton({
             kind: "over",
             tone: "ok",
             title: "Call cancelled",
-            text: `${first} will see a missed call.`,
+            text: `${name} will see a missed call.`,
           }
         : { kind: "over", tone: "ok", title: "Call ended" },
       "hangup"
@@ -345,7 +346,7 @@ export function PartnerCallButton({
                     {phase.kind === "mic"
                       ? "Allow the microphone…"
                       : phase.kind === "ringing"
-                      ? "Ringing in his BloodLyn Partner app…"
+                      ? `Ringing in ${name}'s BloodLyn Partner app…`
                       : phase.kind === "connecting"
                       ? "Answered · connecting…"
                       : phase.kind === "connected"

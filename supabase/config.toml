@@ -8,10 +8,6 @@ verify_jwt = true
 verify_jwt = false
 # JWT validation done in code via getClaims()
 
-[functions.purchase-subscription]
-verify_jwt = false
-# JWT validation done in code via getClaims()
-
 [functions.partner-hub-webhook]
 verify_jwt = false
 # Called by database webhook trigger with service role key

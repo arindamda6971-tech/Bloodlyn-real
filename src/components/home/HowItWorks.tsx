@@ -8,8 +8,8 @@ import { memo } from "react";
 const STEPS = [
   { icon: "mobile-phone", title: "Book", text: "online in a minute" },
   { icon: "house", title: "Collect", text: "sample at home" },
-  { icon: "test-tube", title: "Test", text: "at a NABL lab" },
-  { icon: "page-facing-up", title: "Report", text: "on phone in 6–24h" },
+  { icon: "test-tube", title: "Test", text: "at a verified lab" },
+  { icon: "page-facing-up", title: "Report", text: "on your phone" },
 ] as const;
 
 const HowItWorks = memo(() => (

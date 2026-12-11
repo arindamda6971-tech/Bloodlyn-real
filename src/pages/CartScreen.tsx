@@ -1,3 +1,4 @@
+import { formatRupees } from "@/lib/booking-format";
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Trash2, ShoppingCart, Check, UserPlus, Plus, MapPin, ChevronRight, User as UserIcon, Info, Activity, Lock, UploadCloud, FileText, Pencil, Loader2, FlaskConical, Building2, Home as HomeIcon, ArrowRight, CalendarX2 } from "lucide-react";
@@ -631,7 +632,7 @@ const CartScreen = () => {
                   </div>
                   <div className="flex flex-col items-end gap-1.5 shrink-0">
                     {item.price > 0 && !!item.labId && (
-                      <span className="text-sm font-black text-foreground tabular-nums">₹{item.price}</span>
+                      <span className="text-sm font-black text-foreground tabular-nums">{formatRupees(item.price)}</span>
                     )}
                     <button
                       type="button"
@@ -684,7 +685,7 @@ const CartScreen = () => {
                     </div>
                     <div className="flex flex-col items-end gap-1.5 shrink-0">
                       {item.price > 0 && !!item.labId && (
-                        <span className="text-sm font-black text-foreground tabular-nums">₹{item.price}</span>
+                        <span className="text-sm font-black text-foreground tabular-nums">{formatRupees(item.price)}</span>
                       )}
                       <button
                         type="button"
@@ -972,7 +973,7 @@ const CartScreen = () => {
             <p className="text-[11px] font-semibold text-muted-foreground">
               Total · {items.length} {items.length === 1 ? "item" : "items"}
             </p>
-            <p className="text-xl font-black text-foreground tabular-nums leading-tight">₹{cartTotal}</p>
+            <p className="text-xl font-black text-foreground tabular-nums leading-tight">{formatRupees(cartTotal)}</p>
           </div>
           <Button
             size="lg"

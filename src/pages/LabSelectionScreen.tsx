@@ -1,3 +1,4 @@
+import { formatRupees } from "@/lib/booking-format";
 import { useState, useEffect, useMemo } from "react";
 import { fetchLabReliability, rankByReliability } from "@/lib/lab-reliability";
 import { hapticSelection } from "@/utils/haptics";
@@ -424,7 +425,7 @@ const LabSelectionScreen = () => {
                       </div>
                       {labPrice > 0 && (
                         <div className="text-right flex-shrink-0">
-                          <p className="font-bold text-primary text-sm">₹{labPrice}</p>
+                          <p className="font-bold text-primary text-sm">{formatRupees(labPrice)}</p>
                         </div>
                       )}
                     </button>
@@ -449,7 +450,7 @@ const LabSelectionScreen = () => {
               </div>
               {selectedLabPrice !== null && selectedLabPrice > 0 && (
                 <div className="text-right flex-shrink-0">
-                  <p className="font-bold text-primary text-sm">₹{selectedLabPrice}</p>
+                  <p className="font-bold text-primary text-sm">{formatRupees(selectedLabPrice)}</p>
                 </div>
               )}
             </div>

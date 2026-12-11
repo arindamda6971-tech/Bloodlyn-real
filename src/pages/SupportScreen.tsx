@@ -5,7 +5,9 @@ import { createPortal } from "react-dom";
 import MobileLayout from "@/components/layout/MobileLayout";
 import { useNavigate } from "react-router-dom";
 import { useSEO } from "@/hooks/useSEO";
-import { SUPPORT_CATEGORIES, MOCK_ORDERS } from "@/lib/supportData";
+import { SUPPORT_CATEGORIES } from "@/lib/supportData";
+import { useOrders } from "@/hooks/useOrders";
+import { supportOrderChoices, supportOrderLines, type SupportOrderChoice } from "@/lib/support-orders";
 import { useAuth } from "@/hooks/useAuth";
 import { useSubmitTicket, useMyTickets } from "@/hooks/useBridgeTickets";
 import { toast } from "sonner";
@@ -38,7 +40,10 @@ const SupportScreen = () => {
   
   // Selections
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
-  const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<SupportOrderChoice | null>(null);
+  // The patient's own bookings (already loaded for My Bookings, so no extra call).
+  const { data: myOrders, isLoading: ordersLoading } = useOrders();
+  const orderChoices = useMemo(() => supportOrderChoices(myOrders), [myOrders]);
   
   // For nested issue selection, we keep a stack of current nodes
   const [issueTreePath, setIssueTreePath] = useState<IssueNode[]>([]);
@@ -78,7 +83,7 @@ const SupportScreen = () => {
   };
 
   // Handle selecting an order
-  const handleOrderSelect = (order: any) => {
+  const handleOrderSelect = (order: SupportOrderChoice | null) => {
     setSelectedOrder(order);
     if (selectedCategory?.issues) {
       setCurrentIssueList(selectedCategory.issues);
@@ -162,8 +167,7 @@ const SupportScreen = () => {
         description: [
           `Category: ${selectedCategory.title}`,
           `Specific Issue: ${fullIssuePathStr}`,
-          selectedOrder ? `Attached Order ID: ${selectedOrder.id}` : "",
-          selectedOrder ? `Service: ${selectedOrder.testName} at ${selectedOrder.centerName}` : ""
+          ...supportOrderLines(selectedOrder)
         ].filter(Boolean).join("\n"),
       });
 
@@ -195,7 +199,7 @@ const SupportScreen = () => {
         subject: `[${selectedCategory.title}] Manual Entry`,
         description: [
           `Category: ${selectedCategory.title}`,
-          selectedOrder ? `Attached Order ID: ${selectedOrder.id}` : "",
+          ...supportOrderLines(selectedOrder),
           `User Description:\n${description}`
         ].filter(Boolean).join("\n"),
       });
@@ -294,11 +298,17 @@ const SupportScreen = () => {
     >
       <div className="mb-2">
         <h2 className="text-lg font-black text-slate-900">Which order do you need help with?</h2>
-        <p className="text-sm text-slate-500 mt-1">Select a recent order to automatically attach it to your support request.</p>
+        <p className="text-sm text-slate-500 mt-1">Pick the booking so our team can see its details straight away.</p>
       </div>
 
       <div className="space-y-3">
-        {MOCK_ORDERS.map(order => (
+        {ordersLoading && orderChoices.length === 0 && (
+          <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 animate-spin text-slate-400" /></div>
+        )}
+        {!ordersLoading && orderChoices.length === 0 && (
+          <p className="text-sm text-slate-500 text-center bg-white rounded-3xl p-6 border border-slate-100">You have no bookings yet.</p>
+        )}
+        {orderChoices.map(order => (
           <button
             key={order.id}
             onClick={() => handleOrderSelect(order)}
@@ -306,12 +316,12 @@ const SupportScreen = () => {
           >
             <div className="flex justify-between items-start mb-3">
               <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded-md">
-                {order.id}
+                {order.orderNumber}
               </span>
               <span className="text-xs font-medium text-slate-500">{order.date}</span>
             </div>
-            <h3 className="text-sm font-bold text-slate-900">{order.testName}</h3>
-            <p className="text-xs text-slate-500 mt-1">{order.centerName}</p>
+            <h3 className="text-sm font-bold text-slate-900 line-clamp-2">{order.tests}</h3>
+            <p className="text-xs text-slate-500 mt-1">{order.lab}</p>
             
             <div className="mt-4 flex items-center justify-between pt-4 border-t border-slate-50">
               <span className="text-xs font-medium text-slate-600 flex items-center gap-1.5">
@@ -329,7 +339,7 @@ const SupportScreen = () => {
           onClick={() => handleOrderSelect(null)}
           className="w-full text-center py-4 text-sm font-bold text-slate-500 active:scale-95 transition-transform"
         >
-          My order is not listed here
+          {orderChoices.length === 0 ? "My issue isn't about a booking" : "My booking is not listed here"}
         </button>
       </div>
     </motion.div>

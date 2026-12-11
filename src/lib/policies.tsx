@@ -84,7 +84,7 @@ export const POLICY_CATEGORIES: PolicyCategory[] = [
 
             <section>
               <h3 className="text-base font-bold text-slate-900 mb-2">9. Cancellation & Refunds</h3>
-              <p>You can cancel a booking, or reschedule it once, free of charge until the lab assigns a collection partner. The full rules are in our Order Terms and Refund & Cancellation Policy.</p>
+              <p>You can cancel a booking, or reschedule it once, free of charge until the lab assigns a sample collector. The full rules are in our Order Terms and Refund & Cancellation Policy.</p>
             </section>
 
             <section>
@@ -177,17 +177,17 @@ export const POLICY_CATEGORIES: PolicyCategory[] = [
 
             <section>
               <h3 className="text-base font-bold text-slate-900 mb-2">5. Home Sample Collection</h3>
-              <p>A certified phlebotomist will arrive at your provided address within the scheduled time slot. You must ensure you follow any pre-test preparations (e.g., fasting).</p>
+              <p>A sample collector will arrive at your provided address within the scheduled time slot. You must ensure you follow any pre-test preparations (e.g., fasting).</p>
             </section>
 
             <section>
               <h3 className="text-base font-bold text-slate-900 mb-2">6. Rescheduling</h3>
-              <p>Until the lab assigns a collection partner, you can move your booking once, free of charge, to the next day after it. If the lab is closed or fully booked that day, it moves to the next day the lab is open with free times. You choose the time. Open the booking and tap "Cancel or reschedule". A booking that was already moved can still be cancelled, but not moved again. Once a collection partner is assigned, contact support to change the booking.</p>
+              <p>Until the lab assigns a sample collector, you can move your booking once, free of charge, to the next day after it. If the lab is closed or fully booked that day, it moves to the next day the lab is open with free times. You choose the time. Open the booking and tap "Cancel or reschedule". A booking that was already moved can still be cancelled, but not moved again. Once a sample collector is assigned, contact support to change the booking.</p>
             </section>
 
             <section>
               <h3 className="text-base font-bold text-slate-900 mb-2">7. Cancellation</h3>
-              <p>Until the lab assigns a collection partner, you can cancel your booking in the app, free of charge. Once a collection partner is assigned, contact support to cancel.</p>
+              <p>Until the lab assigns a sample collector, you can cancel your booking in the app, free of charge. Once a sample collector is assigned, contact support to cancel.</p>
             </section>
 
             <section>
@@ -227,7 +227,7 @@ export const POLICY_CATEGORIES: PolicyCategory[] = [
 
             <section>
               <h3 className="text-base font-bold text-slate-900 mb-2">15. User Responsibilities</h3>
-              <p>You must provide a safe environment for the phlebotomist and accurate medical history if requested prior to the test.</p>
+              <p>You must provide a safe environment for the sample collector and accurate medical history if requested prior to the test.</p>
             </section>
           </div>
         )
@@ -314,7 +314,7 @@ export const POLICY_CATEGORIES: PolicyCategory[] = [
 
             <section>
               <h3 className="text-base font-bold text-slate-900 mb-2">3. How Wallet Balance Can Be Used</h3>
-              <p>Wallet balance can be used to pay for up to 100% of your cart value for diagnostic tests, consultations, and other services on the BloodLyn app. Wallet funds cannot be used to purchase subscription plans unless explicitly stated.</p>
+              <p>Wallet balance can be used to pay for up to 100% of your cart value for diagnostic tests, consultations, and other services on the BloodLyn app.</p>
             </section>
 
             <section>
@@ -373,11 +373,11 @@ export const POLICY_CATEGORIES: PolicyCategory[] = [
         content: (
           <div className="space-y-6 text-sm text-slate-600">
             <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">1. Free changes until a collection partner is assigned</h3>
-              <p>Until the lab assigns a collection partner to your booking, you can cancel it free of charge, or move it once to the next day the lab is open with free times after your booked day. Open the booking and tap "Cancel or reschedule".</p>
+              <h3 className="text-base font-bold text-slate-900 mb-2">1. Free changes until a sample collector is assigned</h3>
+              <p>Until the lab assigns a sample collector to your booking, you can cancel it free of charge, or move it once to the next day the lab is open with free times after your booked day. Open the booking and tap "Cancel or reschedule".</p>
             </section>
             <section>
-              <h3 className="text-base font-bold text-slate-900 mb-2">2. After a collection partner is assigned</h3>
+              <h3 className="text-base font-bold text-slate-900 mb-2">2. After a sample collector is assigned</h3>
               <p>The collector is on their way to you, so the booking can no longer be changed in the app. Contact support if you need to cancel or move it.</p>
             </section>
             <section>

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
-// The doctor (or the collection partner) rings while BloodLyn is open, or opened during
+// The doctor (or the sample collector) rings while BloodLyn is open, or opened during
 // the ring: the app rings on its own screen. That is the only ring there is.
 
 const h = vi.hoisted(() => ({
@@ -61,7 +61,7 @@ describe("ringing while BloodLyn is open", () => {
     await waitFor(() => expect(h.startRingtone).toHaveBeenCalled());
   });
 
-  it("rings for the collection partner's call", async () => {
+  it("rings for the sample collector's call", async () => {
     h.calls = [
       {
         id: "7d1c2b3a-0000-4000-8000-000000000001",
@@ -73,7 +73,7 @@ describe("ringing while BloodLyn is open", () => {
       },
     ];
     render(<CollectionCallListener />);
-    expect(await screen.findByText("Your collection partner from Apex Lab is calling")).toBeInTheDocument();
+    expect(await screen.findByText("Your sample collector from Apex Lab is calling")).toBeInTheDocument();
     await waitFor(() => expect(h.startRingtone).toHaveBeenCalled());
   });
 });

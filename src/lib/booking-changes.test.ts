@@ -42,13 +42,13 @@ describe("nextRescheduleDate", () => {
 });
 
 describe("canPatientChangeBooking", () => {
-  it("allows changes until the lab assigns a collection partner", () => {
+  it("allows changes until the lab assigns a sample collector", () => {
     for (const status of ["pending", "confirmed", "accepted", "collection_pending", "Accepted"]) {
       expect(canPatientChangeBooking({ status })).toBe(true);
     }
   });
 
-  it("stops once a collection partner is assigned, by status or by name", () => {
+  it("stops once a sample collector is assigned, by status or by name", () => {
     expect(canPatientChangeBooking({ status: "partner_assigned" })).toBe(false);
     expect(canPatientChangeBooking({ status: "processing" })).toBe(false);
     expect(canPatientChangeBooking({ status: "accepted", delivery_partner_name: "Ravi" })).toBe(false);

@@ -83,7 +83,6 @@ import InstallScreen from "./pages/InstallScreen";
 import PaymentProcessingScreen from "./pages/PaymentProcessingScreen";
 import EditProfileScreen from "./pages/EditProfileScreen";
 import NotificationsScreen from "./pages/NotificationsScreen";
-import SubscriptionScreen from "./pages/SubscriptionScreen";
 import SavedAddressesScreen from "./pages/SavedAddressesScreen";
 import SavedLabsScreen from "./pages/SavedLabsScreen";
 import PartnerLabsScreen from "./pages/PartnerLabsScreen";
@@ -374,7 +373,8 @@ export const AnimatedRoutes = () => {
                 <Route path="/saved-addresses" element={<ProtectedRoute><SavedAddressesScreen /></ProtectedRoute>} />
                 <Route path="/saved-labs" element={<ProtectedRoute><SavedLabsScreen /></ProtectedRoute>} />
                 <Route path="/notifications" element={<ProtectedRoute><NotificationsScreen /></ProtectedRoute>} />
-                <Route path="/subscription" element={<ProtectedRoute><SubscriptionScreen /></ProtectedRoute>} />
+                {/* BloodLyn Gold was closed (2026-12-11): old links go Home. */}
+                <Route path="/subscription" element={<Navigate replace to="/home" />} />
                 <Route path="/doctor-consult" element={<ProtectedRoute><DoctorConsultScreen /></ProtectedRoute>} />
                 <Route path="/upload-prescription" element={<ProtectedRoute><UploadPrescriptionScreen /></ProtectedRoute>} />
                 <Route path="/family-members" element={<ProtectedRoute><FamilyMembersScreen /></ProtectedRoute>} />

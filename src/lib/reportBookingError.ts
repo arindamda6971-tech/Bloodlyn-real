@@ -58,7 +58,7 @@ export function reportBookingFailure(what: string, error: unknown, answer?: Book
 
 /**
  * For cancel and reschedule. A 4xx is the server refusing with a reason the patient is
- * shown ("A collection partner is already assigned…"), so only a 5xx, a request that
+ * shown ("A sample collector is already assigned…"), so only a 5xx, a request that
  * never got an answer, or an error inside a 200 is reported.
  */
 export function reportBookingChangeFailure(what: string, error: unknown, answer?: BookingAnswer | null): Promise<void> {

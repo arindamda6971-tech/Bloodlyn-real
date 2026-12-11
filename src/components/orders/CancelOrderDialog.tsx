@@ -31,7 +31,7 @@ interface CancelOrderDialogProps {
 // Today plus the next 7 days, the window the server accepts.
 const DAY_COUNT = 8;
 
-/** The server's own message for a failed call, e.g. "A collection partner is already assigned…". */
+/** The server's own message for a failed call, e.g. "A sample collector is already assigned…". */
 async function functionError(error: unknown, data: unknown): Promise<string> {
   const fromData = (data as { error?: string } | null)?.error;
   if (fromData) return fromData;
@@ -163,7 +163,7 @@ const CancelOrderDialog = ({
               <DrawerHeader className="text-left mb-3 p-0">
                 <DrawerTitle className="text-xl">Change your booking</DrawerTitle>
                 <DrawerDescription>
-                  {alreadyRescheduled ? "This booking was moved once, so it can only be cancelled now." : "Free until a collection partner is assigned. You can move a booking once."}
+                  {alreadyRescheduled ? "This booking was moved once, so it can only be cancelled now." : "Free until a sample collector is assigned. You can move a booking once."}
                 </DrawerDescription>
               </DrawerHeader>
 

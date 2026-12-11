@@ -1,3 +1,4 @@
+import { formatRupees } from "@/lib/booking-format";
 import { BadgeCheck, BriefcaseMedical, Languages, Phone, Star, Video } from "lucide-react";
 import type { Doctor } from "@/types/consultation";
 import { doctorName, specialtyOf } from "@/lib/doctor-finder";
@@ -89,7 +90,7 @@ export function DoctorListCard({ doctor, onOpen, onBook }: Props) {
                 <span key={m} className="inline-flex items-center gap-1 text-muted-foreground">
                   <Icon className="h-3.5 w-3.5" aria-hidden />
                   {label}
-                  <span className="font-bold tabular-nums text-foreground">₹{feeOf(doctor, m)}</span>
+                  <span className="font-bold tabular-nums text-foreground">{formatRupees(feeOf(doctor, m))}</span>
                 </span>
               );
             })}
