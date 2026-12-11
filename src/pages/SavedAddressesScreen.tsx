@@ -338,15 +338,6 @@ const SavedAddressesScreen = () => {
       <ScreenHeader title={editing ? "Edit Address" : isAdding ? "Add Address" : "Saved Addresses"} />
 
       <div className="px-4 pb-32">
-        <section className="flex items-center gap-4 py-6">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent text-primary"><MapPin className="h-7 w-7" /></div>
-          <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Pickup locations</p>
-            <h2 className="mt-1 text-2xl font-bold text-foreground">{editing || isAdding ? "Where should we visit?" : "Your saved places"}</h2>
-            {!editing && !isAdding && !loading && <p className="mt-1 text-sm text-muted-foreground">{addresses.length} {addresses.length === 1 ? "address" : "addresses"} saved</p>}
-          </div>
-        </section>
-
         {editing !== null || isAdding ? (
           <motion.div initial={false} animate={{ opacity: 1, y: 0 }} className="space-y-5">
             <h3 className="flex items-center gap-2 border-b border-border pb-3 text-sm font-semibold text-foreground"><Home className="h-4 w-4 text-primary" /> Address details</h3>
