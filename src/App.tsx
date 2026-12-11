@@ -487,6 +487,9 @@ const App = () => {
               // Slot counts change with every booking and cancellation; a saved
               // count must never reappear when the app is reopened.
               if (name === "lab-slots") return false;
+              // A Map can't be saved to the phone (it comes back as {}), so keep it in memory only.
+              if (name === "lab-reliability") return false;
+              if (query.state.data instanceof Map || query.state.data instanceof Set) return false;
               const data = query.state.data;
               return !(Array.isArray(data) && data.length === 0 && query.queryKey.length > 1);
             },

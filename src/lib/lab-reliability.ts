@@ -53,7 +53,10 @@ export async function fetchLabReliability(): Promise<Map<string, LabReliability>
  * The same labs, reliable ones first: no missed visits, then fewer, then paused labs
  * last. Labs that tie keep the order they came in (rating, favourites, ...).
  */
-export function rankByReliability<T extends LabLike & { vendor_id?: string | null }>(labs: T[], reliability: Map<string, LabReliability>, now = Date.now()): T[] {
+export function rankByReliability<T extends LabLike & { vendor_id?: string | null }>(labs: T[], reliabilityIn: Map<string, LabReliability> | null | undefined, now = Date.now()): T[] {
+  // A Map saved to the phone comes back as a plain {} (no .get): treat that as "no data"
+  // instead of crashing Home.
+  const reliability = reliabilityIn instanceof Map ? reliabilityIn : new Map<string, LabReliability>();
   const score = (lab: T) => {
     if (isLabClosed(lab, now)) return 1_000;
     return lab.vendor_id ? reliability.get(lab.vendor_id)?.missedVisits ?? 0 : 0;
