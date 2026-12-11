@@ -2,7 +2,7 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
-import { MapPin, Edit2, Trash2, Loader, Star, Plus, Check } from "lucide-react";
+import { MapPin, Edit2, Trash2, Loader, Star, Plus, Check, Home, Briefcase, Navigation } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
@@ -334,22 +334,26 @@ const SavedAddressesScreen = () => {
   };
 
   return (
-    <MobileLayout showNav={false}>
-      <ScreenHeader title="Saved Addresses" />
+    <MobileLayout showNav={false} className="bg-muted/40">
+      <ScreenHeader title={editing ? "Edit Address" : isAdding ? "Add Address" : "Saved Addresses"} />
 
       <div className="px-4 pb-32">
-        <motion.div initial={false} animate={{ opacity: 1, y: 0 }} className="mt-4">
-          <p className="text-sm text-muted-foreground">
-            Manage your saved addresses for faster bookings and sample collection.
-          </p>
-        </motion.div>
+        <section className="flex items-center gap-4 py-6">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent text-primary"><MapPin className="h-7 w-7" /></div>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Pickup locations</p>
+            <h2 className="mt-1 text-2xl font-bold text-foreground">{editing || isAdding ? "Where should we visit?" : "Your saved places"}</h2>
+            {!editing && !isAdding && !loading && <p className="mt-1 text-sm text-muted-foreground">{addresses.length} {addresses.length === 1 ? "address" : "addresses"} saved</p>}
+          </div>
+        </section>
 
         {editing !== null || isAdding ? (
-          <motion.div initial={false} animate={{ opacity: 1, y: 0 }} className="mt-4 space-y-4">
+          <motion.div initial={false} animate={{ opacity: 1, y: 0 }} className="space-y-5">
+            <h3 className="flex items-center gap-2 border-b border-border pb-3 text-sm font-semibold text-foreground"><Home className="h-4 w-4 text-primary" /> Address details</h3>
             <div className="space-y-2">
               <Label>Address Type</Label>
               <Select value={formData.type} onValueChange={(value) => setFormData(prev => ({ ...prev, type: value }))}>
-                <SelectTrigger className="bg-muted border-0">
+                <SelectTrigger className="h-12 rounded-lg border-border bg-card">
                   <SelectValue placeholder="Select type" />
                 </SelectTrigger>
                 <SelectContent>
@@ -367,7 +371,7 @@ const SavedAddressesScreen = () => {
                 maxLength={150} value={formData.address_line1}
                 onChange={(e) => setFormData(prev => ({ ...prev, address_line1: e.target.value }))}
                 placeholder="House/Flat No., Building, Street"
-                className="bg-muted border-0"
+                className="h-12 rounded-lg border-border bg-card"
               />
             </div>
 
@@ -378,10 +382,11 @@ const SavedAddressesScreen = () => {
                 maxLength={150} value={formData.address_line2}
                 onChange={(e) => setFormData(prev => ({ ...prev, address_line2: e.target.value }))}
                 placeholder="e.g. Near Shiv Mandir, opposite the school"
-                className="bg-muted border-0"
+                className="h-12 rounded-lg border-border bg-card"
               />
             </div>
 
+            <h3 className="flex items-center gap-2 border-b border-border pb-3 pt-2 text-sm font-semibold text-foreground"><Navigation className="h-4 w-4 text-primary" /> City & area</h3>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
                 <Label htmlFor="city">City *</Label>
@@ -390,7 +395,7 @@ const SavedAddressesScreen = () => {
                   maxLength={60} value={formData.city}
                   onChange={(e) => setFormData(prev => ({ ...prev, city: e.target.value }))}
                   placeholder="City"
-                  className="bg-muted border-0"
+                  className="h-12 rounded-lg border-border bg-card"
                 />
               </div>
               <div className="space-y-2">
@@ -400,7 +405,7 @@ const SavedAddressesScreen = () => {
                   maxLength={60} value={formData.state}
                   onChange={(e) => setFormData(prev => ({ ...prev, state: e.target.value }))}
                   placeholder="State"
-                  className="bg-muted border-0"
+                  className="h-12 rounded-lg border-border bg-card"
                 />
               </div>
             </div>
@@ -414,7 +419,7 @@ const SavedAddressesScreen = () => {
                 value={formData.pincode}
                 onChange={(e) => setFormData(prev => ({ ...prev, pincode: sanitizePincode(e.target.value) }))}
                 placeholder="6-digit pincode"
-                className="bg-muted border-0"
+                className="h-12 rounded-lg border-border bg-card"
                 maxLength={6}
               />
             </div>
@@ -423,7 +428,7 @@ const SavedAddressesScreen = () => {
             <div className="flex gap-3 mt-4">
               <Button
                 variant="outline"
-                className="flex-1"
+                className="h-12 flex-1 rounded-lg"
                 onClick={() => {
                   setEditing(null);
                   setIsAdding(false);
@@ -433,7 +438,7 @@ const SavedAddressesScreen = () => {
               >
                 Cancel
               </Button>
-              <Button variant="hero" className="flex-1" onClick={handleSave} disabled={saving}>
+              <Button variant="hero" className="h-12 flex-1 rounded-lg" onClick={handleSave} disabled={saving}>
                 {saving ? (
                   <>
                     <Loader className="w-4 h-4 mr-2 animate-spin" />
@@ -446,11 +451,11 @@ const SavedAddressesScreen = () => {
             </div>
           </motion.div>
         ) : (
-          <motion.div initial={false} animate={{ opacity: 1, y: 0 }} className="mt-6">
+          <motion.div initial={false} animate={{ opacity: 1, y: 0 }} className="mt-1">
             {loading ? (
               <div className="space-y-3" role="status" aria-label="Loading addresses">
                 {[0, 1, 2].map((i) => (
-                  <div key={i} className="soft-card p-4" aria-hidden="true">
+                  <div key={i} className="rounded-lg border border-border bg-card p-4 shadow-sm" aria-hidden="true">
                     <div className="flex items-start gap-3">
                       <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
                       <div className="flex-1 space-y-2">
@@ -463,10 +468,10 @@ const SavedAddressesScreen = () => {
                 ))}
               </div>
             ) : addresses.length === 0 ? (
-              <div className="soft-card p-6 text-center text-muted-foreground">
-                <MapPin className="mx-auto w-8 h-8 text-muted-foreground" />
-                <p className="mt-3">No saved addresses yet.</p>
-                <p className="text-sm">Tap Add to create your first address.</p>
+              <div className="flex flex-col items-center py-12 text-center">
+                <div className="flex h-20 w-20 items-center justify-center rounded-full bg-accent text-primary"><MapPin className="h-10 w-10" /></div>
+                <h3 className="mt-4 text-lg font-semibold text-foreground">No saved addresses yet</h3>
+                <p className="mt-1 text-sm text-muted-foreground">Your home, office, or another pickup location.</p>
               </div>
             ) : (
               <div className="space-y-3">
@@ -474,32 +479,32 @@ const SavedAddressesScreen = () => {
                   <div
                     key={address.id}
                     onClick={() => !address.is_default && handleSetDefault(address.id)}
-                    className={`soft-card p-4 transition-all cursor-pointer ${
+                    className={`rounded-lg border bg-card p-4 shadow-sm transition-colors cursor-pointer ${
                       address.is_default
-                        ? "border-primary/80 bg-primary/5 ring-1 ring-primary/30 shadow-sm"
-                        : "hover:border-primary/40 hover:bg-accent/30"
+                        ? "border-primary border-l-4"
+                        : "border-border hover:border-primary/40 hover:bg-accent/30"
                     }`}
                   >
                     <div className="flex items-start gap-3">
-                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
-                        address.is_default ? "bg-primary text-white shadow-xs" : "bg-primary/10 text-primary"
+                      <div className={`w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 ${
+                        address.is_default ? "bg-primary text-primary-foreground" : "bg-accent text-primary"
                       }`}>
-                        <MapPin className="w-5 h-5" />
+                        {address.type === "Home" ? <Home className="w-5 h-5" /> : address.type === "Office" ? <Briefcase className="w-5 h-5" /> : <MapPin className="w-5 h-5" />}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
+                        <div className="flex flex-wrap items-center gap-2 mb-2">
                           <p className="font-semibold text-foreground capitalize">{address.type || "Home"}</p>
                           {address.is_default && (
-                            <Badge variant="soft" className="text-xs bg-primary/20 text-primary font-bold flex items-center gap-1">
+                            <Badge variant="soft" className="text-xs bg-accent text-accent-foreground font-semibold flex items-center gap-1">
                               <Check className="w-3 h-3" /> Default
                             </Badge>
                           )}
                         </div>
-                        <p className="text-sm text-muted-foreground line-clamp-2">
+                        <p className="text-sm leading-relaxed text-foreground break-words [overflow-wrap:anywhere]">
                           {address.address_line1}
                           {address.address_line2 && `, ${address.address_line2}`}
                         </p>
-                        <p className="text-sm text-muted-foreground">
+                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground break-words">
                           {address.city}, {address.state} - {address.pincode}
                         </p>
                       </div>
@@ -539,7 +544,7 @@ const SavedAddressesScreen = () => {
       </div>
 
       <AlertDialog open={!!deleteId} onOpenChange={(open) => !open && setDeleteId(null)}>
-        <AlertDialogContent className="max-w-[90vw] rounded-2xl">
+        <AlertDialogContent className="w-[calc(100%-2rem)] max-w-sm rounded-lg">
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Address?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -563,9 +568,9 @@ const SavedAddressesScreen = () => {
         <motion.div
           initial={false}
           animate={{ y: 0 }}
-          className="fixed bottom-0 left-0 right-0 w-full md:max-w-[430px] mx-auto bg-background/98 border-t border-border px-4 py-4 safe-area-bottom"
+          className="fixed bottom-0 left-0 right-0 w-full md:max-w-[430px] mx-auto z-40 bg-card border-t border-border px-4 py-4 safe-area-bottom"
         >
-          <Button variant="hero" className="w-full" onClick={startAdd}>
+          <Button variant="hero" className="h-12 w-full rounded-lg" onClick={startAdd}>
             <Plus className="w-4 h-4 mr-2" />
             Add Address
           </Button>

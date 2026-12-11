@@ -1,5 +1,7 @@
 # Current work
 
+- [x] Refresh family-member management, add/edit member, and saved-address add/edit pages visually; all existing state and action handlers verified unchanged, 3 address tests passed, and preview build OK. Signed-in visual checks unavailable on the user-managed backend.
+
 - [x] Fix existing completed doctor consultation rating saves and move it to the last tile; remove the mistaken unused lab-rating addition. Verified 18 focused tests, desktop/phone sample appointment interaction, and clean preview build; real signed-in submission remains unavailable on the user-managed backend.
 
 - [x] Refresh real remaining slot counts after bookings and whenever slot screens reopen; verified live Oly Labs capacity 3 / booked 1 / remaining 2, with 25 focused tests and a clean preview build.

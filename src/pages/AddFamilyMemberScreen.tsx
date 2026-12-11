@@ -1,3 +1,4 @@
+import { UserRound, Users, Check } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import FamilyConsentCheck, { FAMILY_CONSENT_MISSING } from "@/components/FamilyConsentCheck";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -94,18 +95,26 @@ const AddFamilyMemberScreen = () => {
   };
 
   return (
-    <MobileLayout showNav={false}>
+    <MobileLayout showNav={false} className="bg-muted/40">
       <ScreenHeader title={editMember ? "Edit Family Member" : "Add Family Member"} />
 
-      <div className="px-4 mt-4 pb-32">
-        <div className="space-y-4">
+      <div className="px-4 pb-32">
+        <section className="flex items-center gap-4 py-6">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent text-primary"><UserRound className="h-7 w-7" /></div>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Family profile</p>
+            <h2 className="mt-1 text-2xl font-bold text-foreground">{editMember ? "Update their details" : "Someone you care for"}</h2>
+          </div>
+        </section>
+        <div className="space-y-5">
+          <h3 className="flex items-center gap-2 border-b border-border pb-3 text-sm font-semibold text-foreground"><UserRound className="h-4 w-4 text-primary" /> Personal details</h3>
           <div className="space-y-1.5">
             <Label>Full Name *</Label>
             <Input
               placeholder="Enter full name"
               maxLength={80} value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              className="bg-muted border-0 rounded-xl"
+              className="h-12 bg-card border-border rounded-lg"
             />
           </div>
 
@@ -117,13 +126,13 @@ const AddFamilyMemberScreen = () => {
                 value={age}
                 onChange={(e) => setAge(sanitizeAge(e.target.value))}
                 maxLength={3}
-                className="bg-muted border-0 rounded-xl"
+                className="h-12 bg-card border-border rounded-lg"
               />
             </div>
             <div className="space-y-1.5">
               <Label>Gender *</Label>
               <Select value={gender} onValueChange={setGender}>
-                <SelectTrigger className="bg-muted border-0 rounded-xl">
+                <SelectTrigger className="h-12 bg-card border-border rounded-lg">
                   <SelectValue placeholder="Select" />
                 </SelectTrigger>
                 <SelectContent>
@@ -138,7 +147,7 @@ const AddFamilyMemberScreen = () => {
           <div className="space-y-1.5">
             <Label>Phone Number *</Label>
             <div className="flex items-center gap-2">
-              <span className="flex h-10 items-center rounded-xl bg-muted px-3 text-sm font-medium text-muted-foreground select-none">
+              <span className="flex h-12 items-center rounded-lg border border-border bg-accent px-3 text-sm font-medium text-muted-foreground select-none">
                 +91
               </span>
               <Input
@@ -146,15 +155,16 @@ const AddFamilyMemberScreen = () => {
                 value={phone}
                 onChange={(e) => setPhone(sanitizePhone(e.target.value))}
                 maxLength={10}
-                className="bg-muted border-0 rounded-xl flex-1"
+                className="h-12 bg-card border-border rounded-lg flex-1"
               />
             </div>
           </div>
 
+          <h3 className="flex items-center gap-2 border-b border-border pb-3 pt-2 text-sm font-semibold text-foreground"><Users className="h-4 w-4 text-primary" /> Family connection</h3>
           <div className="space-y-1.5">
             <Label>Relationship *</Label>
             <Select value={relationship} onValueChange={setRelationship}>
-              <SelectTrigger className="bg-muted border-0 rounded-xl">
+              <SelectTrigger className="h-12 bg-card border-border rounded-lg">
                 <SelectValue placeholder="Select relationship" />
               </SelectTrigger>
               <SelectContent>
@@ -172,12 +182,12 @@ const AddFamilyMemberScreen = () => {
                 placeholder="Enter relationship"
                 maxLength={40} value={customRelationship}
                 onChange={(e) => setCustomRelationship(e.target.value)}
-                className="bg-muted border-0 rounded-xl"
+                className="h-12 bg-card border-border rounded-lg"
               />
             </div>
           )}
 
-          <FamilyConsentCheck checked={consent} onChange={setConsent} />
+          <div className="border-t border-border pt-5"><FamilyConsentCheck checked={consent} onChange={setConsent} /></div>
         </div>
       </div>
 
@@ -186,10 +196,11 @@ const AddFamilyMemberScreen = () => {
         className="fixed bottom-0 left-0 right-0 w-full md:max-w-[430px] mx-auto bg-card border-t border-border px-4 py-4 safe-area-bottom z-40"
       >
         <div className="flex gap-3">
-          <Button variant="outline" className="flex-1" onClick={() => navigate(-1)}>
+          <Button variant="outline" className="h-12 flex-1 rounded-lg" onClick={() => navigate(-1)}>
             Cancel
           </Button>
-          <Button variant="hero" className="flex-1" onClick={handleSubmit}>
+          <Button variant="hero" className="h-12 flex-1 rounded-lg" onClick={handleSubmit}>
+            <Check className="h-4 w-4" />
             {editMember ? "Save Changes" : "Add Member"}
           </Button>
         </div>
