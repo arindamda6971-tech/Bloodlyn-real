@@ -149,7 +149,6 @@ export const POLICY_CATEGORIES: PolicyCategory[] = [
       ]),
       page("home-sample-policy", "Home Sample Collection Policy", "What to expect at home collection", Truck, [
         { h: "The visit", p: ["A sample collector from your lab comes to your address in the chosen time. You can see their name and call them through the app; your number stays private."] },
-        { h: "Woman sample collector", p: ["You can ask for a woman sample collector at checkout. We pass the request to the lab; it depends on who is available."] },
         { h: "If no one comes", p: ["If the collector doesn't come, tell us from the order screen. We tell the lab, and you can book the same tests at another lab."] },
       ]),
       page("report-policy", "Report & Result Policy", "How you receive your report", FileHeart, [
