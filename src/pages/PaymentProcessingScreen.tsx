@@ -13,7 +13,7 @@ import { useCart } from "@/contexts/CartContext";
 import { clearStoredPrescription, getStoredPrescription } from "@/lib/order-prescription";
 import { useAuth } from "@/hooks/useAuth";
 import { markCheckoutPlaced } from "@/lib/checkout-key";
-import { readRefusal, reportBookingFailure, type BookingAnswer } from "@/lib/reportBookingError";
+import { readRefusal, reportBookingFailure, shownRefusalText, type BookingAnswer } from "@/lib/reportBookingError";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
@@ -332,7 +332,9 @@ const PaymentProcessingScreen = () => {
       }
 
       void reportBookingFailure("checkout", error, answer);
-      toast.error(mapOrderError(error));
+      // A full slot, a time too soon, a paused lab or a test no longer offered: the
+      // server's own words say what to do; anything else gets the general message.
+      toast.error(shownRefusalText(answer) ?? mapOrderError(error));
 
       // Wait a moment then navigate back
       setTimeout(() => {

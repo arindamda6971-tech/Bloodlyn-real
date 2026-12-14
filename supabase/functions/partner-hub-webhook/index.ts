@@ -6,6 +6,12 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
+/** All tries to hand a booking to the lab project, within create-order's 8 s wait. */
+const FORWARD_BUDGET_MS = 6000;
+/** One try's longest and shortest time limit. */
+const MAX_TRY_MS = 4000;
+const MIN_TRY_MS = 1000;
+
 interface OrderWebhookPayload {
   type: "INSERT" | "UPDATE" | "DELETE";
   table: string;
@@ -416,8 +422,14 @@ Deno.serve(async (req) => {
         // Retry network errors and 5xx a few times so a brief outage doesn't leave
         // the lab without the order. The receiver is idempotent and never lets a
         // replayed order undo the lab's decision.
+        // Every try has a time limit, and all of them fit in FORWARD_BUDGET_MS: create-order
+        // stops waiting for this function after 8 s, and a hand-off still hanging then was
+        // never written to partner_delivery_issues, so nobody heard the lab didn't get it.
         const backoffMs = [0, 600, 1800];
+        const forwardStarted = Date.now();
+        const timeLeft = () => FORWARD_BUDGET_MS - (Date.now() - forwardStarted);
         for (let attempt = 0; attempt < backoffMs.length; attempt++) {
+          if (attempt > 0 && timeLeft() - backoffMs[attempt] < MIN_TRY_MS) break;
           if (backoffMs[attempt]) await new Promise((r) => setTimeout(r, backoffMs[attempt]));
           try {
             const resp = await fetch(receiverUrl, {
@@ -427,6 +439,7 @@ Deno.serve(async (req) => {
                 "x-webhook-secret": webhookSecret,
               },
               body: JSON.stringify(forwardPayload),
+              signal: AbortSignal.timeout(Math.min(MAX_TRY_MS, Math.max(MIN_TRY_MS, timeLeft()))),
             });
             const text = await resp.text();
             forwardResult = { status: resp.status, body: text.slice(0, 500) };

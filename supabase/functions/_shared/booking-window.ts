@@ -19,16 +19,40 @@ export const addDays = (date: string, days: number) => {
 };
 
 /**
- * Why a collection time can't be used, or null when it can. `normalizedSlot`
- * is the slot's "HH:MM-HH:MM" form; a slot that has already started is too late.
+ * How long before a collection time starts it can still be booked or moved to. The lab
+ * needs time to accept and send a collector; a booking for a time starting in minutes
+ * was a visit nobody could make, and a missed-visit strike against the lab. The app's
+ * slot pickers use the same number (src/lib/lab-slots.ts BOOKING_NOTICE_MINUTES).
  */
-export function rescheduleTargetProblem(date: string, normalizedSlot: string, now: Date = new Date()): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}-\d{2}:\d{2}$/.test(normalizedSlot)) {
+export const BOOKING_NOTICE_MINUTES = 120;
+
+const NOTICE_TEXT = "Please pick a collection time at least 2 hours from now, so the lab can reach you in time.";
+
+/**
+ * Why a collection time can't be booked now, or null when it can. `normalizedSlot` is
+ * the slot's "HH:MM-HH:MM" form, `date` its day in India (YYYY-MM-DD, or longer).
+ */
+export function slotNoticeProblem(date: string, normalizedSlot: string, now: Date = new Date()): string | null {
+  const day = date.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^\d{2}:\d{2}-\d{2}:\d{2}$/.test(normalizedSlot)) {
     return "Invalid collection time";
   }
-  const start = Date.parse(`${date}T${normalizedSlot.slice(0, 5)}:00+05:30`);
+  const start = Date.parse(`${day}T${normalizedSlot.slice(0, 5)}:00+05:30`);
   if (Number.isNaN(start)) return "Invalid collection time";
   if (start <= now.getTime()) return "That collection time has already started. Please pick a later slot.";
+  if (start - now.getTime() < BOOKING_NOTICE_MINUTES * 60_000) return NOTICE_TEXT;
+  return null;
+}
+
+/**
+ * Why a collection time can't be used, or null when it can. `normalizedSlot`
+ * is the slot's "HH:MM-HH:MM" form; a slot that has already started, or starts
+ * in under BOOKING_NOTICE_MINUTES, is too late.
+ */
+export function rescheduleTargetProblem(date: string, normalizedSlot: string, now: Date = new Date()): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return "Invalid collection time";
+  const problem = slotNoticeProblem(date, normalizedSlot, now);
+  if (problem) return problem;
   if (date > addDays(istToday(now), RESCHEDULE_DAYS_AHEAD)) return `Please pick a date within the next ${RESCHEDULE_DAYS_AHEAD} days.`;
   return null;
 }

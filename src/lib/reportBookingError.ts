@@ -12,12 +12,29 @@ export const EXPECTED_BOOKING_CODES: ReadonlySet<string> = new Set([
   "doctor_not_accepting",
   "doctor_unavailable",
   "fee_changed",
+  "item_unavailable",
   "lab_not_serviceable",
+  "lab_paused",
   "offer_unavailable",
   "prescription_required",
   "slot_capacity_reached",
+  "slot_too_soon",
   "vendor_not_approved",
 ]);
+
+/** Refusals whose own words tell the patient what to do; checkout shows them as they are. */
+export const SHOWN_BOOKING_CODES: ReadonlySet<string> = new Set([
+  "item_unavailable",
+  "lab_paused",
+  "slot_capacity_reached",
+  "slot_too_soon",
+]);
+
+/** The server's own explanation for a refusal in SHOWN_BOOKING_CODES, else null. */
+export function shownRefusalText(answer: { code?: unknown; error?: unknown } | null | undefined): string | null {
+  const code = typeof answer?.code === "string" ? answer.code : "";
+  return SHOWN_BOOKING_CODES.has(code) && typeof answer?.error === "string" && answer.error ? answer.error : null;
+}
 
 /** create-order's JSON answer, when it gave one: `{ error, code }`. */
 export interface BookingAnswer {

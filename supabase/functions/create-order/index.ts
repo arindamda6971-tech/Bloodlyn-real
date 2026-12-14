@@ -8,6 +8,13 @@ import { indianMobile } from "../_shared/phone.ts";
 import { bookingCharges } from "../_shared/order-charges.ts";
 import { PAYMENT_DUE } from "../_shared/payment-status.ts";
 import { MAX_VISIT_PEOPLE, splitVisitCharges } from "../_shared/visit.ts";
+import { slotNoticeProblem } from "../_shared/booking-window.ts";
+
+/** A cart item id that is a database row's own id (tests, test_packages, products), not a made-up one. */
+const PLAIN_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** What the patient reads when the lab is paused for missed visits (the database's refuse_booking_while_paused). */
+const LAB_PAUSED_TEXT = "This lab isn't taking new bookings right now. Please choose another lab.";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -345,10 +352,13 @@ Deno.serve(async (req) => {
         }
       }
 
+      // Only packages the lab still offers, as the app lists them; a switched-off one
+      // stays unresolved and is refused below (item_unavailable).
       const { data: packages } = await adminClient
         .from("test_packages")
         .select("id, price")
-        .in("id", regularItemIds);
+        .in("id", regularItemIds)
+        .eq("is_active", true);
 
       if (packages) {
         for (const p of packages) {
@@ -544,6 +554,16 @@ Deno.serve(async (req) => {
         console.warn(`Service/DC/ECG item ${item.id} (${item.name}) using client price: ${item.price}`);
         priceMap[item.id] = item.price;
         serverSubtotal += item.price * item.quantity;
+      } else if (PLAIN_UUID.test(item.id)) {
+        // A lab test or package added by its own id, now switched off or removed by the
+        // lab: it used to be booked at the old cart's price, for a test the lab no longer does.
+        return new Response(
+          JSON.stringify({
+            error: `"${item.name || "A test in your cart"}" is no longer offered by this lab. Please remove it from your cart.`,
+            code: "item_unavailable",
+          }),
+          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
       }
  else if (item.labId && item.name) {
         // Item with labId but not resolved - likely a diagnostic center test with non-dc prefix
@@ -957,6 +977,13 @@ Deno.serve(async (req) => {
           status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
+      // The app hides these times too; this stops an old screen or a slow checkout.
+      const tooSoon = slotNoticeProblem(scheduledDate, normalizedSlot.normalized);
+      if (tooSoon) {
+        return new Response(JSON.stringify({ error: tooSoon, code: "slot_too_soon" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
       const partnerAnon = Deno.env.get("PARTNER_SUPABASE_ANON_KEY");
       if (!partnerAnon) {
         return new Response(JSON.stringify({ error: "Slot availability is temporarily unavailable. Please try again.", code: "capacity_unavailable" }), {
@@ -1134,7 +1161,10 @@ Deno.serve(async (req) => {
       });
 
       if (visitError || !Array.isArray(created) || created.length !== people.length) {
-        if ((visitError as { code?: string } | null)?.code === "23505" && idempotencyKey) {
+        const slotFull = visitError?.details === "slot_capacity_reached" || !!visitError?.message?.includes("fully booked");
+        // A retry whose first try took the slot's last places is refused as "full":
+        // look for that first try's visit as for a duplicate.
+        if (((visitError as { code?: string } | null)?.code === "23505" || slotFull) && idempotencyKey) {
           const { data: lead } = await adminClient
             .from("orders")
             .select("visit_group_id")
@@ -1151,9 +1181,10 @@ Deno.serve(async (req) => {
             if (existing?.length) return json({ ...visitResponse(existing), deduplicated: true });
           }
         }
-        if (visitError?.details === "slot_capacity_reached" || visitError?.message?.includes("fully booked")) {
+        if (slotFull) {
           return json({ error: "This collection slot has just filled up. Please choose another time.", code: "slot_capacity_reached" }, 409);
         }
+        if (visitError?.details === "lab_paused") return json({ error: LAB_PAUSED_TEXT, code: "lab_paused" }, 409);
         console.error("Visit order creation error:", visitError);
         return json({ error: "Failed to create order" }, 500);
       }
@@ -1246,9 +1277,12 @@ Deno.serve(async (req) => {
           .single();
 
     if (orderError) {
+      const slotFull = (orderError as { details?: string; message?: string }).details === "slot_capacity_reached" || orderError.message?.includes("fully booked");
       // Postgres unique-violation → another request with the same idempotency key
       // already created the order. Return that existing order instead of erroring.
-      if ((orderError as { code?: string }).code === "23505" && idempotencyKey) {
+      // A retry of a checkout whose first try took the slot's last place is refused
+      // as "full" before the duplicate is noticed, so that is checked the same way.
+      if (((orderError as { code?: string }).code === "23505" || slotFull) && idempotencyKey) {
         const { data: existing } = await adminClient
           .from("orders")
           .select("id, order_number, total, payment_status, status")
@@ -1271,9 +1305,15 @@ Deno.serve(async (req) => {
           );
         }
       }
-      if ((orderError as { details?: string; message?: string }).details === "slot_capacity_reached" || orderError.message?.includes("fully booked")) {
+      if (slotFull) {
         return new Response(
           JSON.stringify({ error: "This collection slot has just filled up. Please choose another time.", code: "slot_capacity_reached" }),
+          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+      if ((orderError as { details?: string }).details === "lab_paused") {
+        return new Response(
+          JSON.stringify({ error: LAB_PAUSED_TEXT, code: "lab_paused" }),
           { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
       }

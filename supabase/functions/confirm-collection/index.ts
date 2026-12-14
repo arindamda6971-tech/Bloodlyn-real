@@ -163,8 +163,10 @@ Deno.serve(async (req) => {
     if (action === "collected" && !alreadyDone) {
       const { data: code } = await admin.from("collection_codes").select("used_at").eq("order_id", order.id).maybeSingle();
       if (code && !code.used_at) {
+        // The collector by name, never "him" or "her".
+        const collector = String(order.delivery_partner_name ?? "").trim() || "your sample collector";
         return json(
-          { error: "Your collection partner confirms with your code now. Give it to him once he has collected your sample." },
+          { error: `Your collection is confirmed with your collection code. Give the code to ${collector} once your sample has been collected.` },
           409,
         );
       }

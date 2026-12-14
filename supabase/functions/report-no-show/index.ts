@@ -29,6 +29,15 @@ Deno.serve(async (req) => {
     }).single();
     if (error || !order) {
       const code = error?.code;
+      // The database says "Your collector says he is on the way, arriving by 10:30 AM. …";
+      // the patient reads the collector's name instead of "he".
+      const late = code === "22023" ? error?.message?.match(/^Your collector says he is on the way, arriving by (.+?)\. You can report it after that\.$/) : null;
+      if (late) {
+        const { data: row } = await admin.from("orders").select("delivery_partner_name")
+          .eq("id", parsed.data.orderId).eq("user_id", auth.user.id).maybeSingle();
+        const collector = String(row?.delivery_partner_name ?? "").trim() || "Your sample collector";
+        return json({ error: `${collector} is on the way, arriving by ${late[1]}. You can report a missed visit after that.` }, 409);
+      }
       return json({ error: code === "P0002" ? "Order not found" : code === "22023" ? error?.message : "Could not report your order. Please try again." }, code === "P0002" ? 404 : code === "22023" ? 409 : 500);
     }
     // A dedicated event endpoint avoids the existing receiver's full-order upsert.

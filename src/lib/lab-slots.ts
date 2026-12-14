@@ -198,20 +198,32 @@ export const FIXED_COLLECTION_SLOTS: FixedCollectionSlot[] = [
   },
 ];
 
-/** Slots close exactly when their start time arrives (e.g. 10:00 AM slot closes at 10:00 AM) */
-export const SLOT_MIN_LEAD_MINUTES = 0;
-
 /**
- * A slot is bookable only if its start time hasn't passed yet.
- * Future days (offset > 0) are always bookable.
+ * A slot closes for booking (and for moving a booking to it) this long before it starts,
+ * so the lab has time to accept and send a collector (e.g. the 10 AM slot closes at 8 AM).
+ * The server refuses the same times: supabase/functions/_shared/booking-window.ts.
  */
+export const BOOKING_NOTICE_MINUTES = 120;
+
+const minutesUntilFixedSlot = (slot: Pick<FixedCollectionSlot, "startMinutes">, dayOffset: number, now: Date) =>
+  dayOffset * 24 * 60 + slot.startMinutes - getCurrentLabSlotMinutes(now);
+
+/** A slot is bookable only if it starts at least BOOKING_NOTICE_MINUTES from now (India time). */
 export function isFixedSlotBookable(
   slot: Pick<FixedCollectionSlot, "startMinutes">,
   dayOffset: number,
   now: Date = new Date()
 ): boolean {
-  if (dayOffset > 0) return true;
-  return slot.startMinutes - getCurrentLabSlotMinutes(now) > SLOT_MIN_LEAD_MINUTES;
+  return minutesUntilFixedSlot(slot, dayOffset, now) >= BOOKING_NOTICE_MINUTES;
+}
+
+/** Whether the slot's start time has arrived. */
+export function hasFixedSlotStarted(
+  slot: Pick<FixedCollectionSlot, "startMinutes">,
+  dayOffset: number,
+  now: Date = new Date()
+): boolean {
+  return minutesUntilFixedSlot(slot, dayOffset, now) <= 0;
 }
 
 /** Resolve a stored slot string back to a fixed slot (label match). */

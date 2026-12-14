@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { canPatientChangeBooking, canPatientReschedule, cancelledByPatient, hasUsedReschedule, MAX_RESCHEDULES, rescheduleSlotState } from "./booking-changes";
 import {
-  nextRescheduleDate, RESCHEDULE_DAYS_AHEAD, rescheduleTargetProblem, type LabDays,
+  nextRescheduleDate, RESCHEDULE_DAYS_AHEAD, rescheduleTargetProblem, slotNoticeProblem, type LabDays,
 } from "../../supabase/functions/_shared/booking-window";
 
 describe("nextRescheduleDate", () => {
@@ -78,6 +78,11 @@ describe("rescheduleSlotState", () => {
     expect(rescheduleSlotState({ ...open, availability: { capacity: 3, remaining: 2 } })).toEqual({ disabled: false, note: "2 left" });
   });
 
+  it("marks a time starting in under 2 hours as too soon", () => {
+    expect(rescheduleSlotState({ ...open, tooSoon: true, availability: { capacity: 3, remaining: 2 } })).toEqual({ disabled: true, note: "Too soon" });
+    expect(rescheduleSlotState({ started: true, tooSoon: true, isCurrentBooking: false })).toEqual({ disabled: true, note: "Started" });
+  });
+
   it("never offers a time the lab didn't set up", () => {
     expect(rescheduleSlotState({ ...open, availability: undefined })).toEqual({ disabled: true, note: "Not offered" });
     expect(rescheduleSlotState({ ...open, availability: { capacity: null, remaining: null } })).toEqual({ disabled: true, note: "Not offered" });
@@ -104,12 +109,13 @@ describe("rescheduleTargetProblem", () => {
   const now = new Date("2026-11-04T04:00:00Z");
 
   it("accepts a later slot today and slots within the next week", () => {
-    expect(rescheduleTargetProblem("2026-11-04", "10:00-12:00", now)).toBeNull();
+    expect(rescheduleTargetProblem("2026-11-04", "12:00-14:00", now)).toBeNull();
     expect(rescheduleTargetProblem(`2026-11-${4 + RESCHEDULE_DAYS_AHEAD}`, "06:00-08:00", now)).toBeNull();
   });
 
-  it("refuses a slot that has started and dates too far ahead", () => {
+  it("refuses a slot that has started, one under 2 hours away, and dates too far ahead", () => {
     expect(rescheduleTargetProblem("2026-11-04", "08:00-10:00", now)).toMatch(/already started/);
+    expect(rescheduleTargetProblem("2026-11-04", "10:00-12:00", now)).toMatch(/at least 2 hours/);
     expect(rescheduleTargetProblem("2026-11-03", "16:00-18:00", now)).toMatch(/already started/);
     expect(rescheduleTargetProblem("2026-11-12", "06:00-08:00", now)).toMatch(/next 7 days/);
   });
@@ -144,5 +150,20 @@ describe("Reschedule once, in the database", () => {
     expect(lock).toBeGreaterThan(-1);
     expect(check).toBeGreaterThan(lock);
     expect(sql).toContain("DETAIL = 'already_rescheduled'");
+  });
+});
+
+describe("slotNoticeProblem (create-order and reschedule-order)", () => {
+  // 4 Nov 2026, 9:30 AM in India.
+  const now = new Date("2026-11-04T04:00:00Z");
+  it("needs 2 hours' notice before a collection time", () => {
+    expect(slotNoticeProblem("2026-11-04", "12:00-14:00", now)).toBeNull();
+    expect(slotNoticeProblem("2026-11-04", "11:30-13:30", now)).toBeNull();
+    expect(slotNoticeProblem("2026-11-04", "10:00-12:00", now)).toMatch(/at least 2 hours/);
+    expect(slotNoticeProblem("2026-11-04", "08:00-10:00", now)).toMatch(/already started/);
+  });
+  it("reads a date that carries a time after it", () => {
+    expect(slotNoticeProblem("2026-11-05T00:00:00", "06:00-08:00", now)).toBeNull();
+    expect(slotNoticeProblem("not a date", "06:00-08:00", now)).toMatch(/Invalid/);
   });
 });

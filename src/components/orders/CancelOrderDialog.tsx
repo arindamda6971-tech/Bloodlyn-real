@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { readRefusal, reportBookingChangeFailure, type BookingAnswer } from "@/lib/reportBookingError";
 import { toast } from "sonner";
 import { useLabOpenDays } from "@/hooks/useLabOpenDays";
-import { FIXED_COLLECTION_SLOTS, findFixedSlot, isFixedSlotBookable } from "@/lib/lab-slots";
+import { FIXED_COLLECTION_SLOTS, findFixedSlot, hasFixedSlotStarted, isFixedSlotBookable } from "@/lib/lab-slots";
 import { CANCEL_REASONS, rescheduleSlotState } from "@/lib/booking-changes";
 import { COLLECTION_SLOTS } from "../../../supabase/functions/_shared/slot-capacity";
 import { nextRescheduleDate, type LabDays } from "../../../supabase/functions/_shared/booking-window";
@@ -73,7 +73,8 @@ const CancelOrderDialog = ({
   const slotState = (index: number, slot: (typeof FIXED_COLLECTION_SLOTS)[number]) => {
     const fullDate = dates[index]?.fullDate;
     return rescheduleSlotState({
-      started: !isFixedSlotBookable(slot, index),
+      started: hasFixedSlotStarted(slot, index),
+      tooSoon: !isFixedSlotBookable(slot, index),
       isCurrentBooking: fullDate === currentDate && slot.id === currentSlotId,
       availability: fullDate ? availabilityByDate[fullDate]?.[slot.id] : undefined,
     });

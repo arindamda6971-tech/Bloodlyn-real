@@ -612,7 +612,7 @@ const LabSelectionScreen = () => {
 
               {allSlotItems.every((slot) => !getSlotAvailability(slot)) && (
                 <p className="text-xs text-muted-foreground pt-1">
-                  All of today's slots have passed. Please book for tomorrow.
+                  No slots left today. Slots close 2 hours before they start. Please book for tomorrow.
                 </p>
               )}
             </div>

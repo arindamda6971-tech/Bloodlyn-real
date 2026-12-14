@@ -39,14 +39,17 @@ export function canPatientChangeBooking(order: BookingLike | null | undefined): 
 /**
  * Whether a time can be picked when rescheduling, from the lab's own saved
  * schedule only. A time with no saved place count is one the lab hasn't set up.
+ * `tooSoon`: it starts in under the 2 hours' notice a lab needs.
  */
 export function rescheduleSlotState(input: {
   started: boolean;
+  tooSoon?: boolean;
   isCurrentBooking: boolean;
   availability?: { capacity: number | null; remaining: number | null } | null;
 }): { disabled: boolean; note: string } {
-  const { started, isCurrentBooking, availability } = input;
+  const { started, tooSoon, isCurrentBooking, availability } = input;
   if (started) return { disabled: true, note: "Started" };
+  if (tooSoon) return { disabled: true, note: "Too soon" };
   if (isCurrentBooking) return { disabled: true, note: "Your booking" };
   if (availability?.capacity == null || availability.capacity === 0) return { disabled: true, note: "Not offered" };
   if (availability.remaining === 0) return { disabled: true, note: "Full" };
