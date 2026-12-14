@@ -26,8 +26,15 @@ jobs:
           node-version: 22
           cache: 'npm'
 
+      # Lovable adds packages to package.json and its own bun.lock, but not to
+      # package-lock.json; npm ci then refuses to install and the whole run fails.
+      # Install anyway, with a warning to bring package-lock.json up to date.
       - name: Install dependencies
-        run: npm ci --no-audit --no-fund
+        run: |
+          npm ci --no-audit --no-fund || {
+            echo "::warning::package-lock.json doesn't match package.json (Lovable updates only bun.lock). Installed with npm install; run npm install --package-lock-only and commit package-lock.json."
+            npm install --no-audit --no-fund
+          }
 
       # Lint is informational — surfaces warnings without blocking the pipeline.
       - name: Lint
