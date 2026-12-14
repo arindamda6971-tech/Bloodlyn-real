@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2.110.0/cors";
 import { z } from "https://esm.sh/zod@3.25.76";
+import { deliverNoShow } from "../_shared/no-show-delivery.ts";
 
 const schema = z.object({ orderId: z.string().uuid(), comment: z.string().trim().min(3).max(1000) }).strict();
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -34,24 +35,14 @@ Deno.serve(async (req) => {
     // The durable queue is committed atomically with cancellation; retries reuse it.
     const { data: delivery } = await admin.from("no_show_deliveries").select("delivered_at").eq("order_id", order.id).maybeSingle();
     let partnerSynced = !!delivery?.delivered_at;
-    const secret = Deno.env.get("PARTNER_WEBHOOK_SECRET");
-    if (!partnerSynced && secret) {
-      try {
-        const response = await fetch("https://wkhwuzsiehrcvlxfeytf.supabase.co/functions/v1/partner-no-show-receiver", {
-          method: "POST", headers: { "Content-Type": "application/json", "x-webhook-secret": secret },
-          signal: AbortSignal.timeout(8000),
-          body: JSON.stringify({ event: "order.no_show", order_id: order.id, external_order_id: order.id,
-            vendor_id: order.vendor_id, status: "cancelled", is_escalated: true,
-            escalation_comment: order.escalation_comment, cancellation_reason: order.cancellation_reason,
-            escalated_at: order.escalated_at, cancelled_at: order.cancelled_at }),
-        });
-        const result = await response.json().catch(() => null);
-        if (response.ok && result?.success === true) {
-          const { error: queueError } = await admin.from("no_show_deliveries").update({ delivered_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("order_id", order.id);
-          partnerSynced = !queueError;
-        }
-      } catch {
-        console.warn("No-show Partner delivery remains pending");
+    if (!partnerSynced) {
+      // Not delivered now? booking-watchdog keeps retrying from no_show_deliveries.
+      const sent = await deliverNoShow(order, Deno.env.get("PARTNER_WEBHOOK_SECRET"));
+      if (sent.ok) {
+        const { error: queueError } = await admin.from("no_show_deliveries").update({ delivered_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("order_id", order.id);
+        partnerSynced = !queueError;
+      } else {
+        console.warn("No-show Partner delivery remains pending:", sent.error);
       }
     }
     return json({ success: true, status: "cancelled", is_escalated: true, partner_synced: partnerSynced });

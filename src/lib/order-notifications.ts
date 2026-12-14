@@ -10,6 +10,7 @@
  * link, timestamps…).
  */
 import { cancelledByPatient } from "@/lib/booking-changes";
+import { consultInfo } from "@/lib/doctor-orders";
 
 export interface OrderNotificationContent {
   title: string;
@@ -18,6 +19,8 @@ export interface OrderNotificationContent {
 
 interface OrderRow {
   status?: string | null;
+  test_name?: string | null;
+  order_number?: string | null;
   delivery_partner_name?: string | null;
   lab_name?: string | null;
   is_escalated?: boolean | null;
@@ -52,8 +55,26 @@ export function labCancelledMessage(order: { lab_name?: string | null }): OrderN
   };
 }
 
+/**
+ * A doctor consultation is an order too, but it has no lab or collector: the doctor's
+ * own words, and only for a finished or cancelled consultation (the booking screen has
+ * already confirmed it, and calls ring on their own).
+ */
+function consultationNotification(order: OrderRow, doctorName: string): OrderNotificationContent | null {
+  const doctor = /^dr\.?\s/i.test(doctorName) ? doctorName : `Dr ${doctorName}`;
+  if (order.status === "completed") return { title: "Consultation completed", message: `Your consultation with ${doctor} is complete.` };
+  if (order.status === "cancelled") {
+    const reason = (order.cancellation_reason || order.cancel_reason || "").trim();
+    if (cancelledByPatient(reason)) return null;
+    return { title: "Consultation cancelled", message: `${doctor} couldn't take your consultation. You can book another doctor.` };
+  }
+  return null;
+}
+
 /** What to tell the customer for a status, or null when it isn't worth a notification. */
 export function orderStatusNotification(order: OrderRow): OrderNotificationContent | null {
+  const consult = consultInfo(order);
+  if (consult) return consultationNotification(order, consult.doctorName);
   const name = collectorName(order);
   switch (order.status) {
     case "confirmed":
@@ -149,5 +170,17 @@ export function onTheWayNotification(order: { on_the_way_at?: string | null; sta
   return {
     title: `${collectorOrDefault(order)} is on the way 🚗`,
     message: `Please be ready: ${collectorName(order) ?? "your sample collector"} will reach you soon. Keep your collection code handy.`,
+  };
+}
+
+/**
+ * The visit window began and the lab hasn't assigned a collector (sent by the server's
+ * booking watchdog, which has also reminded the lab).
+ */
+export function noCollectorYetNotification(order: { lab_name?: string | null; scheduled_time_slot?: string | null }): OrderNotificationContent {
+  const lab = order.lab_name?.trim() || "The lab";
+  return {
+    title: "No sample collector assigned yet",
+    message: `${lab} hasn't assigned a collector for your visit yet. We've reminded them. You can still cancel for free.`,
   };
 }

@@ -3,6 +3,12 @@ import { render, screen, waitFor } from "@testing-library/react";
 
 // An announcement published in Admin reaches the patient as an ordinary notification, once.
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "patient-1" } }) }));
+vi.mock("@/lib/patient-inbox", async () => ({
+  ...(await vi.importActual<object>("@/lib/patient-inbox")),
+  fetchInbox: async () => [],
+  markInboxRead: async () => {},
+  subscribeInbox: () => () => {},
+}));
 vi.mock("@/lib/userLive", () => ({ subscribeUserLive: () => () => {} }));
 vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => false } }));
 vi.mock("@capacitor/local-notifications", () => ({

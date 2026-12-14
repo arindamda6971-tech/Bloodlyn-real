@@ -53,6 +53,7 @@ import { useAppLifecycle } from "@/hooks/useAppLifecycle";
 import { IncomingCallListener } from "@/components/IncomingCallListener";
 import { CollectionCallListener } from "@/components/CollectionCallListener";
 import CollectionCheckReminders from "@/components/CollectionCheckReminders";
+import NotificationTapHandler from "@/components/NotificationTapHandler";
 import DoctorAvailabilityListener from "@/components/DoctorAvailabilityListener";
 import AppointmentStatusListener from "@/components/AppointmentStatusListener";
 import { useNavigate } from "react-router-dom";
@@ -513,6 +514,7 @@ const App = () => {
                         <IncomingCallListener />
                         <CollectionCallListener />
                         <CollectionCheckReminders />
+                        <NotificationTapHandler />
                         <DoctorAvailabilityListener />
                         <AppointmentStatusListener />
                         <CapacitorInitializer />

@@ -4,7 +4,18 @@ import { useAuth } from "@/hooks/useAuth";
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { onTheWayNotification, orderStatusNotification, runningLateNotification, shouldNotifyStatus } from "@/lib/order-notifications";
 import { Capacitor } from '@capacitor/core';
+import { toast } from "sonner";
 import { ANNOUNCEMENTS_CACHE_MS, fetchAnnouncements, recordAnnouncements } from "@/lib/app-announcements";
+import {
+  fetchInbox,
+  inboxAlertKey,
+  inboxClearedAt,
+  inboxNotification,
+  markInboxRead,
+  rememberInboxCleared,
+  subscribeInbox,
+  type InboxRow,
+} from "@/lib/patient-inbox";
 
 export interface Notification {
   id: string;
@@ -24,8 +35,6 @@ interface NotificationContextType {
   markAllAsRead: () => void;
   addNotification: (notification: Omit<Notification, "id" | "read" | "created_at">) => void;
   clearNotifications: () => void;
-  smartAlertsEnabled: boolean;
-  setSmartAlertsEnabled: (enabled: boolean) => void;
 }
 
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
@@ -46,12 +55,6 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     if (previousUserId.current && previousUserId.current !== userId) setNotifications([]);
     previousUserId.current = userId;
   }, [userId]);
-
-  const [smartAlertsEnabled, setSmartAlertsEnabled] = useState<boolean>(false);
-
-  useEffect(() => {
-    localStorage.setItem("bloodlyn-smart-alerts", JSON.stringify(false));
-  }, [smartAlertsEnabled]);
 
   // Auto-expire old notifications (7 days) and save to sessionStorage
   useEffect(() => {
@@ -101,7 +104,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         addNotification({
           ...content,
           type: "order",
-          data: { orderId: order.id, orderNumber: order.order_number },
+          data: { orderId: order.id, orderNumber: order.order_number, inboxKey: `${order.id}:${order.status}` },
         });
       }
     });
@@ -111,14 +114,22 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
+  const notificationsRef = useRef(notifications);
+  notificationsRef.current = notifications;
+  const inboxIdOf = (n: Notification | undefined) => (typeof n?.data?.inboxId === "string" ? n.data.inboxId : null);
+
   const markAsRead = useCallback((id: string) => {
+    const inboxId = inboxIdOf(notificationsRef.current.find((n) => n.id === id));
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, read: true } : n))
     );
+    if (inboxId) void markInboxRead([inboxId]);
   }, []);
 
   const markAllAsRead = useCallback(() => {
+    const inboxIds = notificationsRef.current.filter((n) => !n.read).map(inboxIdOf).filter((v): v is string => !!v);
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    void markInboxRead(inboxIds);
   }, []);
 
   const playChime = useCallback((type: Notification["type"]) => {
@@ -154,12 +165,48 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const addNotification = useCallback(async (notification: Omit<Notification, "id" | "read" | "created_at">) => {
-    // Announcements come from the BloodLyn team and always go through.
-    if (!smartAlertsEnabled && notification.type !== "order" && notification.type !== "announcement") {
+  /** Chime, and an alert on this phone (or on screen in a browser). Adds nothing to the bell. */
+  const alertOnDevice = useCallback(async (
+    alert: { title: string; message: string; type: Notification["type"]; data?: Record<string, unknown> },
+  ) => {
+    playChime(alert.type);
+
+    // In a browser there's no phone banner, so the alert shows on screen once (the
+    // screens themselves no longer pop their own copy of it).
+    if (!Capacitor.isNativePlatform()) {
+      toast(alert.title, { description: alert.message });
       return;
     }
+    try {
+      const hasPerms = await LocalNotifications.checkPermissions();
+      if (hasPerms.display === 'granted') {
+        await LocalNotifications.schedule({
+          notifications: [
+            {
+              title: alert.title,
+              body: alert.message,
+              largeBody: alert.message,
+              summaryText: 'BloodLyn',
+              id: Math.floor(Math.random() * 1000000),
+              schedule: { at: new Date(Date.now() + 1000) },
+              sound: 'beep.wav',
+              smallIcon: 'ic_stat_bloodlyn',
+              largeIcon: 'splash_icon',
+              iconColor: '#0474DC',
+              attachments: [],
+              actionTypeId: '',
+              // Which booking to open, and which bell item to mark read, when tapped.
+              extra: alert.data ?? {},
+            }
+          ]
+        });
+      }
+    } catch (err) {
+      console.error("Failed to show native notification:", err);
+    }
+  }, [playChime]);
 
+  const addNotification = useCallback(async (notification: Omit<Notification, "id" | "read" | "created_at">) => {
     const id = crypto.randomUUID();
     const newNotification: Notification = {
       ...notification,
@@ -168,42 +215,99 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       created_at: new Date().toISOString(),
     };
     setNotifications((prev) => [newNotification, ...prev].slice(0, 50));
-    playChime(notification.type);
-
-    // Trigger native notification if on device
-    if (Capacitor.isNativePlatform()) {
-      try {
-        const hasPerms = await LocalNotifications.checkPermissions();
-        if (hasPerms.display === 'granted') {
-          await LocalNotifications.schedule({
-            notifications: [
-              {
-                title: notification.title,
-                body: notification.message,
-                largeBody: notification.message,
-                summaryText: 'BloodLyn',
-                id: Math.floor(Math.random() * 1000000),
-                schedule: { at: new Date(Date.now() + 1000) },
-                sound: 'beep.wav',
-                smallIcon: 'ic_stat_bloodlyn',
-                largeIcon: 'splash_icon',
-                iconColor: '#0474DC',
-                attachments: [],
-                actionTypeId: '',
-                extra: notification.data
-              }
-            ]
-          });
-        }
-      } catch (err) {
-        console.error("Failed to show native notification:", err);
-      }
-    }
-  }, [smartAlertsEnabled, playChime]);
+    await alertOnDevice({ ...notification, data: { ...notification.data, notificationId: id } });
+  }, [alertOnDevice]);
 
   const clearNotifications = useCallback(() => {
+    const inboxIds = notificationsRef.current.filter((n) => !n.read).map(inboxIdOf).filter((v): v is string => !!v);
     setNotifications([]);
-  }, []);
+    // The server keeps them; hidden here from now on, and read.
+    if (user?.id) rememberInboxCleared(user.id);
+    void markInboxRead(inboxIds);
+  }, [user?.id]);
+
+  // The server inbox: what happened while the app was closed (or the phone locked), and
+  // the booking watchdog's messages. Read on opening, on coming back to the app, and when
+  // the server adds one. Each alert rings once on this phone: the live order updates above
+  // and this share one memory (shouldNotifyStatus), whichever hears of it first.
+  const syncInbox = useCallback(async () => {
+    const userId = user?.id;
+    if (!userId) return;
+    let rows: InboxRow[];
+    try {
+      rows = await fetchInbox(userId);
+    } catch {
+      return; // Offline, signed out or not set up yet: keep what the bell shows.
+    }
+    const clearedAt = inboxClearedAt(userId);
+    const items: Notification[] = [];
+    const fresh: Notification[] = [];
+    for (const row of rows) {
+      if (Date.parse(row.created_at) <= clearedAt) continue;
+      const content = inboxNotification(row);
+      if (!content) continue;
+      const item: Notification = {
+        id: `inbox-${row.id}`,
+        title: content.title,
+        message: content.message,
+        type: "order",
+        read: !!row.read_at,
+        created_at: row.created_at,
+        data: { orderId: row.order_id ?? undefined, orderNumber: row.data?.order_number, inboxId: row.id, inboxKey: row.dedupe_key },
+      };
+      items.push(item);
+      const { orderId, key } = inboxAlertKey(row);
+      // Older than a day: just in the bell, no ring.
+      if (!row.read_at && shouldNotifyStatus(orderId, key) && Date.now() - Date.parse(row.created_at) < 24 * 3600_000) fresh.push(item);
+    }
+
+    // Read here already (the live copy was tapped): tell the server.
+    const readHere = new Set(
+      notificationsRef.current.filter((n) => n.read && typeof n.data?.inboxKey === "string").map((n) => n.data!.inboxKey as string),
+    );
+    const nowRead = items.filter((i) => !i.read && readHere.has(i.data!.inboxKey as string));
+    for (const i of nowRead) i.read = true;
+    void markInboxRead(nowRead.map((i) => i.data!.inboxId as string));
+
+    const keys = new Set(items.map((i) => i.data!.inboxKey as string));
+    setNotifications((prev) =>
+      [...items, ...prev.filter((n) => !n.id.startsWith("inbox-") && !(typeof n.data?.inboxKey === "string" && keys.has(n.data.inboxKey)))]
+        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+        .slice(0, 50),
+    );
+
+    if (fresh.length === 1) {
+      const [only] = fresh;
+      void alertOnDevice({ title: only.title, message: only.message, type: "order", data: { ...only.data, notificationId: only.id } });
+    } else if (fresh.length > 1) {
+      void alertOnDevice({
+        title: `${fresh.length} updates on your bookings`,
+        message: fresh.slice(0, 3).map((n) => n.title).join(" · "),
+        type: "order",
+        data: { openList: true },
+      });
+    }
+  }, [user?.id, alertOnDevice]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const soon = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void syncInbox(), 600);
+    };
+    void syncInbox();
+    const stop = subscribeInbox(user.id, soon);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") soon();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      if (timer) clearTimeout(timer);
+      stop();
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [user?.id, syncInbox]);
 
   // Announcements the team publishes in Admin arrive once each, as a notification here and
   // on the phone. Checked on opening, every 5 minutes, and on coming back to the app; the
@@ -239,11 +343,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       markAllAsRead,
       addNotification,
       clearNotifications,
-      smartAlertsEnabled,
-      setSmartAlertsEnabled,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [notifications, unreadCount, smartAlertsEnabled]
+    [notifications, unreadCount, clearNotifications]
   );
 
   return <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>;

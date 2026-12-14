@@ -9,6 +9,12 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => h.auth }));
+vi.mock("@/lib/patient-inbox", async () => ({
+  ...(await vi.importActual<object>("@/lib/patient-inbox")),
+  fetchInbox: async () => [],
+  markInboxRead: async () => {},
+  subscribeInbox: () => () => {},
+}));
 vi.mock("@/lib/userLive", () => ({ subscribeUserLive: () => () => {} }));
 vi.mock("@/lib/app-announcements", () => ({
   ANNOUNCEMENTS_CACHE_MS: 60_000,
