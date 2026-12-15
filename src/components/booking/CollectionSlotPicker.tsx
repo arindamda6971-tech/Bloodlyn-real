@@ -282,7 +282,7 @@ const CollectionSlotPicker = ({
               (slot) => !isFixedSlotBookable(slot, selectedIndex) || slotAvailability?.[slot.id]?.remaining === 0
             ) && (
               <p className="text-xs text-muted-foreground pt-1">
-                No slots left today. Slots close 2 hours before they start. Please book for tomorrow.
+                No slots left today. Slots close 30 minutes before they start. Please book for tomorrow.
               </p>
             )}
           </div>

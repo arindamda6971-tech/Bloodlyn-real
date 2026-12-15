@@ -39,7 +39,7 @@ export function canPatientChangeBooking(order: BookingLike | null | undefined): 
 /**
  * Whether a time can be picked when rescheduling, from the lab's own saved
  * schedule only. A time with no saved place count is one the lab hasn't set up.
- * `tooSoon`: it starts in under the 2 hours' notice a lab needs.
+ * `tooSoon`: it starts in under the 30 minutes' notice a lab needs.
  */
 export function rescheduleSlotState(input: {
   started: boolean;

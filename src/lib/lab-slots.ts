@@ -199,11 +199,12 @@ export const FIXED_COLLECTION_SLOTS: FixedCollectionSlot[] = [
 ];
 
 /**
- * A slot closes for booking (and for moving a booking to it) this long before it starts,
- * so the lab has time to accept and send a collector (e.g. the 10 AM slot closes at 8 AM).
- * The server refuses the same times: supabase/functions/_shared/booking-window.ts.
+ * A slot closes for booking (and for moving a booking to it) this long before it starts
+ * (e.g. the 10 AM slot closes at 9:30 AM): the lab still has the whole 2-hour window to
+ * send a collector, and can decline a booking it can't reach without it counting against
+ * it. The server refuses the same times: supabase/functions/_shared/booking-window.ts.
  */
-export const BOOKING_NOTICE_MINUTES = 120;
+export const BOOKING_NOTICE_MINUTES = 30;
 
 const minutesUntilFixedSlot = (slot: Pick<FixedCollectionSlot, "startMinutes">, dayOffset: number, now: Date) =>
   dayOffset * 24 * 60 + slot.startMinutes - getCurrentLabSlotMinutes(now);

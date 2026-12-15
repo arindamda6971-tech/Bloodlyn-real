@@ -20,13 +20,14 @@ export const addDays = (date: string, days: number) => {
 
 /**
  * How long before a collection time starts it can still be booked or moved to. The lab
- * needs time to accept and send a collector; a booking for a time starting in minutes
- * was a visit nobody could make, and a missed-visit strike against the lab. The app's
- * slot pickers use the same number (src/lib/lab-slots.ts BOOKING_NOTICE_MINUTES).
+ * needs a moment to accept before the window starts, and then has the whole window to
+ * send a collector; a booking it can't reach in time it declines, which never counts
+ * against it. 2 hours turned patients away from times a lab could easily make. The
+ * app's slot pickers use the same number (src/lib/lab-slots.ts BOOKING_NOTICE_MINUTES).
  */
-export const BOOKING_NOTICE_MINUTES = 120;
+export const BOOKING_NOTICE_MINUTES = 30;
 
-const NOTICE_TEXT = "Please pick a collection time at least 2 hours from now, so the lab can reach you in time.";
+const NOTICE_TEXT = "Please pick a collection time at least 30 minutes from now, so the lab can reach you in time.";
 
 /**
  * Why a collection time can't be booked now, or null when it can. `normalizedSlot` is

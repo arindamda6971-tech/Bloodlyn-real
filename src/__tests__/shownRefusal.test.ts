@@ -7,8 +7,8 @@ import { EXPECTED_BOOKING_CODES, SHOWN_BOOKING_CODES, shownRefusalText } from "@
 // Checkout shows these refusals in the server's own words, instead of "Unable to place your order".
 describe("refusals checkout shows as they are", () => {
   it("shows a full slot, a time too soon, a paused lab and a test no longer offered", () => {
-    expect(shownRefusalText({ code: "slot_too_soon", error: "Please pick a collection time at least 2 hours from now." }))
-      .toBe("Please pick a collection time at least 2 hours from now.");
+    expect(shownRefusalText({ code: "slot_too_soon", error: "Please pick a collection time at least 30 minutes from now." }))
+      .toBe("Please pick a collection time at least 30 minutes from now.");
     expect(shownRefusalText({ code: "lab_paused", error: "This lab isn't taking new bookings right now. Please choose another lab." }))
       .toMatch(/choose another lab/);
     expect(shownRefusalText({ code: "slot_capacity_reached", error: "This collection slot has just filled up." })).toMatch(/filled up/);

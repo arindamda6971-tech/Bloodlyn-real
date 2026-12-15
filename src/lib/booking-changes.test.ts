@@ -78,7 +78,7 @@ describe("rescheduleSlotState", () => {
     expect(rescheduleSlotState({ ...open, availability: { capacity: 3, remaining: 2 } })).toEqual({ disabled: false, note: "2 left" });
   });
 
-  it("marks a time starting in under 2 hours as too soon", () => {
+  it("marks a time starting in under 30 minutes as too soon", () => {
     expect(rescheduleSlotState({ ...open, tooSoon: true, availability: { capacity: 3, remaining: 2 } })).toEqual({ disabled: true, note: "Too soon" });
     expect(rescheduleSlotState({ started: true, tooSoon: true, isCurrentBooking: false })).toEqual({ disabled: true, note: "Started" });
   });
@@ -113,9 +113,10 @@ describe("rescheduleTargetProblem", () => {
     expect(rescheduleTargetProblem(`2026-11-${4 + RESCHEDULE_DAYS_AHEAD}`, "06:00-08:00", now)).toBeNull();
   });
 
-  it("refuses a slot that has started, one under 2 hours away, and dates too far ahead", () => {
+  it("refuses a slot that has started, one under 30 minutes away, and dates too far ahead", () => {
     expect(rescheduleTargetProblem("2026-11-04", "08:00-10:00", now)).toMatch(/already started/);
-    expect(rescheduleTargetProblem("2026-11-04", "10:00-12:00", now)).toMatch(/at least 2 hours/);
+    // 9:31 AM: the 10 AM slot is 29 minutes away.
+    expect(rescheduleTargetProblem("2026-11-04", "10:00-12:00", new Date("2026-11-04T04:01:00Z"))).toMatch(/at least 30 minutes/);
     expect(rescheduleTargetProblem("2026-11-03", "16:00-18:00", now)).toMatch(/already started/);
     expect(rescheduleTargetProblem("2026-11-12", "06:00-08:00", now)).toMatch(/next 7 days/);
   });
@@ -156,10 +157,12 @@ describe("Reschedule once, in the database", () => {
 describe("slotNoticeProblem (create-order and reschedule-order)", () => {
   // 4 Nov 2026, 9:30 AM in India.
   const now = new Date("2026-11-04T04:00:00Z");
-  it("needs 2 hours' notice before a collection time", () => {
+  it("needs 30 minutes' notice before a collection time", () => {
     expect(slotNoticeProblem("2026-11-04", "12:00-14:00", now)).toBeNull();
     expect(slotNoticeProblem("2026-11-04", "11:30-13:30", now)).toBeNull();
-    expect(slotNoticeProblem("2026-11-04", "10:00-12:00", now)).toMatch(/at least 2 hours/);
+    // Exactly 30 minutes ahead is still bookable; a minute later it is too soon.
+    expect(slotNoticeProblem("2026-11-04", "10:00-12:00", now)).toBeNull();
+    expect(slotNoticeProblem("2026-11-04", "10:00-12:00", new Date("2026-11-04T04:01:00Z"))).toMatch(/at least 30 minutes/);
     expect(slotNoticeProblem("2026-11-04", "08:00-10:00", now)).toMatch(/already started/);
   });
   it("reads a date that carries a time after it", () => {

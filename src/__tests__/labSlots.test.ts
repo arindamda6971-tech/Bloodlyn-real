@@ -73,17 +73,19 @@ describe("lab slot bucketing", () => {
     ]);
   });
 
-  it("closes a slot for booking 2 hours before it starts", () => {
+  it("closes a slot for booking 30 minutes before it starts", () => {
     const nowAtNineAmIst = new Date("2026-06-01T03:30:00.000Z");
-    const nowAtEightAmIst = new Date("2026-06-01T02:30:00.000Z");
+    const nowAtNineThirtyAmIst = new Date("2026-06-01T04:00:00.000Z");
+    const nowAtNineThirtyOneAmIst = new Date("2026-06-01T04:01:00.000Z");
 
     expect(isFixedSlotBookable(FIXED_COLLECTION_SLOTS[0], 0, nowAtNineAmIst)).toBe(false);
     expect(isFixedSlotBookable(FIXED_COLLECTION_SLOTS[1], 0, nowAtNineAmIst)).toBe(false);
-    // 10 AM is an hour away: too soon for the lab to send someone.
-    expect(isFixedSlotBookable(FIXED_COLLECTION_SLOTS[2], 0, nowAtNineAmIst)).toBe(false);
+    // 10 AM is an hour away: the lab still has time to accept and send someone.
+    expect(isFixedSlotBookable(FIXED_COLLECTION_SLOTS[2], 0, nowAtNineAmIst)).toBe(true);
     expect(isFixedSlotBookable(FIXED_COLLECTION_SLOTS[3], 0, nowAtNineAmIst)).toBe(true);
-    // Exactly 2 hours ahead is still bookable.
-    expect(isFixedSlotBookable(FIXED_COLLECTION_SLOTS[2], 0, nowAtEightAmIst)).toBe(true);
+    // Exactly 30 minutes ahead is still bookable; a minute later it is too soon.
+    expect(isFixedSlotBookable(FIXED_COLLECTION_SLOTS[2], 0, nowAtNineThirtyAmIst)).toBe(true);
+    expect(isFixedSlotBookable(FIXED_COLLECTION_SLOTS[2], 0, nowAtNineThirtyOneAmIst)).toBe(false);
     expect(isFixedSlotBookable(FIXED_COLLECTION_SLOTS[0], 1, nowAtNineAmIst)).toBe(true);
   });
 
