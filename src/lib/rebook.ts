@@ -42,6 +42,23 @@ export function missedHomeVisit(order: CancelledOrder, isVitals: boolean): boole
   return String(order.status ?? "").toLowerCase() === "cancelled" && !isVitals && !!order.is_escalated;
 }
 
+/**
+ * The lab asked to move the visit and the patient cancelled instead: the patient's own
+ * cancel, but because of the lab, so the same tests are offered at another lab.
+ */
+export function declinedLabMove(order: CancelledOrder, isVitals: boolean): boolean {
+  return (
+    String(order.status ?? "").toLowerCase() === "cancelled" &&
+    !isVitals &&
+    /^cancelled by patient: didn't accept the lab's new time/i.test(order.cancellation_reason?.trim() ?? "")
+  );
+}
+
+export const DECLINED_MOVE_MESSAGE = {
+  title: "Booking cancelled",
+  message: "You didn't take the lab's new time. You can book the same tests from another lab.",
+};
+
 export const MISSED_VISIT_SORRY = {
   title: "We're sorry the sample collector didn't come",
   message: "We've told the lab. You can book the same tests from another lab.",

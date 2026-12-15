@@ -184,3 +184,36 @@ export function noCollectorYetNotification(order: { lab_name?: string | null; sc
     message: `${lab} hasn't assigned a collector for your visit yet. We've reminded them. You can still cancel for free.`,
   };
 }
+
+/** "Tue, 16 Dec · 2 PM - 4 PM" for a lab's suggested visit time (date as YYYY-MM-DD, India). */
+export function visitTimeLabel(date: string | null | undefined, slot: string | null | undefined): string {
+  const day = date && /^\d{4}-\d{2}-\d{2}/.test(date)
+    ? new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${date.slice(0, 10)}T00:00:00Z`))
+    : "";
+  const raw = (slot ?? "").trim();
+  const time = raw.includes("(") ? raw.slice(raw.indexOf("(") + 1, raw.lastIndexOf(")") > raw.indexOf("(") ? raw.lastIndexOf(")") : undefined) : raw;
+  return [day, time].filter(Boolean).join(" · ");
+}
+
+/**
+ * The lab can't come at the booked time and asks to move the visit (lab_visit_requests).
+ * The lab's own typed reason isn't shown: the patient decides on the time alone.
+ */
+export function labMoveRequestNotification(d: { lab_name?: string | null; to_date?: string | null; to_slot?: string | null }): OrderNotificationContent {
+  const lab = d.lab_name?.trim() || "The lab";
+  const when = visitTimeLabel(d.to_date, d.to_slot);
+  return {
+    title: "The lab asks to move your visit",
+    message: `${lab} can't come at your booked time and asks to move it to ${when || "another time"}. Open the booking to accept or cancel.`,
+  };
+}
+
+/** The lab took back its request: the visit stays as booked. */
+export function labMoveWithdrawnNotification(d: { lab_name?: string | null; from_date?: string | null; from_slot?: string | null }): OrderNotificationContent {
+  const lab = d.lab_name?.trim() || "The lab";
+  const when = visitTimeLabel(d.from_date, d.from_slot);
+  return {
+    title: "Your visit stays as booked",
+    message: `${lab} no longer needs to move your visit.${when ? ` It stays on ${when}.` : ""}`,
+  };
+}

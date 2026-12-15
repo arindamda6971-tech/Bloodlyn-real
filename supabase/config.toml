@@ -56,6 +56,10 @@ verify_jwt = false
 verify_jwt = false
 # Separate no-show endpoint validates the caller with Supabase Auth.
 
+[functions.answer-lab-request]
+verify_jwt = false
+# Validates the caller with Supabase Auth; the move and capacity rules live in answer_lab_visit_request.
+
 [functions.cancel-order]
 verify_jwt = false
 # Validates the caller with Supabase Auth; the stage rule lives in cancel_order_by_customer.

@@ -24,7 +24,9 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { labCancelledMessage } from "@/lib/order-notifications";
-import { cancelledByLab as wasCancelledByLab, missedHomeVisit, MISSED_VISIT_SORRY, rebookState } from "@/lib/rebook";
+import { cancelledByLab as wasCancelledByLab, declinedLabMove, DECLINED_MOVE_MESSAGE, missedHomeVisit, MISSED_VISIT_SORRY, rebookState } from "@/lib/rebook";
+import LabMoveRequestCard from "@/components/orders/LabMoveRequestCard";
+import { useLabVisitRequest } from "@/hooks/useLabVisitRequest";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import MobileLayout from "@/components/layout/MobileLayout";
@@ -127,6 +129,8 @@ const TrackingScreen = () => {
   const testNames = data?.testNames || [];
 
   const { latestStatus } = useRealtimeOrders(paramOrderId || undefined);
+  // A lab's request to move this visit, waiting for the patient's answer.
+  const { data: labRequest } = useLabVisitRequest(order, supabaseUserId);
 
   // Doctor consultations have their own page (no sample collection or lab steps).
   const isConsult = !!order && isDoctorOrder(order);
@@ -330,6 +334,8 @@ const TrackingScreen = () => {
   const cancelledByLab = wasCancelledByLab(order, isVitalsOrder) && testNames.length > 0;
   // The patient reported a missed home visit: the same sorry and rebook.
   const missedVisit = missedHomeVisit(order, isVitalsOrder) && testNames.length > 0;
+  // The patient cancelled rather than take the lab's new time: the same offer.
+  const declinedMove = declinedLabMove(order, isVitalsOrder) && testNames.length > 0;
   const rebookElsewhere = () =>
     navigate("/change-lab", { state: { rebook: rebookState(order, testNames, orderItems) } });
 
@@ -338,6 +344,8 @@ const TrackingScreen = () => {
     ? { title: MISSED_VISIT_SORRY.title, detail: MISSED_VISIT_SORRY.message }
     : cancelledByLab
     ? { title: labCancelledMessage(order).title, detail: labCancelledMessage(order).message }
+    : declinedMove
+    ? { title: DECLINED_MOVE_MESSAGE.title, detail: DECLINED_MOVE_MESSAGE.message }
     : isCancelled
     ? { title: "Order cancelled", detail: "This order was cancelled. Nothing was charged." }
     : isReportReady
@@ -421,6 +429,16 @@ const TrackingScreen = () => {
           )}
         </section>
 
+        {/* The lab can't come at the booked time and asks to move the visit. */}
+        {labRequest && !isCancelled && (
+          <LabMoveRequestCard
+            request={labRequest}
+            visitId={order.visit_group_id || order.id}
+            orderId={order.id}
+            labName={order.lab_name}
+          />
+        )}
+
         {/* The lab needs the sample again: same order, free, at the new time. */}
         {!isCancelled && !collectionDone && (order.repeat_sample_count ?? 0) > 0 && (
           <section role="status" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-500/40 dark:bg-amber-500/10">
@@ -444,7 +462,7 @@ const TrackingScreen = () => {
               <p className="text-sm font-semibold text-destructive">This order was cancelled</p>
             </div>
           ) : null}
-          {cancelledByLab || missedVisit ? (
+          {cancelledByLab || missedVisit || declinedMove ? (
             <Button className="mt-3 h-11 w-full rounded-xl font-bold" onClick={rebookElsewhere}>
               <RotateCcw className="mr-2 h-4 w-4" aria-hidden />
               Book this test from another lab

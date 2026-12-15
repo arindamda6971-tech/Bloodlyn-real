@@ -9,6 +9,8 @@ export interface OrderData {
   status: string | null;
   scheduled_date: string | null;
   scheduled_time_slot: string | null;
+  /** Shared by the orders of one home visit (family bookings); null for a visit of its own. */
+  visit_group_id?: string | null;
   total: number;
   subtotal: number;
   discount: number | null;

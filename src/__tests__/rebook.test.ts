@@ -35,3 +35,17 @@ describe("missed home visit", () => {
     expect(missedHomeVisit({ status: "cancelled", is_escalated: false }, false)).toBe(false);
   });
 });
+
+import { declinedLabMove } from "@/lib/rebook";
+describe("cancelled instead of taking the lab's new time", () => {
+  it("offers the same tests at another lab, and stays the patient's own cancel", () => {
+    const order = { status: "cancelled", cancellation_reason: "Cancelled by patient: didn't accept the lab's new time" };
+    expect(declinedLabMove(order, false)).toBe(true);
+    expect(cancelledByLab(order, false)).toBe(false);
+  });
+  it("not for other cancels, BP/ECG or open orders", () => {
+    expect(declinedLabMove({ status: "cancelled", cancellation_reason: "Cancelled by patient: plans changed" }, false)).toBe(false);
+    expect(declinedLabMove({ status: "cancelled", cancellation_reason: "Cancelled by patient: didn't accept the lab's new time" }, true)).toBe(false);
+    expect(declinedLabMove({ status: "accepted", cancellation_reason: "Cancelled by patient: didn't accept the lab's new time" }, false)).toBe(false);
+  });
+});

@@ -42,6 +42,42 @@ describe("inbox alerts in the patient's words", () => {
     expect(inboxAlertKey(row({}))).toEqual({ orderId: "o1", key: "accepted" });
     expect(inboxAlertKey(row({ kind: "no_collector_yet", status: "accepted" }))).toEqual({ orderId: "o1", key: "inbox:r1" });
   });
+
+  it("rings again for a collector assigned after the visit moved", () => {
+    expect(inboxAlertKey(row({ status: "partner_assigned", dedupe_key: "o1:partner_assigned" }))).toEqual({ orderId: "o1", key: "partner_assigned" });
+    expect(inboxAlertKey(row({ status: "partner_assigned", dedupe_key: "o1:partner_assigned:2026-12-16:Afternoon (2 PM - 4 PM)" }))).toEqual({
+      orderId: "o1",
+      key: "partner_assigned:2026-12-16:Afternoon (2 PM - 4 PM)",
+    });
+  });
+});
+
+describe("a lab asking to move the visit", () => {
+  it("names the new time, never the lab's typed reason", () => {
+    const asked = inboxNotification(row({
+      kind: "lab_request",
+      status: "waiting",
+      data: { lab_name: "Good Lab", reason: "Collector is unwell", to_date: "2026-12-16", to_slot: "Afternoon (2 PM - 4 PM)" },
+    }));
+    expect(asked).toEqual({
+      title: "The lab asks to move your visit",
+      message: "Good Lab can't come at your booked time and asks to move it to Wed, 16 Dec · 2 PM - 4 PM. Open the booking to accept or cancel.",
+    });
+    expect(asked?.message).not.toContain("unwell");
+  });
+
+  it("says the visit stays when the lab withdraws", () => {
+    expect(inboxNotification(row({
+      kind: "lab_request",
+      status: "withdrawn",
+      data: { lab_name: "Good Lab", from_date: "2026-12-15", from_slot: "Morning (8 AM - 10 AM)" },
+    }))).toEqual({ title: "Your visit stays as booked", message: "Good Lab no longer needs to move your visit. It stays on Tue, 15 Dec · 8 AM - 10 AM." });
+    expect(inboxNotification(row({ kind: "lab_request", status: "accepted" }))).toBeNull();
+  });
+
+  it("each alert rings once on its own", () => {
+    expect(inboxAlertKey(row({ kind: "lab_request", status: "waiting" }))).toEqual({ orderId: "o1", key: "inbox:r1" });
+  });
 });
 
 describe("doctor consultations", () => {

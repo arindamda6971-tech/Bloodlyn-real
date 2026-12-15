@@ -7,6 +7,8 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import {
+  labMoveRequestNotification,
+  labMoveWithdrawnNotification,
   noCollectorYetNotification,
   orderStatusNotification,
   type OrderNotificationContent,
@@ -15,7 +17,7 @@ import {
 export interface InboxRow {
   id: string;
   order_id: string | null;
-  kind: "status" | "no_collector_yet" | string;
+  kind: "status" | "no_collector_yet" | "lab_request" | string;
   status: string | null;
   data: Record<string, unknown> | null;
   dedupe_key: string;
@@ -54,6 +56,15 @@ export function inboxNotification(row: InboxRow): OrderNotificationContent | nul
   if (row.kind === "no_collector_yet") {
     return noCollectorYetNotification({ lab_name: text(d.lab_name), scheduled_time_slot: text(d.scheduled_time_slot) });
   }
+  if (row.kind === "lab_request") {
+    if (row.status === "waiting") {
+      return labMoveRequestNotification({ lab_name: text(d.lab_name), to_date: text(d.to_date), to_slot: text(d.to_slot) });
+    }
+    if (row.status === "withdrawn") {
+      return labMoveWithdrawnNotification({ lab_name: text(d.lab_name), from_date: text(d.from_date), from_slot: text(d.from_slot) });
+    }
+    return null;
+  }
   if (row.kind === "status") {
     return orderStatusNotification({
       status: row.status,
@@ -68,10 +79,16 @@ export function inboxNotification(row: InboxRow): OrderNotificationContent | nul
   return null;
 }
 
-/** The key the app uses to alert once on this phone, shared with the live order updates. */
+/**
+ * The key the app uses to alert once on this phone, shared with the live order updates:
+ * the status, plus the visit time when the server sends it again for a moved visit (a
+ * collector assigned for the new time).
+ */
 export function inboxAlertKey(row: InboxRow): { orderId: string; key: string } {
   const orderId = row.order_id ?? row.id;
-  return row.kind === "status" && row.status ? { orderId, key: row.status } : { orderId, key: `inbox:${row.id}` };
+  if (row.kind !== "status" || !row.status) return { orderId, key: `inbox:${row.id}` };
+  const prefix = `${orderId}:${row.status}:`;
+  return { orderId, key: row.dedupe_key?.startsWith(prefix) ? row.dedupe_key.slice(orderId.length + 1) : row.status };
 }
 
 /** Marks alerts read on the server too, so it holds on another phone or after reinstalling. */
