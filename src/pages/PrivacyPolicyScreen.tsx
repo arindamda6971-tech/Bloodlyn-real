@@ -64,7 +64,7 @@ const sections = [
     icon: Trash2,
     accent: "text-red-500",
     content:
-      "You can correct your details in Profile. To get a copy of your data or delete your account, choose \"Want to delete account\" in Help & Support or contact the Grievance Officer below. You can withdraw consent at any time.",
+      "You can correct your details in Profile. To get a copy of your data or delete your account, choose \"Want to delete account\" in Help & Support or contact us below. You can withdraw consent at any time.",
   },
 ];
 
@@ -143,10 +143,8 @@ const PrivacyPolicyScreen = () => {
             transition={{ delay: 0}}
             className="p-5 rounded-3xl bg-primary/5 border border-primary/20 text-center"
           >
-            <h3 className="text-sm font-bold text-foreground mb-1">Grievance Officer</h3>
-            <p className="text-xs text-muted-foreground font-medium mb-2">
-              {COMPANY.grievanceOfficers.join(" and ")} · {COMPANY.legalName}
-            </p>
+            <h3 className="text-sm font-bold text-foreground mb-1">Complaints &amp; Contact</h3>
+            <p className="text-xs text-muted-foreground font-medium mb-2">{COMPANY.legalName}</p>
             <p className="text-[11px] text-muted-foreground mb-2">{COMPANY.address}</p>
             <p className="text-xs font-bold text-primary">{COMPANY.email}</p>
             <p className="text-xs font-bold text-primary">{SUPPORT_PHONE_DISPLAY} • Call or WhatsApp</p>

@@ -39,11 +39,11 @@ const doc = (sections: Section[]) => (
   </div>
 );
 
-/** The Grievance Officer section India's IT Rules, DPDP Act and E-Commerce Rules ask for. */
+/** Where to send a complaint (India's IT Rules, DPDP Act and E-Commerce Rules). No officer is named yet: see COMPANY. */
 export const grievanceSection: Section = {
-  h: "Grievance Officer & Contact",
+  h: "Complaints & Contact",
   p: [
-    <>For any complaint or question about your data, a booking or this policy, contact our Grievance Officers: <b>{COMPANY.grievanceOfficers.join(" and ")}</b>.</>,
+    "For any complaint or question about your data, a booking or this policy, contact us:",
     <>{COMPANY.legalName}, {COMPANY.address}.</>,
     <>Email: <b>{COMPANY.email}</b> · Phone and WhatsApp: <b>{SUPPORT_PHONE_DISPLAY}</b> ({SUPPORT_HOURS}). You can also raise a ticket from Help &amp; Support in the app.</>,
     "We acknowledge every complaint within 48 hours and aim to resolve it within 30 days.",
@@ -77,7 +77,7 @@ export const POLICY_CATEGORIES: PolicyCategory[] = [
           "Give correct details for yourself and the people you book for (name, age, gender, phone and address). Wrong details can delay collection or put the wrong name on a report.",
         ]},
         { h: "Bookings", p: [
-          "A booking is a request to the lab you choose. It is confirmed only when the lab accepts it. The lab may decline or cancel a booking (for example if it can't serve your area or time); you will be told and can book the same tests at another lab.",
+          "A booking is a request to the lab you choose. It is confirmed only when the lab accepts it. The lab may decline or cancel a booking (for example if it can't serve your area or time), or suggest another time; you will be told and can accept the new time or book the same tests at another lab.",
           "Prices, preparation (such as fasting) and report times are set by each lab and shown before you book.",
         ]},
         { h: "Payment", p: [
@@ -109,7 +109,7 @@ export const POLICY_CATEGORIES: PolicyCategory[] = [
           "While your account is open. If your account is deleted, your profile, addresses, family members, cart and saved prescriptions are deleted. Booking and report records are kept as long as the law requires for medical and tax records, and are not used for anything else.",
         ]},
         { h: "Your rights", p: [
-          "You can see and correct your details in Profile. You can ask for a copy of your data, a correction, or deletion of your account from Help & Support (\"Want to delete account\") or by contacting the Grievance Officer below. You can withdraw consent at any time; we may then be unable to provide bookings.",
+          "You can see and correct your details in Profile. You can ask for a copy of your data, a correction, or deletion of your account from Help & Support (\"Want to delete account\") or by contacting us (details below). You can withdraw consent at any time; we may then be unable to provide bookings.",
         ]},
         { h: "Security", p: [
           "Data travels over encrypted connections and is stored with access rules so that each account can read only its own records. No system is perfectly secure; if a breach affects you, we will tell you and the authorities as the law requires.",
@@ -137,9 +137,9 @@ export const POLICY_CATEGORIES: PolicyCategory[] = [
     title: "ORDERS & SERVICES",
     policies: [
       page("order-terms", "Order Terms & Conditions", "Rules that apply to every booking", FileText, [
-        { h: "Placing a booking", p: ["Choose the tests, the lab, the patient, the address and a time. Your booking goes to the lab and is confirmed when the lab accepts it."] },
-        { h: "If the lab can't take it", p: ["If the lab declines or cancels, you'll get a message and can book the same tests at another lab in one tap. Nothing is charged."] },
-        { h: "Changing or cancelling", p: ["You can cancel or reschedule from the order screen before the sample is collected. Nothing is charged for a cancelled booking."] },
+        { h: "Placing a booking", p: ["Choose the tests, the lab, the patient, the address and a time that starts at least 30 minutes from now. Your booking goes to the lab and is confirmed when the lab accepts it."] },
+        { h: "If the lab can't take it", p: ["If the lab declines or cancels, you'll get a message and can book the same tests at another lab in one tap. Nothing is charged.", "If the lab can't come at your time, it may suggest another time. You can accept the new time, or cancel for free."] },
+        { h: "Changing or cancelling", p: ["You can cancel or move your booking from the order screen until the lab assigns a sample collector. A booking can be moved once, to the next day the lab has free times. Nothing is charged for a cancelled booking."] },
         { h: "Collection code", p: ["Share your collection code with the sample collector only after your sample is collected. It confirms the collection was done."] },
       ], true),
       page("diagnostic-policy", "Diagnostic Test Policy", "How lab tests are done", Droplet, [
@@ -149,7 +149,7 @@ export const POLICY_CATEGORIES: PolicyCategory[] = [
       ]),
       page("home-sample-policy", "Home Sample Collection Policy", "What to expect at home collection", Truck, [
         { h: "The visit", p: ["A sample collector from your lab comes to your address in the chosen time. You can see their name and call them through the app; your number stays private."] },
-        { h: "If no one comes", p: ["If the collector doesn't come, tell us from the order screen. We tell the lab, and you can book the same tests at another lab."] },
+        { h: "If no one comes", p: ["If no one comes, tap \"Sample collector didn't come?\" on your booking, from 30 minutes after your time ends. The booking is cancelled, nothing is charged, the lab is told, and you can book the same tests at another lab."] },
       ]),
       page("report-policy", "Report & Result Policy", "How you receive your report", FileHeart, [
         { h: "Getting your report", p: ["The lab uploads your report to the app. You'll get a notification and can view or download it in Reports."] },
@@ -163,7 +163,7 @@ export const POLICY_CATEGORIES: PolicyCategory[] = [
       ]),
       page("delivery-service-policy", "Delivery & Service Policy", "Where and when services are available", MapPin, [
         { h: "Service area", p: ["Services are available only at PIN codes served by labs on BloodLyn. The app shows only labs that serve your address."] },
-        { h: "Timings", p: ["Collection times depend on each lab's working hours and free slots, shown when you book."] },
+        { h: "Timings", p: ["Collection times depend on each lab's working hours and free slots, shown when you book. You can book a time until 30 minutes before it starts."] },
       ]),
     ],
   },
@@ -176,7 +176,7 @@ export const POLICY_CATEGORIES: PolicyCategory[] = [
         { h: "What the price includes", p: ["The price shown at checkout includes the lab's test price, any home collection fee and the platform fee. There are no hidden charges."] },
       ], true),
       page("refund-policy", "Refund & Cancellation Policy", "Cancellations and refunds", RefreshCw, [
-        { h: "Cancellations", p: ["You can cancel before your sample is collected. Since nothing is paid in advance, nothing is charged."] },
+        { h: "Cancellations", p: ["You can cancel until the lab assigns a sample collector. Since nothing is paid in advance, nothing is charged."] },
         { h: "Refunds", p: ["If you paid at collection and the test could not be done (for example the lab couldn't process your sample and no repeat was possible), contact Help & Support and we will help you get your money back from the lab."] },
       ], true),
       page("offers-policy", "Offers Policy", "How lab offers work", Tag, [
@@ -200,7 +200,7 @@ export const POLICY_CATEGORIES: PolicyCategory[] = [
         { h: "Signing in", p: ["Sign in with your email and password or with Google. BloodLyn will never ask for your password by phone or message."] },
       ]),
       page("account-deletion-policy", "Account Deletion Policy", "How to delete your BloodLyn account", Trash2, [
-        { h: "How to ask", p: ["Open Help & Support in the app and choose \"Want to delete account\", or email the Grievance Officer below. We will confirm it's you and delete the account within 30 days."] },
+        { h: "How to ask", p: ["Open Help & Support in the app and choose \"Want to delete account\", or email us (details below). We will confirm it's you and delete the account within 30 days."] },
         { h: "What is deleted", p: ["Your profile, addresses, family members, cart and saved prescriptions. Booking and report records are kept only as long as the law requires for medical and tax records."] },
         { h: "Before deletion", p: ["Please finish or cancel any booking that is still waiting for sample collection."] },
       ], true),
