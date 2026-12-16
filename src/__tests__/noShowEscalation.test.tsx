@@ -44,25 +44,40 @@ describe('No-show escalation', () => {
     mount('2099-01-01');
     expect(screen.getByRole('button', { name: /^No$/ })).toBeDisabled();
   });
-  it('reports "No one came on time" with the optional note, submits once and confirms cancellation', async () => {
+  it('reports the reason picked with the optional note, submits once and confirms cancellation', async () => {
     mount();
     fireEvent.click(screen.getByRole('button', { name: /^No$/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Report the lab' }));
-    expect(screen.getByText('No one came on time')).toBeInTheDocument();
+    // A reason must be picked first.
+    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['No one came', 'Came too late', 'Calls not answered', 'Asked me to cancel or rebook', "Couldn't take my sample", 'Other']);
+    expect(screen.getByRole('button', { name: 'Submit report' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: 'No one came' }));
+    expect(screen.getByRole('radio', { name: 'No one came' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('button', { name: 'Submit report' })).toBeEnabled();
     fireEvent.change(screen.getByLabelText(/Anything to add/), { target: { value: 'The collector did not arrive.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Submit report' }));
     await waitFor(() => expect(onConfirmed).toHaveBeenCalledWith('cancelled'));
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
-    expect(mocks.invoke).toHaveBeenCalledWith('report-no-show', { body: { orderId: '12345678-1234-4234-8234-123456789012', comment: 'No one came on time: The collector did not arrive.' } });
+    expect(mocks.invoke).toHaveBeenCalledWith('report-no-show', { body: { orderId: '12345678-1234-4234-8234-123456789012', comment: 'No one came: The collector did not arrive.' } });
     expect(mocks.update).not.toHaveBeenCalled();
   });
   it('can report with the reason alone', async () => {
     mount();
     fireEvent.click(screen.getByRole('button', { name: /^No$/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Report the lab' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Came too late' }));
     fireEvent.click(screen.getByRole('button', { name: 'Submit report' }));
-    await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith('report-no-show', { body: { orderId: '12345678-1234-4234-8234-123456789012', comment: 'No one came on time' } }));
+    await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith('report-no-show', { body: { orderId: '12345678-1234-4234-8234-123456789012', comment: 'Came too late' } }));
+  });
+  it('asks for the reason in the patient\'s own words when Other is picked', async () => {
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: /^No$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Report the lab' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Other' }));
+    expect(screen.getByRole('button', { name: 'Submit report' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Tell us what happened'), { target: { value: 'The collector asked for cash' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit report' }));
+    await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith('report-no-show', { body: { orderId: '12345678-1234-4234-8234-123456789012', comment: 'Other: The collector asked for cash' } }));
   });
   it('waits 30 minutes after the slot: the collector may be a little late', () => {
     vi.setSystemTime(new Date('2020-01-01T02:45:00Z')); // 8:15 AM, the 6–8 AM slot ended 15 minutes ago
@@ -91,9 +106,12 @@ describe('No-show escalation', () => {
     mount();
     fireEvent.click(screen.getByRole('button', { name: /^No$/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Report the lab' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'No one came' }));
     fireEvent.change(screen.getByLabelText(/Anything to add/), { target: { value: 'The collector did not arrive.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Submit report' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Please try again');
+    // The reason stays picked too.
+    expect(screen.getByRole('radio', { name: 'No one came' })).toHaveAttribute('aria-checked', 'true');
     expect(onConfirmed).not.toHaveBeenCalled();
     expect(screen.getByLabelText(/Anything to add/)).toHaveValue('The collector did not arrive.');
   });

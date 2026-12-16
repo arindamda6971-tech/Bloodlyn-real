@@ -737,6 +737,12 @@ export type Database = {
           client_idempotency_key: string | null
           collection_fee: number | null
           consult_rated_at: string | null
+          collector_rated_at: string | null
+          collector_rating: number | null
+          collector_rating_note: string | null
+          lab_rated_at: string | null
+          lab_rating: number | null
+          lab_rating_note: string | null
           consult_rating: number | null
           consult_review: string | null
           coupon_code: string | null
@@ -793,6 +799,12 @@ export type Database = {
           client_idempotency_key?: string | null
           collection_fee?: number | null
           consult_rated_at?: string | null
+          collector_rated_at?: string | null
+          collector_rating?: number | null
+          collector_rating_note?: string | null
+          lab_rated_at?: string | null
+          lab_rating?: number | null
+          lab_rating_note?: string | null
           consult_rating?: number | null
           consult_review?: string | null
           coupon_code?: string | null
@@ -847,6 +859,12 @@ export type Database = {
           client_idempotency_key?: string | null
           collection_fee?: number | null
           consult_rated_at?: string | null
+          collector_rated_at?: string | null
+          collector_rating?: number | null
+          collector_rating_note?: string | null
+          lab_rated_at?: string | null
+          lab_rating?: number | null
+          lab_rating_note?: string | null
           consult_rating?: number | null
           consult_review?: string | null
           coupon_code?: string | null

@@ -13,11 +13,26 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { canReportMissedVisit, missedVisitReportOpensAt, MISSED_VISIT_GRACE_MINUTES } from "@/lib/lab-slots";
 
-/** The one reason a missed visit is reported for: the lab and Admin see it as written. */
-export const MISSED_VISIT_REASON = "No one came on time";
+/** What the patient can pick when reporting the lab; the lab and Admin see it as written. */
+export function missedVisitReasons(serviceType: "blood" | "vitals" = "blood"): string[] {
+  return [
+    "No one came",
+    "Came too late",
+    "Calls not answered",
+    "Asked me to cancel or rebook",
+    serviceType === "vitals" ? "Couldn't do the check" : "Couldn't take my sample",
+  ];
+}
 
-/** "No one came on time", plus the patient's note when they add one. */
-export const missedVisitComment = (note: string) => (note.trim() ? `${MISSED_VISIT_REASON}: ${note.trim()}` : MISSED_VISIT_REASON);
+/** Picked last, with the patient's own words required. */
+export const OTHER_REASON = "Other";
+
+/** "Came too late: waited the whole slot". For Other, the patient's words are the reason. */
+export function missedVisitComment(reason: string, note: string): string {
+  const words = note.trim();
+  if (reason === OTHER_REASON) return `${OTHER_REASON}: ${words}`;
+  return words ? `${reason}: ${words}` : reason;
+}
 import { Textarea } from "@/components/ui/textarea";
 import { PartnerCallButton } from "@/components/orders/PartnerCallButton";
 
@@ -60,6 +75,7 @@ const CollectionConfirmPrompt = ({
   const [missed, setMissed] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [comment, setComment] = useState("");
+  const [reason, setReason] = useState<string | null>(null);
   const [reporting, setReporting] = useState(false);
   const reportLock = useRef(false);
   const [now, setNow] = useState(() => new Date());
@@ -76,6 +92,8 @@ const CollectionConfirmPrompt = ({
   const collectorSaidLate = !Number.isNaN(lateAt) && opensAt === lateAt;
   const opensAtText = opensAt === null ? "" : reportOpensText(opensAt, now);
   const hasPartner = !!partnerName?.trim();
+  // A reason must be picked; "Other" needs the patient's own words (the server wants 3+ characters).
+  const reasonReady = !!reason && (reason !== OTHER_REASON || comment.trim().length >= 3);
 
   // The collection code, made when the lab assigned the partner (blood collections only).
   // A new partner gets a new code, so it's read again when the partner changes.
@@ -105,12 +123,12 @@ const CollectionConfirmPrompt = ({
   }, [orderId, serviceType, hasPartner, partnerName]);
 
   const report = async () => {
-    if (reportLock.current || !canReportMissed) return;
+    if (reportLock.current || !canReportMissed || !reasonReady) return;
     reportLock.current = true;
     setReporting(true);
     setErrorMessage("");
     try {
-      const { data, error } = await supabase.functions.invoke("report-no-show", { body: { orderId, comment: missedVisitComment(comment) } });
+      const { data, error } = await supabase.functions.invoke("report-no-show", { body: { orderId, comment: missedVisitComment(reason!, comment) } });
       if (error || !data?.success) {
         let message = data?.error || "Could not report your order. Please try again.";
         const response = (error as unknown as { context?: Response })?.context;
@@ -366,13 +384,37 @@ const CollectionConfirmPrompt = ({
             </DialogDescription>
           </DialogHeader>
           <div>
-            <p className="text-sm font-medium">Reason</p>
-            <p className="mt-1.5 flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm font-semibold text-destructive">
-              <Check className="h-4 w-4" aria-hidden /> {MISSED_VISIT_REASON}
-            </p>
+            <p id={`no-show-reason-${orderId}`} className="text-sm font-medium">What happened?</p>
+            <div role="radiogroup" aria-labelledby={`no-show-reason-${orderId}`} className="mt-2 flex flex-wrap gap-1.5">
+              {[...missedVisitReasons(serviceType), OTHER_REASON].map((r) => {
+                const on = reason === r;
+                return (
+                  <button
+                    key={r}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    disabled={reporting}
+                    onClick={() => setReason(r)}
+                    className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                      on ? "border-destructive bg-destructive/10 text-destructive" : "border-border bg-card text-foreground"
+                    }`}
+                  >
+                    {on && <Check className="h-3.5 w-3.5" aria-hidden />}
+                    {r}
+                  </button>
+                );
+              })}
+            </div>
           </div>
           <label htmlFor={`no-show-comment-${orderId}`} className="text-sm font-medium">
-            Anything to add? <span className="font-normal text-muted-foreground">(optional)</span>
+            {reason === OTHER_REASON ? (
+              "Tell us what happened"
+            ) : (
+              <>
+                Anything to add? <span className="font-normal text-muted-foreground">(optional)</span>
+              </>
+            )}
           </label>
           <Textarea
             id={`no-show-comment-${orderId}`}
@@ -380,7 +422,7 @@ const CollectionConfirmPrompt = ({
             onChange={(event) => setComment(event.target.value)}
             maxLength={900}
             disabled={reporting}
-            placeholder="For example: I waited at home the whole slot"
+            placeholder={reason === OTHER_REASON ? "Write the reason here" : "For example: I waited at home the whole slot"}
             className="min-h-[80px] rounded-xl"
           />
           {errorMessage && <p role="alert" className="text-sm text-destructive">{errorMessage}</p>}
@@ -391,7 +433,7 @@ const CollectionConfirmPrompt = ({
             <Button
               variant="destructive"
               className="h-11 rounded-xl sm:h-10"
-              disabled={reporting || !canReportMissed}
+              disabled={reporting || !canReportMissed || !reasonReady}
               onClick={report}
             >
               {reporting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

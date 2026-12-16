@@ -1,6 +1,7 @@
 # Project architecture rules
 
 - Doctor-rating saves must return the saved rating before showing success and updating the order cache, because an update affecting no rows is not proof of persistence.
+- A finished lab or BP/ECG booking is rated once on Order Details (lab, then the collector who came, by name): `orders.lab_rating` / `collector_rating` with a note only for 1-2 stars, guarded by `guard_order_ratings` (once, finished, not a doctor order, collector only when one was assigned; the time is the database's). `record_order_rating` recalculates `diagnostic_centers.rating` / `reviews_count` from real ratings only (0 and 0 show "New"; never NULL, as lab lists sort by rating) and tells the lab portal through `lab_alert_outbox` kind `rated`, because typed-in stars misled patients.
 
 - Keep the cached Home viewport on one stable compositor layer, pause its CSS animations while inactive or transitioning, and skip offscreen section painting; preserve visibility before paint so Home navigation does not flash or rasterize every card during a slide.
 

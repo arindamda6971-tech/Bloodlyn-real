@@ -41,6 +41,8 @@ import { canPatientChangeBooking, hasUsedReschedule } from "@/lib/booking-change
 import { syncCollectionCheckReminder } from "@/lib/collection-check-reminder";
 import CollectionConfirmPrompt from "@/components/orders/CollectionConfirmPrompt";
 import { PartnerCallButton } from "@/components/orders/PartnerCallButton";
+import OrderRatingCard from "@/components/orders/OrderRatingCard";
+import { isFinishedForRating } from "@/lib/order-ratings";
 
 import { useOrderDetails, OrderData, OrderItem } from "@/hooks/useOrderDetails";
 import { useQueryClient } from "@tanstack/react-query";
@@ -707,6 +709,24 @@ const TrackingScreen = () => {
             </div>
           )}
         </section>
+
+        {/* Finished: the patient rates the lab and the person who came. */}
+        {!isCancelled && !isDoctorConsultation && isReportReady && isFinishedForRating(order.status) && (
+          <OrderRatingCard
+            orderId={order.id}
+            labName={order.lab_name}
+            collectorName={order.delivery_partner_name}
+            isVitals={isVitalsOrder}
+            labRating={order.lab_rating}
+            collectorRating={order.collector_rating}
+            onSaved={(saved) => {
+              queryClient.setQueriesData<{ order: OrderData }>({ queryKey: ["order", order.id] }, (cached) =>
+                cached ? { ...cached, order: { ...cached.order, ...saved } } : cached,
+              );
+              queryClient.invalidateQueries({ queryKey: ["orders"] });
+            }}
+          />
+        )}
 
         {/* Help & changes */}
         <section className="rounded-2xl border border-border/60 bg-card shadow-sm divide-y divide-border/60 overflow-hidden">

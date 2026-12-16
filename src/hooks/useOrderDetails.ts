@@ -56,6 +56,11 @@ export interface OrderData {
   /** Doctor consultations: the patient's 1-5 rating once it is finished. */
   consult_rating?: number | null;
   consult_review?: string | null;
+  /** Lab tests and BP/ECG: the patient's 1-5 stars for the lab and the collector, once finished. */
+  lab_rating?: number | null;
+  lab_rating_note?: string | null;
+  collector_rating?: number | null;
+  collector_rating_note?: string | null;
 }
 
 export interface OrderItem {

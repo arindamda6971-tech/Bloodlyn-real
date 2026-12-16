@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { canReportMissedVisit, missedVisitReportOpensAt } from "@/lib/lab-slots";
 import { isLabClosed, isLabPaused, rankByReliability } from "@/lib/lab-reliability";
-import { missedVisitComment, MISSED_VISIT_REASON } from "@/components/orders/CollectionConfirmPrompt";
+import { missedVisitComment, missedVisitReasons, OTHER_REASON } from "@/components/orders/CollectionConfirmPrompt";
 
 // Missed visits: reported with one clear reason from 30 minutes after the slot; 3 in 7 days
 // pause the lab (Closed), and labs with missed visits rank lower.
@@ -22,10 +22,13 @@ describe("missed visits", () => {
     expect(canReportMissedVisit(null, null, null, new Date("2026-11-20T04:00:00Z"))).toBe(true);
   });
 
-  it("always reports the same reason, with the patient's note when given", () => {
-    expect(MISSED_VISIT_REASON).toBe("No one came on time");
-    expect(missedVisitComment("")).toBe("No one came on time");
-    expect(missedVisitComment("  waited all slot ")).toBe("No one came on time: waited all slot");
+  it("reports the reason the patient picked, with their note when given", () => {
+    expect(missedVisitReasons()).toEqual(["No one came", "Came too late", "Calls not answered", "Asked me to cancel or rebook", "Couldn't take my sample"]);
+    expect(missedVisitReasons("vitals")).toContain("Couldn't do the check");
+    expect(missedVisitComment("Came too late", "")).toBe("Came too late");
+    expect(missedVisitComment("No one came", "  waited all slot ")).toBe("No one came: waited all slot");
+    // Other: the patient's own words are the reason.
+    expect(missedVisitComment(OTHER_REASON, " The collector asked for cash ")).toBe("Other: The collector asked for cash");
   });
 
   it("treats a paused lab as Closed until the pause ends", () => {
