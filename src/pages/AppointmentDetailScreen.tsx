@@ -48,6 +48,8 @@ import { consultInfo, consultProgress, consultStatus, longWaitMinutes, waitedFor
 import { doctorName } from "@/lib/doctor-finder";
 import { callEnded, meetInstallUrl, meetLinkOf, openMeet } from "@/lib/meet";
 import { consultAtOf, consultWhen, istTimeLabel, joinableLink, joinOpensAt } from "@/lib/consult-time";
+import { useMyReports } from "@/hooks/useMyReports";
+import { formatTestsLabel } from "@/lib/format-tests";
 import { prescriptionOf } from "@/lib/prescription";
 
 const STATUS = {
@@ -119,6 +121,9 @@ const AppointmentDetailScreen = () => {
   const [stars, setStars] = useState(0);
   const [review, setReview] = useState("");
   const [rating, setRating] = useState(false);
+  // The lab reports the patient let the doctor open with this booking, by name.
+  const sharedIds = data?.order?.shared_report_ids ?? [];
+  const { data: myReports } = useMyReports(sharedIds.length > 0);
 
   if (isLoading) {
     return (
@@ -171,7 +176,7 @@ const AppointmentDetailScreen = () => {
   const longWait = longWaitMinutes(order, now);
   const rx = prescriptionOf(order);
   const steps = consultProgress(order, info.mode);
-  const justBooked = params.get("booked") === "1" && status === "upcoming" && !link && consultAt === null && !ended;
+  const justBooked = params.get("booked") === "1" && status === "upcoming" && !link && !ended;
   const you = patient === "Self" ? "you" : patient;
   const day = order.scheduled_date ? new Date(order.scheduled_date) : null;
   const isToday = day ? format(day, "yyyy-MM-dd") === format(new Date(), "yyyy-MM-dd") : false;
@@ -264,7 +269,9 @@ const AppointmentDetailScreen = () => {
               <p className="text-base font-black leading-tight">Booking confirmed</p>
               <p className="mt-0.5 text-[13px] leading-snug text-white/90">
                 {online
-                  ? `${doctor} will set a time for ${you === "you" ? "your" : `${you}'s`} consultation soon. Nothing to pay now.`
+                  ? consultAt !== null
+                    ? `${doctor} will see ${you} ${consultWhen(consultAt, now.getTime())} on Google Meet. Nothing to pay now.`
+                    : `${doctor} will set a time for ${you === "you" ? "your" : `${you}'s`} consultation soon. Nothing to pay now.`
                   : `See ${doctor} ${dayText}. Pay the fee at the clinic.`}
               </p>
             </div>
@@ -313,7 +320,11 @@ const AppointmentDetailScreen = () => {
                   </span>
                   <p className="min-w-0 text-xs leading-snug text-foreground">
                     <span className="block text-[15px] font-extrabold">{consultWhen(consultAt, now.getTime())}</span>
-                    Join opens at {istTimeLabel(joinOpensAt(consultAt))}. Your phone reminds you then.
+                    {link
+                      ? `Join opens at ${istTimeLabel(joinOpensAt(consultAt))}. Your phone reminds you then.`
+                      : now.getTime() < joinOpensAt(consultAt)
+                        ? `${doctor} sends the Google Meet link before then. Your phone reminds you at ${istTimeLabel(joinOpensAt(consultAt))}.`
+                        : `Waiting for ${doctor} to send the Google Meet link. It shows here as soon as it comes.`}
                   </p>
                 </div>
               ) : (
@@ -413,6 +424,18 @@ const AppointmentDetailScreen = () => {
             <div className="py-3.5">
               <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><FileText className="h-3.5 w-3.5" /> What you told the doctor</p>
               <p className="mt-1 text-sm leading-snug text-foreground">{notes}</p>
+            </div>
+          )}
+          {sharedIds.length > 0 && (
+            <div className="py-3.5">
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><FileText className="h-3.5 w-3.5" /> Reports the doctor can open</p>
+              <p className="mt-1 text-sm leading-snug text-foreground">
+                {sharedIds
+                  .map((reportId) => myReports?.find((r) => r.id === reportId))
+                  .filter((r): r is NonNullable<typeof r> => !!r)
+                  .map((r) => formatTestsLabel(r.test_name, "Lab report"))
+                  .join(", ") || `${sharedIds.length} lab report${sharedIds.length === 1 ? "" : "s"}`}
+              </p>
             </div>
           )}
           <div className="py-3.5">

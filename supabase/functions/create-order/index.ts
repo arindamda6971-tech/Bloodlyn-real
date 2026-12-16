@@ -9,6 +9,7 @@ import { bookingCharges } from "../_shared/order-charges.ts";
 import { PAYMENT_DUE } from "../_shared/payment-status.ts";
 import { MAX_VISIT_PEOPLE, splitVisitCharges } from "../_shared/visit.ts";
 import { slotNoticeProblem } from "../_shared/booking-window.ts";
+import { MAX_SHARED_REPORTS, pickedConsultAt, sharedReportsFrom, type SharedReport } from "../_shared/consultBooking.ts";
 
 /** A cart item id that is a database row's own id (tests, test_packages, products), not a made-up one. */
 const PLAIN_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -67,6 +68,8 @@ interface CreateOrderRequest {
   labName?: string | null;
   vendorId?: string | null;
   prescriptionUrl?: string | null;
+  /** Doctor bookings: the patient's lab orders whose reports the doctor may see. */
+  sharedReportIds?: string[];
   patients?: VisitPatient[];
 }
 
@@ -188,6 +191,8 @@ Deno.serve(async (req) => {
       labName: z.string().max(200).nullable().optional(),
       vendorId: z.string().uuid().nullable().optional(),
       prescriptionUrl: z.string().url().max(2000).nullable().optional(),
+      // Doctor bookings: the patient's own lab orders whose reports go to the doctor.
+      sharedReportIds: z.array(z.string().uuid()).max(MAX_SHARED_REPORTS).optional(),
       // Two or more people on one home visit; absent for an ordinary one-person booking.
       patients: z.array(VisitPatientSchema).min(2).max(MAX_VISIT_PEOPLE).optional(),
     });
@@ -590,6 +595,8 @@ Deno.serve(async (req) => {
     // The same flat platform fee is charged on doctor consultations as on lab tests; the
     // collection fee is for lab tests only (_shared/order-charges.ts).
     const isDoctorOnly = cartItems.length > 0 && cartItems.every((item) => item.id.startsWith("doc-"));
+    // A doctor booking at a time the patient picked ("10:30 AM"); null for "as soon as possible".
+    const pickedAt = isDoctorOnly ? pickedConsultAt(scheduledDate, scheduledTimeSlot) : null;
     try {
       const adminKey = Deno.env.get("ADMIN_SUPABASE_PUBLISHABLE_KEY");
       if (adminKey) {
@@ -825,8 +832,8 @@ Deno.serve(async (req) => {
         /^doc-(video-|audio-)?[0-9a-zA-Z_-]+/.test(i.id)
       );
       if (doctorItem) {
-        // The doctor's ring only reaches the patient while BloodLyn is open; with the app
-        // closed, the doctor phones. A consultation can't be booked without a number.
+        // The doctor phones this number if they can't reach the patient on Google Meet.
+        // A consultation can't be booked without one.
         if (!indianMobile(patientPhone)) {
           return new Response(
             JSON.stringify({
@@ -910,8 +917,30 @@ Deno.serve(async (req) => {
               if (!countError && (bookedThatDay ?? 0) >= dailyLimit) {
                 return new Response(
                   JSON.stringify({
-                    error: "This doctor is fully booked for today. Please try another doctor or book tomorrow.",
+                    error: scheduledDate === indiaToday()
+                      ? "This doctor is fully booked for today. Please pick another day or another doctor."
+                      : "This doctor is fully booked on that day. Please pick another day or another doctor.",
                     code: "doctor_fully_booked",
+                  }),
+                  { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+                );
+              }
+            }
+
+            // A picked time must still be one of the doctor's free times: inside their
+            // Consultation Slots, not too soon, and not taken since the screen showed it.
+            // A time taken a moment later is refused by the Partner side as well.
+            if (pickedAt && scheduledTimeSlot) {
+              const slotRes = await fetch(
+                `https://wkhwuzsiehrcvlxfeytf.supabase.co/functions/v1/doctor-directory?slots_for=${encodeURIComponent(doctorIdRaw)}&date=${encodeURIComponent(scheduledDate ?? "")}`,
+                { headers: { "x-webhook-secret": partnerSecret } },
+              );
+              const free = slotRes.ok ? (await slotRes.json().catch(() => null))?.slots : null;
+              if (Array.isArray(free) && !free.includes(scheduledTimeSlot.trim())) {
+                return new Response(
+                  JSON.stringify({
+                    error: "That time has just been taken. Please pick another time.",
+                    code: "slot_taken",
                   }),
                   { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
                 );
@@ -1239,6 +1268,25 @@ Deno.serve(async (req) => {
       return json(response);
     }
 
+    // The lab reports the patient chose to show the doctor: only their own, with a file.
+    let sharedReports: SharedReport[] = [];
+    if (isDoctorOnly && body.sharedReportIds?.length) {
+      const { data: reportRows, error: reportError } = await adminClient
+        .from("orders")
+        .select("id, test_name, lab_name, updated_at, report_url")
+        .eq("user_id", userId)
+        .in("id", body.sharedReportIds.slice(0, MAX_SHARED_REPORTS))
+        .not("report_url", "is", null);
+      if (reportError) {
+        console.error("Couldn't read the reports to share:", reportError);
+        return new Response(
+          JSON.stringify({ error: "Couldn't attach your reports just now. Please try again.", code: "reports_unavailable" }),
+          { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+      sharedReports = sharedReportsFrom(reportRows, body.sharedReportIds);
+    }
+
     // Create order through an advisory-lock transaction. Concurrent requests
     // for the same vendor/date/normalized slot are serialized in PostgreSQL.
 
@@ -1263,6 +1311,10 @@ Deno.serve(async (req) => {
         lab_name: labName || cartItems[0]?.labName || null,
         test_name: cartItems.map(item => item.name).join(" | "),
         client_idempotency_key: idempotencyKey || null,
+        // A doctor booking at a picked time has its time from the start (only the server
+        // may set it): the booking shows it and the phone reminds the patient.
+        ...(pickedAt ? { consult_at: pickedAt } : {}),
+        ...(sharedReports.length ? { shared_report_ids: sharedReports.map((r) => r.id) } : {}),
       };
     // Lab orders go through the collection-slot capacity check in the database. A doctor
     // booking has no collection slot ("As soon as possible" / "Any time that day"), so it
@@ -1430,6 +1482,11 @@ Deno.serve(async (req) => {
           // from doctors, as it does from labs.
           fee: charges.doctorFee,
           symptoms: reason || specialInstructions,
+          // A picked time is the consultation's time from the start: the doctor only adds
+          // the Google Meet link (and can still change the time).
+          ...(pickedAt ? { consult_at: pickedAt } : {}),
+          // Reports the patient chose to show the doctor for this consultation.
+          ...(sharedReports.length ? { shared_reports: sharedReports } : {}),
         };
 
         // Awaited, and tried again on failure: Supabase ends a function once it has
@@ -1464,13 +1521,18 @@ Deno.serve(async (req) => {
           .eq("id", orderData.id);
       }
       const notApproved = doctorDeliveryFailure.refused && doctorDeliveryFailure.code === "vendor_not_approved";
+      // Another patient took the same time a moment earlier (the Partner side keeps one
+      // booking per doctor and time).
+      const slotTaken = doctorDeliveryFailure.refused && doctorDeliveryFailure.code === "slot_taken";
       return new Response(
         JSON.stringify(
           notApproved
             ? { error: "This doctor is no longer available for booking.", code: "vendor_not_approved" }
-            : { error: "We couldn't reach the doctor just now, so nothing was booked. Please try again.", code: "doctor_unreachable" },
+            : slotTaken
+              ? { error: "That time has just been taken. Please pick another time.", code: "slot_taken" }
+              : { error: "We couldn't reach the doctor just now, so nothing was booked. Please try again.", code: "doctor_unreachable" },
         ),
-        { status: notApproved ? 409 : 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        { status: notApproved || slotTaken ? 409 : 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
 

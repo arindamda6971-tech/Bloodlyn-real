@@ -63,8 +63,9 @@ describe("Consult a doctor page", () => {
     expect(within(gp).getByRole("button", { name: "Book" })).toBeEnabled();
 
     const full = cards().find((c) => within(c).queryByText("Dr Sourav Ghosh"))!;
-    expect(within(full).getByText("Fully booked for today")).toBeInTheDocument();
-    expect(within(full).getByRole("button", { name: "Book" })).toBeDisabled();
+    // Full today, but a later day can still be booked.
+    expect(within(full).getByText("Full today · book another day")).toBeInTheDocument();
+    expect(within(full).getByRole("button", { name: "Book" })).toBeEnabled();
   });
 
   it("filters by the specialty tapped, and offers a General Physician when a specialty has nobody", () => {

@@ -1,0 +1,66 @@
+// How a patient books a doctor's time (the owner, 16 Dec 2026). The patient either picks
+// one of the doctor's free times ("10:30 AM", served by the Partner doctor-directory from
+// the doctor's Consultation Slots) or asks for today "as soon as possible", and the doctor
+// then sets the time. Used by create-order and the booking screen, so both read a picked
+// time the same way.
+
+/** The booking for today with no time picked: the doctor sets one with the Meet link. */
+export const AS_SOON_AS_POSSIBLE = "As soon as possible";
+
+/** At most this many of the patient's lab reports go to the doctor with one booking. */
+export const MAX_SHARED_REPORTS = 5;
+
+/** A free time as the Partner doctor-directory labels it (slots.ts slotLabel): "10:30 AM". */
+const CLOCK = /^(\d{1,2}):(\d{2}) (AM|PM)$/;
+
+/**
+ * The moment a picked time stands for, in India time ("2026-12-18T10:30:00+05:30"), or
+ * null when `slot` isn't a picked time (as soon as possible, or an older app's wording).
+ */
+export function pickedConsultAt(date: string | null | undefined, slot: string | null | undefined): string | null {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !slot) return null;
+  const m = slot.trim().match(CLOCK);
+  if (!m) return null;
+  let hour = Number(m[1]);
+  const minute = Number(m[2]);
+  if (hour < 1 || hour > 12 || minute > 59) return null;
+  if (m[3] === "PM" && hour < 12) hour += 12;
+  if (m[3] === "AM" && hour === 12) hour = 0;
+  return `${date}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00+05:30`;
+}
+
+export interface SharedReport {
+  /** The patient's lab order the report belongs to. */
+  id: string;
+  title: string;
+  lab: string | null;
+  /** When the lab sent it (ISO). */
+  date: string | null;
+  url: string;
+}
+
+interface ReportRow {
+  id: string;
+  test_name?: string | null;
+  lab_name?: string | null;
+  updated_at?: string | null;
+  report_url?: string | null;
+}
+
+/** The reports a booking sends the doctor: the patient's own, with a file, at most five. */
+export function sharedReportsFrom(rows: ReportRow[] | null | undefined, wanted: string[]): SharedReport[] {
+  const order = [...new Set(wanted)].slice(0, MAX_SHARED_REPORTS);
+  const byId = new Map((rows ?? []).map((r) => [r.id, r]));
+  return order.flatMap((id) => {
+    const row = byId.get(id);
+    const url = row?.report_url?.trim() ?? "";
+    if (!row || !/^https:\/\//.test(url)) return [];
+    return [{
+      id,
+      title: (row.test_name || "Lab report").slice(0, 200),
+      lab: row.lab_name ? row.lab_name.slice(0, 120) : null,
+      date: row.updated_at ?? null,
+      url,
+    }];
+  });
+}

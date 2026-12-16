@@ -76,7 +76,7 @@ export function DoctorListCard({ doctor, onOpen, onBook }: Props) {
         <div className="min-w-0 flex-1">
           {full ? (
             <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-amber-700 dark:text-amber-400">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden /> Fully booked for today
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden /> Full today · book another day
             </p>
           ) : (
             <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-emerald-700 dark:text-emerald-400">
@@ -99,7 +99,6 @@ export function DoctorListCard({ doctor, onOpen, onBook }: Props) {
         <button
           type="button"
           onClick={onBook}
-          disabled={full}
           className="h-10 shrink-0 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/30 transition-transform active:scale-[0.97] disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none"
         >
           Book

@@ -6,8 +6,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { indianMobile } from "../../supabase/functions/_shared/phone";
 
-// A doctor consultation needs a number the doctor can phone: the in-app ring only reaches
-// the patient while BloodLyn is open.
+// A doctor consultation needs a number the doctor can phone if they can't reach the
+// patient on Google Meet.
 
 const h = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -30,6 +30,7 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 vi.mock("@/hooks/usePlatformFee", () => ({ usePlatformFeeFlat: () => 0 }));
+vi.mock("@/hooks/useMyReports", () => ({ useMyReports: () => ({ data: [] }) }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "patient-1" } }) }));
 vi.mock("@/components/layout/MobileLayout", () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
@@ -91,7 +92,7 @@ describe("the phone number for the doctor", () => {
     expect(phoneBox().value).toBe("");
     fireEvent.click(screen.getByText("Confirm booking"));
     expect(await screen.findByText("Enter a 10-digit mobile number.")).toBeInTheDocument();
-    expect(h.invoke).not.toHaveBeenCalled();
+    expect(h.invoke.mock.calls.filter(([name]) => name === "create-order")).toHaveLength(0);
   });
 
   it("books with the number typed, and keeps it on the profile for next time", async () => {

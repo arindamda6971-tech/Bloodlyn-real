@@ -104,14 +104,15 @@ export const LONG_WAIT_MINUTES = 60;
 /**
  * How many minutes the patient has waited for the doctor's call, once that is
  * LONG_WAIT_MINUTES or more; otherwise null. Only for a consultation still waiting today:
- * not cancelled, finished or past its day, and the doctor hasn't set a time yet.
+ * not cancelled, finished or past its day, and there is no time yet (neither set by the
+ * doctor nor picked by the patient when booking).
  */
 export function longWaitMinutes(
-  order: { status?: string | null; scheduled_date?: string | null; created_at?: string | null; call_status?: string | null; meet_link?: string | null },
+  order: { status?: string | null; scheduled_date?: string | null; created_at?: string | null; call_status?: string | null; meet_link?: string | null; consult_at?: string | null },
   now = new Date(),
 ): number | null {
   if (consultStatus(order.status, order.scheduled_date, now) !== "upcoming") return null;
-  if (order.call_status || order.meet_link) return null;
+  if (order.call_status || order.meet_link || order.consult_at) return null;
   const booked = order.created_at ? Date.parse(order.created_at) : NaN;
   if (!Number.isFinite(booked)) return null;
   const minutes = Math.floor((now.getTime() - booked) / 60_000);

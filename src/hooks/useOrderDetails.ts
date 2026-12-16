@@ -49,6 +49,8 @@ export interface OrderData {
   call_status?: string | null;
   /** Doctor consultations: the time the doctor set (lib/consult-time). */
   consult_at?: string | null;
+  /** Doctor bookings: the patient's lab orders whose reports the doctor may open. */
+  shared_report_ids?: string[] | null;
   /** Doctor consultations: the digital prescription (see lib/prescription.ts). */
   prescription?: unknown;
   cancellation_reason?: string | null;

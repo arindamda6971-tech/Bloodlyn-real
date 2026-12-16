@@ -1,7 +1,7 @@
 import { formatRupees } from "@/lib/booking-format";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ChevronDown, Heart, Loader2, Plus, ShieldCheck, User, Wallet, Zap } from "lucide-react";
+import { CalendarClock, Check, ChevronDown, FileText, Heart, Loader2, Plus, ShieldCheck, User, Wallet, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import MobileLayout from "@/components/layout/MobileLayout";
@@ -17,8 +17,13 @@ import { useFamilyMembers, type FamilyMember } from "@/hooks/useFamilyMembers";
 import { useSelfPatient, type PatientDetails } from "@/hooks/useSelfPatient";
 import type { Doctor } from "@/types/consultation";
 import { doctorCartId } from "@/lib/doctor-directory";
-import { bookingDays, bookingReason, bookingWhen } from "@/lib/doctor-booking";
+import { DAY_PARTS, bookingDayText, bookingDays, bookingReason, slotGroups, type DayPart } from "@/lib/doctor-booking";
 import { indianMobile } from "../../supabase/functions/_shared/phone";
+import { AS_SOON_AS_POSSIBLE, MAX_SHARED_REPORTS } from "../../supabase/functions/_shared/consultBooking";
+import { useDoctorSlots } from "@/hooks/useDoctorSlots";
+import { useMyReports } from "@/hooks/useMyReports";
+import { hasReport } from "@/lib/report-list";
+import { formatTestsLabel } from "@/lib/format-tests";
 import { doctorName, problemsFor, specialtyByKey, specialtyOf, type ConsultType } from "@/lib/doctor-finder";
 import { sanitizeBloodPressure, sanitizeBloodSugar } from "@/utils/inputSanitizers";
 import { MODES, feeOf } from "@/components/doctors/consultModes";
@@ -35,10 +40,18 @@ export interface BookDoctorState {
 
 const CALL_NAME = { video: "Video Call", audio: "Audio Call" } as const;
 
+/** "12 Dec 2026": when the lab sent a report. */
+const reportDay = (iso: string) => {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+};
+
 /**
- * Booking a doctor on one page: who it's for, which day, and briefly what's wrong (the
- * rest is said on the call). Patients book a day: today or one of the next two days. The
- * doctor then sets the time and sends the Google Meet link. Paid after the consultation.
+ * Booking a doctor on one page: who it's for, when, briefly what's wrong (the rest is said
+ * on the call) and, if they like, which of their BloodLyn lab reports the doctor may open.
+ * The patient picks one of the doctor's free times today or in the next six days, or asks
+ * for today "as soon as possible", and the doctor then sets the time. Either way the
+ * doctor sends the Google Meet link. Paid after the consultation.
  */
 const BookDoctorScreen = () => {
   const navigate = useNavigate();
@@ -48,8 +61,30 @@ const BookDoctorScreen = () => {
   const self = useSelfPatient();
   const { members, addMember } = useFamilyMembers();
 
-  // A consultation is for a day: the doctor then sets the time and sends the Meet link.
-  const date = useMemo(() => bookingDays()[0].date, []);
+  // Today and the next six days. A doctor full today can still be booked on a later day.
+  const days = useMemo(() => bookingDays(), []);
+  const fullToday = !!state?.doctor?.fullToday;
+  const [day, setDay] = useState(() => (fullToday ? days[1].date : days[0].date));
+  // null: today, as soon as possible (the doctor sets the time); else the time picked.
+  const [slot, setSlot] = useState<string | null>(null);
+  const [part, setPart] = useState<DayPart | null>(null);
+  const slotsQuery = useDoctorSlots(state?.doctor ? String(state.doctor.id) : undefined, day);
+  const freeSlots = useMemo(() => slotsQuery.data ?? [], [slotsQuery.data]);
+  const groups = useMemo(() => slotGroups(freeSlots), [freeSlots]);
+  // A time someone else took while this screen was open drops out of the list.
+  useEffect(() => {
+    if (slot && slotsQuery.data && !slotsQuery.data.includes(slot)) setSlot(null);
+  }, [slot, slotsQuery.data]);
+  const pickDay = (date: string) => {
+    setDay(date);
+    setSlot(null);
+    setPart(null);
+  };
+  // The patient's lab reports they may let the doctor open (lib: same list as My Reports).
+  const { data: myReports } = useMyReports();
+  const reports = useMemo(() => (myReports ?? []).filter(hasReport), [myReports]);
+  const [shared, setShared] = useState<string[]>([]);
+  const [allReports, setAllReports] = useState(false);
   const [type, setType] = useState<BookDoctorState["type"]>(state?.type ?? "video");
   const [who, setWho] = useState<string>("self");
   // The number the doctor phones if BloodLyn is closed when they call: the person's own,
@@ -84,8 +119,13 @@ const BookDoctorScreen = () => {
   const total = fee + platformFee;
   const specialty = specialtyByKey(state.specialty) ?? specialtyOf(doctor);
   const suggestions = problemsFor(state.specialty, doctor);
-  const isToday = true;
-  const dayText = "today";
+  const dayInfo = days.find((d) => d.date === day) ?? days[0];
+  const isToday = day === days[0].date;
+  const asap = isToday && !fullToday && slot === null;
+  const ready = asap || slot !== null;
+  const dayWord = isToday || dayInfo.top === "Tomorrow" ? dayInfo.top.toLowerCase() : bookingDayText(dayInfo);
+  const shownPart: DayPart = part && groups[part].length ? part : DAY_PARTS.find((p) => groups[p.key].length > 0)?.key ?? "morning";
+  const whenText = slot ? `${bookingDayText(dayInfo)}, ${slot}` : asap ? "Today, as soon as possible" : "Pick a time";
 
   const selfPatient: PatientDetails = state.patient ?? self ?? { name: "Me", age: "", gender: "", phone: "" };
   const member = who === "self" ? null : members.find((m) => m.id === who) ?? null;
@@ -96,7 +136,17 @@ const BookDoctorScreen = () => {
   const phoneText = typedPhone ?? savedPhone;
   const contactPhone = indianMobile(phoneText);
 
-  const whatHappens = `${doctorName(doctor.name)} will set a time for your consultation soon. You'll get a notification, and you join on Google Meet at that time.`;
+  const whatHappens = slot
+    ? `Your consultation is ${isToday || dayInfo.top === "Tomorrow" ? dayWord : `on ${dayWord}`} at ${slot}. ${doctorName(doctor.name)} sends the Google Meet link before then, and your phone reminds you 10 minutes before.`
+    : asap
+      ? `${doctorName(doctor.name)} will set a time for your consultation soon. You'll get a notification, and you join on Google Meet at that time.`
+      : "Pick a time that suits you.";
+
+  const toggleReport = (reportId: string) =>
+    setShared((list) =>
+      list.includes(reportId) ? list.filter((r) => r !== reportId) : list.length < MAX_SHARED_REPORTS ? [...list, reportId] : list,
+    );
+  const personOf = (report: { family_members?: { full_name: string } | null }) => report.family_members?.full_name?.trim() || "You";
 
   const toggleProblem = (label: string) =>
     setProblems((list) => (list.includes(label) ? list.filter((p) => p !== label) : list.length < 5 ? [...list, label] : list));
@@ -111,6 +161,10 @@ const BookDoctorScreen = () => {
 
   const confirm = async () => {
     if (!user || placing) return;
+    if (!ready) {
+      toast.error("Pick a time for the consultation.");
+      return;
+    }
     if (!contactPhone) {
       setPhoneTouched(true);
       toast.error("Add a 10-digit mobile number so the doctor can call you.");
@@ -135,8 +189,8 @@ const BookDoctorScreen = () => {
         body: {
           cartItems: [item],
           addressId: null,
-          scheduledDate: date,
-          scheduledTimeSlot: bookingWhen(isToday),
+          scheduledDate: day,
+          scheduledTimeSlot: slot ?? AS_SOON_AS_POSSIBLE,
           subtotal: fee,
           discount: 0,
           total,
@@ -149,8 +203,10 @@ const BookDoctorScreen = () => {
           labName,
           vendorId: String(doctor.id),
           reason: reason || undefined,
+          // Only the patient's own reports with a file reach the doctor; the server checks.
+          sharedReportIds: shared.length ? shared : undefined,
         },
-        headers: { "Idempotency-Key": `doc-${attemptKey.current}-${date}-${type}` },
+        headers: { "Idempotency-Key": `doc-${attemptKey.current}-${day}-${type}` },
       });
 
       let body = (data ?? {}) as { orderId?: string; error?: string; code?: string };
@@ -160,8 +216,15 @@ const BookDoctorScreen = () => {
         body = (await ctx.json().catch(() => null)) ?? body;
       }
       if (body.code === "already_booked" && body.orderId) {
-        toast.info(`${patient.name} already has this booking with ${doctorName(doctor.name)} for ${dayText}.`);
+        toast.info(`${patient.name} already has this booking with ${doctorName(doctor.name)} for ${dayWord}.`);
         navigate(`/appointment/${body.orderId}`, { replace: true });
+        return;
+      }
+      // Another patient took the time a moment earlier: show what's still free.
+      if (body.code === "slot_taken") {
+        toast.error(body.error || "That time has just been taken. Please pick another time.");
+        setSlot(null);
+        void queryClient.invalidateQueries({ queryKey: ["doctor-slots", String(doctor.id), day] });
         return;
       }
       if (error || !body.orderId) {
@@ -300,10 +363,117 @@ const BookDoctorScreen = () => {
           </p>
         </section>
 
-        {/* No time to pick: the doctor sets one and sends it with the Google Meet link. */}
-        <p className="flex items-start gap-2 rounded-2xl border border-sky-500/20 bg-sky-500/5 px-3 py-2.5 text-xs leading-snug text-foreground">
-          <Zap className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" /> {whatHappens}
-        </p>
+        {/* When: one of the doctor's free times, or today as soon as possible. */}
+        <section>
+          <h3 className="mb-2.5 text-sm font-black text-foreground">When?</h3>
+          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 scrollbar-none" role="radiogroup" aria-label="Day">
+            {days.map((d, i) => {
+              const active = d.date === day;
+              const full = i === 0 && fullToday;
+              return (
+                <button
+                  key={d.date}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  aria-label={full ? "Today, fully booked" : bookingDayText(d)}
+                  disabled={full}
+                  onClick={() => pickDay(d.date)}
+                  className={`flex w-[60px] shrink-0 flex-col items-center rounded-2xl border py-2 transition-colors disabled:opacity-45 ${
+                    active ? "border-primary bg-primary text-primary-foreground" : "border-border/70 bg-card text-foreground"
+                  }`}
+                >
+                  <span className={`text-[11px] font-semibold ${active ? "text-primary-foreground/80" : "text-muted-foreground"}`}>{d.top}</span>
+                  <span className="text-lg font-black leading-tight">{d.day}</span>
+                  <span className={`text-[11px] font-semibold ${active ? "text-primary-foreground/80" : "text-muted-foreground"}`}>{full ? "Full" : d.month}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {isToday && !fullToday && (
+            <button
+              type="button"
+              aria-pressed={asap}
+              onClick={() => setSlot(null)}
+              className={`mt-3 flex w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors ${
+                asap ? "border-primary bg-primary/5 ring-1 ring-primary/30" : "border-border/70 bg-card"
+              }`}
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-500/10 text-sky-600">
+                <Zap className="h-4 w-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-bold text-foreground">As soon as possible</span>
+                <span className="block text-xs text-muted-foreground">The doctor sets a time today</span>
+              </span>
+              <span className={`h-4 w-4 shrink-0 rounded-full border-2 ${asap ? "border-primary bg-primary shadow-[inset_0_0_0_2px_hsl(var(--card))]" : "border-border"}`} aria-hidden />
+            </button>
+          )}
+
+          <p className="mb-2 mt-3.5 text-xs font-bold text-muted-foreground">{isToday && !fullToday ? "Or pick a time" : "Pick a time"}</p>
+          {slotsQuery.isLoading ? (
+            <div className="grid grid-cols-4 gap-2" aria-label="Loading free times">
+              {Array.from({ length: 8 }, (_, i) => (
+                <div key={i} className="h-10 animate-pulse rounded-xl bg-muted" />
+              ))}
+            </div>
+          ) : slotsQuery.isError ? (
+            <p className="rounded-2xl bg-destructive/5 px-3 py-2.5 text-xs text-destructive">
+              Couldn't load the free times.{" "}
+              <button type="button" className="font-bold underline" onClick={() => void slotsQuery.refetch()}>
+                Try again
+              </button>
+            </p>
+          ) : freeSlots.length === 0 ? (
+            <p className="rounded-2xl bg-muted/60 px-3 py-2.5 text-xs text-muted-foreground">
+              No free times {isToday ? "left today" : "on this day"}. Try another day.
+            </p>
+          ) : (
+            <>
+              <div className="grid grid-cols-3 gap-1 rounded-2xl bg-muted/60 p-1" role="tablist" aria-label="Part of the day">
+                {DAY_PARTS.map((p) => {
+                  const count = groups[p.key].length;
+                  const active = p.key === shownPart;
+                  return (
+                    <button
+                      key={p.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      disabled={count === 0}
+                      onClick={() => setPart(p.key)}
+                      className={`rounded-xl py-1.5 text-xs font-bold transition-colors disabled:opacity-40 ${
+                        active ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
+                      }`}
+                    >
+                      {p.label} <span className="font-semibold text-muted-foreground">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="mt-2 grid grid-cols-4 gap-2">
+                {groups[shownPart].map((label) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-pressed={slot === label}
+                    onClick={() => setSlot(label)}
+                    className={`h-10 rounded-xl border text-[13px] font-bold tabular-nums transition-colors ${
+                      slot === label ? "border-primary bg-primary text-primary-foreground" : "border-border/70 bg-card text-foreground"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          <p className="mt-3 flex items-start gap-2 rounded-2xl border border-sky-500/20 bg-sky-500/5 px-3 py-2.5 text-xs leading-snug text-foreground">
+            <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" /> {whatHappens}
+          </p>
+        </section>
 
         {/* Problem */}
         <section>
@@ -326,6 +496,57 @@ const BookDoctorScreen = () => {
             className="mt-3 min-h-[84px] rounded-2xl text-sm"
           />
         </section>
+
+        {/* Reports the doctor may open: the patient's own BloodLyn lab reports. */}
+        {reports.length > 0 && (
+          <section>
+            <h3 className="text-sm font-black text-foreground">
+              Share your reports <span className="font-semibold text-muted-foreground">(optional)</span>
+            </h3>
+            <p className="mb-2.5 text-xs text-muted-foreground">
+              {doctorName(doctor.name)} can open the reports you tick, for this consultation. Up to {MAX_SHARED_REPORTS}.
+            </p>
+            <div className="space-y-2">
+              {(allReports ? reports : reports.slice(0, 4)).map((report) => {
+                const on = shared.includes(report.id);
+                return (
+                  <button
+                    key={report.id}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={on}
+                    disabled={!on && shared.length >= MAX_SHARED_REPORTS}
+                    onClick={() => toggleReport(report.id)}
+                    className={`flex w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors disabled:opacity-50 ${
+                      on ? "border-primary bg-primary/5 ring-1 ring-primary/30" : "border-border/70 bg-card"
+                    }`}
+                  >
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-500/10 text-rose-600">
+                      <FileText className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-bold text-foreground">{formatTestsLabel(report.test_name, "Lab report")}</span>
+                      <span className="block truncate text-[11px] text-muted-foreground">
+                        {[report.lab_name, reportDay(report.updated_at), personOf(report)].filter(Boolean).join(" · ")}
+                      </span>
+                    </span>
+                    <span
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${on ? "border-primary bg-primary text-primary-foreground" : "border-border"}`}
+                      aria-hidden
+                    >
+                      {on && <Check className="h-3.5 w-3.5" />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {reports.length > 4 && !allReports && (
+              <button type="button" onClick={() => setAllReports(true)} className="mt-2 text-xs font-bold text-primary">
+                Show {reports.length - 4} more
+              </button>
+            )}
+          </section>
+        )}
 
         {/* Health details */}
         <section className="rounded-3xl border border-border/60 bg-card">
@@ -391,12 +612,12 @@ const BookDoctorScreen = () => {
       <div className="fixed inset-x-0 bottom-0 z-40 mx-auto w-full border-t border-border/60 bg-background/95 px-4 pb-[calc(var(--sab)+12px)] pt-3 backdrop-blur md:max-w-[430px]">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[11px] font-semibold capitalize text-muted-foreground">
-              {patient.name} · {dayText}
+            <p className="truncate text-[11px] font-semibold text-muted-foreground">
+              {patient.name} · {whenText}
             </p>
             <p className="text-lg font-black tabular-nums text-foreground">{formatRupees(total)}</p>
           </div>
-          <Button className="h-12 rounded-2xl px-6 text-[15px] font-bold" disabled={placing} onClick={confirm}>
+          <Button className="h-12 rounded-2xl px-6 text-[15px] font-bold" disabled={placing || !ready} onClick={confirm}>
             {placing ? <Loader2 className="h-4 w-4 animate-spin" /> : "Confirm booking"}
           </Button>
         </div>
