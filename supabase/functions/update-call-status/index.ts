@@ -1,5 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { consultTimeProblem } from '../_shared/consultTime.ts'
+
+// A Google Meet link as the Partner portal sends it (its lib/meetLink makes this shape).
+const MEET_LINK = /^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -31,7 +35,7 @@ serve(async (req) => {
       return json({ error: 'Unauthorized' }, 401)
     }
 
-    const { order_id, call_status, order_status, meet_link, reason } = await req.json()
+    const { order_id, call_status, order_status, meet_link, consult_at, reason } = await req.json()
 
     if (!order_id || !call_status) {
       return json({ error: 'Missing required fields' }, 400)
@@ -41,7 +45,7 @@ serve(async (req) => {
     // changed: the doctor's portal is told so and drops it from the open list.
     const { data: current, error: readError } = await supabaseClient
       .from('orders')
-      .select('status')
+      .select('status, user_id, scheduled_date, test_name, order_number')
       .eq('id', order_id)
       .maybeSingle()
     if (readError) throw readError
@@ -52,15 +56,28 @@ serve(async (req) => {
       if (order_status === 'cancelled') return json({ success: true, data: [] })
       return json({ error: 'The patient cancelled this booking.', code: 'order_cancelled' }, 409)
     }
-    if (call_status === 'ringing' && ['completed', 'report_ready', 'report_delivered'].includes(currentStatus)) {
+    if (['ringing', 'scheduled'].includes(call_status) && ['completed', 'report_ready', 'report_delivered'].includes(currentStatus)) {
       return json({ error: 'This consultation is already completed.', code: 'order_completed' }, 409)
+    }
+
+    // "scheduled": the doctor set the consultation's time with the Meet link. It must be on
+    // the booked day (India) and not already past; the Partner portal checks the same rule.
+    let consultAt: string | null = null
+    if (call_status === 'scheduled') {
+      const at = typeof consult_at === 'string' ? Date.parse(consult_at) : NaN
+      const problem = consultTimeProblem(at, current.scheduled_date ? String(current.scheduled_date).slice(0, 10) : null)
+      if (problem) return json({ error: problem, code: 'bad_time' }, 400)
+      if (typeof meet_link !== 'string' || !MEET_LINK.test(meet_link)) return json({ error: 'A time needs its Google Meet link', code: 'bad_time' }, 400)
+      consultAt = new Date(at).toISOString()
     }
 
     // The doctor finished or cancelled the consultation: the patient's booking shows it.
     // call_status_at lets the patient's app ring when it is opened a little late.
     const update: Record<string, unknown> = { call_status, call_status_at: new Date().toISOString() }
     // The Google Meet link the doctor opened: the patient joins from their booking.
-    if (typeof meet_link === 'string' && /^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(meet_link)) update.meet_link = meet_link
+    if (typeof meet_link === 'string' && MEET_LINK.test(meet_link)) update.meet_link = meet_link
+    // The time the doctor set: the patient's booking shows it and the phone reminds them.
+    if (consultAt) update.consult_at = consultAt
     // The doctor ended the call or closed the consultation: the link is removed so the
     // patient can't rejoin the call from the app.
     if (['ended', 'completed', 'cancelled'].includes(call_status) || order_status === 'completed' || order_status === 'cancelled') {
@@ -80,7 +97,7 @@ serve(async (req) => {
     let data, error
     for (let attempt = 0; attempt < 3; attempt++) {
       ;({ data, error } = await supabaseClient.from('orders').update(update).eq('id', order_id).select())
-      const missing = ['call_status_at', 'meet_link'].find(
+      const missing = ['call_status_at', 'meet_link', 'consult_at'].find(
         (column) => error && column in update && new RegExp(column).test(error.message ?? ''),
       )
       if (!missing) break
@@ -89,6 +106,23 @@ serve(async (req) => {
     }
 
     if (error) throw error
+
+    // "Your consultation is at 4:30 PM" in the patient's inbox, once per time set. An alert
+    // that can't be written never undoes the booking change: the booking shows the time anyway.
+    if (consultAt && current.user_id) {
+      const { error: inboxError } = await supabaseClient.from('patient_notifications').upsert(
+        {
+          user_id: current.user_id,
+          order_id,
+          kind: 'consult_time',
+          status: 'scheduled',
+          data: { test_name: current.test_name, order_number: current.order_number, consult_at: consultAt },
+          dedupe_key: `consult_time:${order_id}:${consultAt}`,
+        },
+        { onConflict: 'user_id,dedupe_key', ignoreDuplicates: true },
+      )
+      if (inboxError) console.error("Couldn't add the consultation time to the patient's inbox", inboxError.message)
+    }
 
     return json({ success: true, data })
   } catch (error) {

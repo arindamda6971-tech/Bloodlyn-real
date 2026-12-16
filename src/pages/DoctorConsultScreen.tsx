@@ -186,7 +186,7 @@ const DoctorConsultScreen = () => {
               <div className="min-w-0 flex-1">
                 <h2 className="text-[16px] font-bold leading-snug tracking-tight text-foreground">See a doctor from home, today</h2>
                 <p className="mt-1 text-[12.5px] leading-snug text-muted-foreground">
-                  The doctor calls you on Google Meet, and your prescription arrives in the app.
+                  The doctor sets a time and you meet on Google Meet. Your prescription arrives in the app.
                 </p>
               </div>
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-md shadow-primary/25">

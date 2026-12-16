@@ -37,8 +37,8 @@ const CALL_NAME = { video: "Video Call", audio: "Audio Call" } as const;
 
 /**
  * Booking a doctor on one page: who it's for, which day, and briefly what's wrong (the
- * rest is said on the call). Doctors book by day, not time: today (the doctor calls as
- * soon as they can) or one of the next two days. Paid after the consultation.
+ * rest is said on the call). Patients book a day: today or one of the next two days. The
+ * doctor then sets the time and sends the Google Meet link. Paid after the consultation.
  */
 const BookDoctorScreen = () => {
   const navigate = useNavigate();
@@ -48,7 +48,7 @@ const BookDoctorScreen = () => {
   const self = useSelfPatient();
   const { members, addMember } = useFamilyMembers();
 
-  // A consultation is always for today: the doctor calls back as soon as they can.
+  // A consultation is for a day: the doctor then sets the time and sends the Meet link.
   const date = useMemo(() => bookingDays()[0].date, []);
   const [type, setType] = useState<BookDoctorState["type"]>(state?.type ?? "video");
   const [who, setWho] = useState<string>("self");
@@ -96,7 +96,7 @@ const BookDoctorScreen = () => {
   const phoneText = typedPhone ?? savedPhone;
   const contactPhone = indianMobile(phoneText);
 
-  const whatHappens = `${doctorName(doctor.name)} will call you shortly. When they're online, your phone rings in BloodLyn and you join on Google Meet.`;
+  const whatHappens = `${doctorName(doctor.name)} will set a time for your consultation soon. You'll get a notification, and you join on Google Meet at that time.`;
 
   const toggleProblem = (label: string) =>
     setProblems((list) => (list.includes(label) ? list.filter((p) => p !== label) : list.length < 5 ? [...list, label] : list));
@@ -296,11 +296,11 @@ const BookDoctorScreen = () => {
           <p id="doctor-call-phone-hint" className={`mt-1.5 text-xs leading-snug ${phoneTouched && !contactPhone ? "text-destructive" : "text-muted-foreground"}`}>
             {phoneTouched && !contactPhone
               ? "Enter a 10-digit mobile number."
-              : "If BloodLyn is closed when the doctor calls, they'll phone this number."}
+              : "The doctor phones this number if they can't reach you on Google Meet."}
           </p>
         </section>
 
-        {/* No day or time to pick: the doctor calls as soon as they can. */}
+        {/* No time to pick: the doctor sets one and sends it with the Google Meet link. */}
         <p className="flex items-start gap-2 rounded-2xl border border-sky-500/20 bg-sky-500/5 px-3 py-2.5 text-xs leading-snug text-foreground">
           <Zap className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" /> {whatHappens}
         </p>

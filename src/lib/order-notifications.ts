@@ -11,6 +11,7 @@
  */
 import { cancelledByPatient } from "@/lib/booking-changes";
 import { consultInfo } from "@/lib/doctor-orders";
+import { consultWhen } from "@/lib/consult-time";
 
 export interface OrderNotificationContent {
   title: string;
@@ -209,6 +210,17 @@ export function labMoveRequestNotification(d: { lab_name?: string | null; to_dat
 }
 
 /** The lab took back its request: the visit stays as booked. */
+/** The doctor set (or changed) the consultation's time. */
+export function consultTimeNotification(d: { test_name?: string | null; order_number?: string | null; consult_at?: string | null }, now = Date.now()): OrderNotificationContent | null {
+  const at = d.consult_at ? Date.parse(d.consult_at) : NaN;
+  if (!Number.isFinite(at)) return null;
+  const doctor = consultInfo(d)?.doctorName || "Your doctor";
+  return {
+    title: "Your consultation time is set",
+    message: `${doctor} will see you ${consultWhen(at, now)} on Google Meet. Join from your booking 10 minutes before.`,
+  };
+}
+
 export function labMoveWithdrawnNotification(d: { lab_name?: string | null; from_date?: string | null; from_slot?: string | null }): OrderNotificationContent {
   const lab = d.lab_name?.trim() || "The lab";
   const when = visitTimeLabel(d.from_date, d.from_slot);

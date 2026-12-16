@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import {
   BellRing,
   Building2,
+  CalendarClock,
   Calendar,
   Check,
   CheckCircle2,
@@ -46,6 +47,7 @@ import { useSEO } from "@/hooks/useSEO";
 import { consultInfo, consultProgress, consultStatus, longWaitMinutes, waitedFor, type ConsultStep } from "@/lib/doctor-orders";
 import { doctorName } from "@/lib/doctor-finder";
 import { callEnded, meetInstallUrl, meetLinkOf, openMeet } from "@/lib/meet";
+import { consultAtOf, consultWhen, istTimeLabel, joinableLink, joinOpensAt } from "@/lib/consult-time";
 import { prescriptionOf } from "@/lib/prescription";
 
 const STATUS = {
@@ -67,7 +69,7 @@ async function serverMessage(error: unknown, data: unknown): Promise<string | nu
   return null;
 }
 
-/** Booked → doctor calls → consultation → prescription, with where this one is. */
+/** Booked → time set → consultation → prescription, with where this one is. */
 function Tracker({ steps }: { steps: ConsultStep[] }) {
   return (
     <ol className="flex items-start" aria-label="Consultation progress">
@@ -161,12 +163,16 @@ const AppointmentDetailScreen = () => {
   // "Cancelled by the doctor: I'm not available today" → the doctor's own words.
   const doctorReason = ((order.cancellation_reason || "").match(/^Cancelled by the doctor:\s*(.+)$/i)?.[1] ?? "").replace(/[.\s]+$/, "");
   const link = meetLinkOf(order);
+  // The time the doctor set; "Join" opens 10 minutes before it (lib/consult-time).
+  const consultAt = consultAtOf(order);
+  const joinLink = joinableLink(order, now.getTime());
   const ended = callEnded(order);
   // Minutes waited today without the doctor ringing, once that's long (lib/doctor-orders).
   const longWait = longWaitMinutes(order, now);
   const rx = prescriptionOf(order);
   const steps = consultProgress(order, info.mode);
-  const justBooked = params.get("booked") === "1" && status === "upcoming" && !link && !ended;
+  const justBooked = params.get("booked") === "1" && status === "upcoming" && !link && consultAt === null && !ended;
+  const you = patient === "Self" ? "you" : patient;
   const day = order.scheduled_date ? new Date(order.scheduled_date) : null;
   const isToday = day ? format(day, "yyyy-MM-dd") === format(new Date(), "yyyy-MM-dd") : false;
   const dayText = day ? (isToday ? "today" : format(day, "EEE, d MMM")) : "on your day";
@@ -179,7 +185,7 @@ const AppointmentDetailScreen = () => {
         : "This appointment was cancelled."
       : status === "missed"
         ? online
-          ? "The doctor didn't call on the booked day. Nothing is charged; you can book again."
+          ? "The consultation didn't happen on the booked day. Nothing is charged; you can book again."
           : "The day of this visit has passed. If you didn't see the doctor, you can book again."
         : status === "completed"
           ? rx || order.report_url
@@ -189,9 +195,13 @@ const AppointmentDetailScreen = () => {
             ? `Visit the clinic ${dayText} during clinic hours. Please reach a few minutes early.`
             : ended
               ? "The doctor has ended the consultation. Your prescription will appear here as soon as they send it."
-              : link
-                ? `${doctor} is waiting for you on Google Meet.`
-                : `${doctor} will call you shortly. When they're online, your phone rings in BloodLyn and you join on Google Meet.`;
+              : joinLink
+                ? consultAt !== null
+                  ? `It's time for your consultation with ${doctor}. Join on Google Meet.`
+                  : `${doctor} is waiting for you on Google Meet.`
+                : consultAt !== null
+                  ? `${doctor} will see ${you} ${consultWhen(consultAt, now.getTime())} on Google Meet.`
+                  : `${doctor} will set a time for ${you === "you" ? "your" : `${you}'s`} consultation soon. You'll get a notification, and a reminder 10 minutes before.`;
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["order", id] });
@@ -254,7 +264,7 @@ const AppointmentDetailScreen = () => {
               <p className="text-base font-black leading-tight">Booking confirmed</p>
               <p className="mt-0.5 text-[13px] leading-snug text-white/90">
                 {online
-                  ? `${doctor} will call ${patient === "Self" ? "you" : patient} shortly. Nothing to pay now.`
+                  ? `${doctor} will set a time for ${you === "you" ? "your" : `${you}'s`} consultation soon. Nothing to pay now.`
                   : `See ${doctor} ${dayText}. Pay the fee at the clinic.`}
               </p>
             </div>
@@ -288,21 +298,31 @@ const AppointmentDetailScreen = () => {
 
           {status === "upcoming" && online && !ended && (
             <div className="mt-3.5">
-              {link ? (
-                <Button className="h-12 w-full rounded-2xl bg-emerald-600 text-[15px] font-bold text-white shadow-lg shadow-emerald-600/25 hover:bg-emerald-700" onClick={() => void joinConsultation(order.id, link)}>
+              {joinLink ? (
+                <Button className="h-12 w-full rounded-2xl bg-emerald-600 text-[15px] font-bold text-white shadow-lg shadow-emerald-600/25 hover:bg-emerald-700" onClick={() => void joinConsultation(order.id, joinLink)}>
                   <span className="relative mr-2 flex h-2.5 w-2.5" aria-hidden>
                     <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white/80" />
                     <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-white" />
                   </span>
                   <ModeIcon className="mr-1.5 h-5 w-5" /> Join on Google Meet
                 </Button>
+              ) : consultAt !== null ? (
+                <div className="flex items-center gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/5 px-3.5 py-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+                    <CalendarClock className="h-5 w-5" />
+                  </span>
+                  <p className="min-w-0 text-xs leading-snug text-foreground">
+                    <span className="block text-[15px] font-extrabold">{consultWhen(consultAt, now.getTime())}</span>
+                    Join opens at {istTimeLabel(joinOpensAt(consultAt))}. Your phone reminds you then.
+                  </p>
+                </div>
               ) : (
                 <div className="flex items-center gap-3 rounded-2xl border border-sky-500/20 bg-sky-500/5 px-3.5 py-3">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-500/15 text-sky-600">
                     <BellRing className="h-4 w-4" />
                   </span>
                   <p className="text-xs leading-snug text-foreground">
-                    <span className="font-bold">Keep BloodLyn open and your sound on.</span> The Join button appears here when the doctor starts.
+                    <span className="font-bold">Waiting for the doctor to set a time.</span> You'll get a notification, and the time shows here.
                   </p>
                 </div>
               )}
@@ -350,14 +370,14 @@ const AppointmentDetailScreen = () => {
           )}
         </section>
 
-        {/* Waited a long time today and the doctor hasn't rung: say so, and offer another doctor. */}
+        {/* Waited a long time today and the doctor hasn't set a time: say so, and offer another doctor. */}
         {online && longWait !== null && (
           <section className="rounded-3xl border border-amber-500/30 bg-amber-500/5 p-4" aria-label="Still waiting">
             <p className="flex items-center gap-2 text-sm font-bold text-foreground">
               <Hourglass className="h-4 w-4 text-amber-600" aria-hidden /> Still waiting for {doctor}?
             </p>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              You booked {waitedFor(longWait)} ago. Doctors call back as soon as they're free, so it may still come today.
+              You booked {waitedFor(longWait)} ago and the doctor hasn't set a time yet. They may still set one today.
               If you'd rather not wait, choose another doctor. Nothing is charged for this booking.
             </p>
             <Button
@@ -382,7 +402,7 @@ const AppointmentDetailScreen = () => {
             </div>
             <div>
               <p className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground"><Clock className="h-3.5 w-3.5" /> Time</p>
-              <p className="mt-0.5 truncate text-sm font-bold text-foreground">{order.scheduled_time_slot || "To be fixed"}</p>
+              <p className="mt-0.5 truncate text-sm font-bold text-foreground">{consultAt !== null ? istTimeLabel(consultAt) : order.scheduled_time_slot || "To be fixed"}</p>
             </div>
           </div>
           <div className="flex items-center justify-between py-3.5">

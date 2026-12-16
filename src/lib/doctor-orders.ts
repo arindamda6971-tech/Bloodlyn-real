@@ -67,6 +67,8 @@ interface ProgressOrder {
   status?: string | null;
   scheduled_date?: string | null;
   meet_link?: string | null;
+  /** The time the doctor set with the Meet link. */
+  consult_at?: string | null;
   call_status?: string | null;
   report_url?: string | null;
   prescription?: unknown;
@@ -83,25 +85,26 @@ export function consultProgress(order: ProgressOrder, mode: ConsultMode, now = n
   const hasPrescription =
     (!!order.prescription && typeof order.prescription === "object" && !Array.isArray(order.prescription)) || !!order.report_url;
   const over = status === "completed" || ["ended", "completed"].includes(String(order.call_status ?? ""));
-  const live = !over && /^https:\/\/meet\.google\.com\//.test(order.meet_link ?? "");
+  // The doctor set the time (with the Meet link), or sent a link from an older portal.
+  const timeSet = !over && (!!order.consult_at || /^https:\/\/meet\.google\.com\//.test(order.meet_link ?? ""));
 
   const keys: Array<[ConsultStep["key"], string]> =
     mode === "clinic"
       ? [["booked", "Booked"], ["visit", "Clinic visit"], ["prescription", "Prescription"]]
-      : [["booked", "Booked"], ["call", "Doctor calls"], ["consult", "Consultation"], ["prescription", "Prescription"]];
+      : [["booked", "Booked"], ["call", "Time set"], ["consult", "Consultation"], ["prescription", "Prescription"]];
 
   // How many steps are finished.
-  const done = hasPrescription ? keys.length : over ? keys.length - 1 : live ? 2 : 1;
+  const done = hasPrescription ? keys.length : over ? keys.length - 1 : timeSet ? 2 : 1;
   return keys.map(([key, label], i) => ({ key, label, state: i < done ? "done" : i === done ? "current" : "todo" }));
 }
 
-/** After this long without a call, the patient is offered another doctor. */
+/** After this long without a time from the doctor, the patient is offered another doctor. */
 export const LONG_WAIT_MINUTES = 60;
 
 /**
  * How many minutes the patient has waited for the doctor's call, once that is
  * LONG_WAIT_MINUTES or more; otherwise null. Only for a consultation still waiting today:
- * not cancelled, finished or past its day, and the doctor hasn't rung yet.
+ * not cancelled, finished or past its day, and the doctor hasn't set a time yet.
  */
 export function longWaitMinutes(
   order: { status?: string | null; scheduled_date?: string | null; created_at?: string | null; call_status?: string | null; meet_link?: string | null },

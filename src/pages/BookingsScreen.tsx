@@ -34,7 +34,8 @@ import { cancelledByLab, missedHomeVisit, rebookState } from "@/lib/rebook";
 import OrderStatusTimeline from "@/components/orders/OrderStatusTimeline";
 import { useOrders, Order } from "@/hooks/useOrders";
 import { consultInfo, consultStatus, isDoctorOrder } from "@/lib/doctor-orders";
-import { meetLinkOf, openMeet } from "@/lib/meet";
+import { consultAtOf, istTimeLabel, joinableLink } from "@/lib/consult-time";
+import { joinConsultation } from "@/lib/join-consultation";
 
 const STATUS_FILTERS = [
   { key: "all", label: "All" },
@@ -175,8 +176,9 @@ const BookingsScreen = () => {
     const statusInfo = CONSULT_STATUS_LABEL[status];
     const ModeIcon = info.mode === "video" ? Video : info.mode === "audio" ? Phone : Building2;
     const modeLabel = info.mode === "video" ? "Video consultation" : info.mode === "audio" ? "Audio consultation" : "Clinic visit";
-    // Consultations run on Google Meet: joinable once the doctor has opened one.
-    const meetLink = status === "upcoming" && info.mode !== "clinic" ? meetLinkOf(order) : null;
+    // Consultations run on Google Meet: joinable from 10 minutes before the time the doctor set.
+    const meetLink = status === "upcoming" && info.mode !== "clinic" ? joinableLink(order) : null;
+    const consultAt = consultAtOf(order);
 
     return (
       <div
@@ -217,7 +219,7 @@ const BookingsScreen = () => {
               <p className="text-[10px] font-semibold text-muted-foreground">Time</p>
               <p className="flex items-center justify-end gap-1 text-xs font-bold text-foreground truncate">
                 <Clock className="w-3 h-3 shrink-0" />
-                {order.scheduled_time_slot || "To be fixed"}
+                {consultAt !== null ? istTimeLabel(consultAt) : status === "upcoming" && info.mode !== "clinic" ? "Not set yet" : order.scheduled_time_slot || "To be fixed"}
               </p>
             </div>
           </div>
@@ -232,7 +234,7 @@ const BookingsScreen = () => {
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    openMeet(meetLink);
+                    void joinConsultation(order.id, meetLink);
                   }}
                   className="flex items-center gap-1.5 bg-emerald-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold hover:bg-emerald-700"
                 >

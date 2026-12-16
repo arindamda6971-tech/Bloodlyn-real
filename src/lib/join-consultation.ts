@@ -3,9 +3,8 @@ import { tellDoctor } from "@/lib/callSignal";
 import { openMeet } from "@/lib/meet";
 
 /**
- * The patient joins the doctor's Google Meet, from the ringing screen or the appointment
- * page: Meet opens, the doctor's portal shows "Patient joined", and the booking stops
- * ringing, so no "Missed call" alert follows on the phone.
+ * The patient joins the doctor's Google Meet from their booking: Meet opens and the
+ * doctor's portal shows "Patient joined".
  */
 export async function joinConsultation(orderId: string, link: string) {
   openMeet(link);

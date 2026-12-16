@@ -12,8 +12,11 @@ export const PARTNER_CALL_SIGNAL_URL = "https://wkhwuzsiehrcvlxfeytf.supabase.co
 // the request through the function gateway; the patient's own token goes separately.
 const PARTNER_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndraHd1enNpZWhyY3ZseGZleXRmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYzNzE2MTYsImV4cCI6MjEwMTk0NzYxNn0.fFrH7uJ_fCn0hkAlQdf3yLNW5x9LOTE2yAg8jhWyPxM";
 
-/** joined: opened Google Meet. declined: pressed decline. missed: rang out unanswered. */
-export type PatientCallEvent = "patient-joined" | "patient-declined" | "patient-missed";
+/**
+ * joined: opened Google Meet. (declined and missed came from the ringing the consultation
+ * time replaced on 16 Dec 2026; the partner's call-signal still accepts them from old apps.)
+ */
+export type PatientCallEvent = "patient-joined";
 
 export async function tellDoctor(orderId: string, event: PatientCallEvent): Promise<boolean> {
   try {

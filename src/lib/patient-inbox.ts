@@ -7,6 +7,7 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import {
+  consultTimeNotification,
   labMoveRequestNotification,
   labMoveWithdrawnNotification,
   noCollectorYetNotification,
@@ -17,7 +18,7 @@ import {
 export interface InboxRow {
   id: string;
   order_id: string | null;
-  kind: "status" | "no_collector_yet" | "lab_request" | string;
+  kind: "status" | "no_collector_yet" | "lab_request" | "consult_time" | string;
   status: string | null;
   data: Record<string, unknown> | null;
   dedupe_key: string;
@@ -64,6 +65,9 @@ export function inboxNotification(row: InboxRow): OrderNotificationContent | nul
       return labMoveWithdrawnNotification({ lab_name: text(d.lab_name), from_date: text(d.from_date), from_slot: text(d.from_slot) });
     }
     return null;
+  }
+  if (row.kind === "consult_time") {
+    return consultTimeNotification({ test_name: text(d.test_name), order_number: text(d.order_number), consult_at: text(d.consult_at) });
   }
   if (row.kind === "status") {
     return orderStatusNotification({

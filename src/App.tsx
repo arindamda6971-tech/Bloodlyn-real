@@ -50,9 +50,9 @@ import NativeChrome from "@/components/NativeChrome";
 import LocationCheckScreen from "./pages/LocationCheckScreen";
 import { useEffect, useMemo, useState, memo, type ComponentType } from "react";
 import { useAppLifecycle } from "@/hooks/useAppLifecycle";
-import { IncomingCallListener } from "@/components/IncomingCallListener";
 import { CollectionCallListener } from "@/components/CollectionCallListener";
 import CollectionCheckReminders from "@/components/CollectionCheckReminders";
+import ConsultReminders from "@/components/ConsultReminders";
 import NotificationTapHandler from "@/components/NotificationTapHandler";
 import DoctorAvailabilityListener from "@/components/DoctorAvailabilityListener";
 import AppointmentStatusListener from "@/components/AppointmentStatusListener";
@@ -513,9 +513,9 @@ const App = () => {
                       {/* v7_startTransition: route changes render concurrently, so building a
                           new screen no longer blocks taps or JS-driven animations. */}
                       <BrowserRouter future={{ v7_startTransition: true }}>
-                        <IncomingCallListener />
                         <CollectionCallListener />
                         <CollectionCheckReminders />
+                        <ConsultReminders />
                         <NotificationTapHandler />
                         <DoctorAvailabilityListener />
                         <AppointmentStatusListener />

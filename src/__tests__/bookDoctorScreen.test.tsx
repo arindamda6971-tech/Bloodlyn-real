@@ -79,12 +79,13 @@ describe("Book doctor screen", () => {
     expect(screen.queryByText("Platform fee")).toBeNull();
   });
 
-  it("has no day or time to pick: the doctor calls shortly", () => {
+  it("has no time to pick: the doctor sets one", () => {
     renderScreen();
     expect(screen.queryByText("When?")).toBeNull();
     expect(screen.queryByText("Tomorrow")).toBeNull();
     expect(screen.getAllByRole("button").filter((b) => /AM|PM/.test(b.textContent || ""))).toHaveLength(0);
-    expect(screen.getByText(/will call you shortly/)).toBeTruthy();
+    expect(screen.getByText(/will set a time for your consultation soon/)).toBeTruthy();
+    expect(screen.queryByText(/phone rings/)).toBeNull();
   });
 
   it("books today straight away, as soon as possible, with no lab id", async () => {

@@ -45,8 +45,10 @@ export interface OrderData {
   special_instructions?: string | null;
   /** Doctor consultations: the Google Meet the doctor opened. */
   meet_link?: string | null;
-  /** Doctor consultations: where the call stands ("ringing", "ended", ...). */
+  /** Doctor consultations: where the call stands ("scheduled" once a time is set, "ended"). */
   call_status?: string | null;
+  /** Doctor consultations: the time the doctor set (lib/consult-time). */
+  consult_at?: string | null;
   /** Doctor consultations: the digital prescription (see lib/prescription.ts). */
   prescription?: unknown;
   cancellation_reason?: string | null;

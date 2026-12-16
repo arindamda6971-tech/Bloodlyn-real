@@ -1,7 +1,7 @@
 /**
  * Doctor consultations run on Google Meet. The doctor opens a meeting and its link
- * reaches the patient's booking (orders.meet_link); the patient joins from the incoming
- * call alert or the appointment page.
+ * reaches the patient's booking (orders.meet_link) with the time they set (orders.consult_at);
+ * the patient joins from the booking (lib/consult-time says when).
  */
 export const MEET_ANDROID_URL = "https://play.google.com/store/apps/details?id=com.google.android.apps.tachyon";
 export const MEET_IOS_URL = "https://apps.apple.com/app/google-meet/id1096918571";
