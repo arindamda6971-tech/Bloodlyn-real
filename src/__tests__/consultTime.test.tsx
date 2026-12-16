@@ -132,11 +132,12 @@ describe("the appointment page", () => {
       </QueryClientProvider>,
     );
 
-  it("before a time is set, says the doctor will set one", () => {
+  it("before a time is set, says the doctor will set one, once", () => {
     mocks.order = consult();
     mount();
-    expect(screen.getByText(/will set a time for your consultation soon/)).toBeInTheDocument();
     expect(screen.getByText("Waiting for the doctor to set a time.")).toBeInTheDocument();
+    expect(screen.queryByText(/will set a time for/)).toBeNull();
+    expect(screen.getByText("You pay nothing if the doctor doesn't respond.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Join on Google Meet/ })).toBeNull();
     expect(screen.queryByText(/sound on/)).toBeNull();
   });
@@ -149,6 +150,16 @@ describe("the appointment page", () => {
     // The details card shows the set time, not "As soon as possible".
     expect(screen.getByText("4:30 PM")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Join on Google Meet/ })).toBeNull();
+    // The doctor has sent the link: the no-reply note has done its job.
+    expect(screen.queryByText(/if the doctor doesn't respond/)).toBeNull();
+  });
+
+  it("a picked time without the link yet says the link comes before then", () => {
+    mocks.order = consult({ consult_at: AT_430 });
+    mount();
+    expect(screen.getByText("Today, 4:30 PM")).toBeInTheDocument();
+    expect(screen.getByText("The Meet link comes before then.")).toBeInTheDocument();
+    expect(screen.getByText("You pay nothing if the doctor doesn't respond.")).toBeInTheDocument();
   });
 
   it("opens Join at the time", () => {
@@ -156,6 +167,6 @@ describe("the appointment page", () => {
     mocks.order = consult({ meet_link: LINK, consult_at: AT_430, call_status: "scheduled" });
     mount();
     expect(screen.getByRole("button", { name: /Join on Google Meet/ })).toBeInTheDocument();
-    expect(screen.getByText(/It's time for your consultation with Dr Ar Das/)).toBeInTheDocument();
+    expect(screen.getByText("It's time for your consultation.")).toBeInTheDocument();
   });
 });
