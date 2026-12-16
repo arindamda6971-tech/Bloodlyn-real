@@ -59,3 +59,21 @@ describe("Open / Closed badge (from the Partner schedule, same as booking)", () 
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+describe("a lab's stars on its cover", () => {
+  it("sit right after the lab's name", async () => {
+    const { LabCover } = await import("@/components/labs/LabCover");
+    render(<LabCover name="Oly Labs" city="Belda" badge={<LabRating rating={3} reviews={2} />} />);
+    const name = screen.getByRole("heading", { name: "Oly Labs" });
+    const row = name.parentElement as HTMLElement;
+    expect(row).toHaveTextContent("Oly Labs3.0(2)");
+    expect(screen.getByText("Belda")).toBeInTheDocument();
+  });
+
+  it("leave the name alone when the lab has no ratings yet", async () => {
+    const { LabCover } = await import("@/components/labs/LabCover");
+    render(<LabCover name="Oly Labs" city="Belda" badge={<LabRating rating={0} reviews={0} createdAt="2020-01-01T00:00:00Z" />} />);
+    const name = screen.getByRole("heading", { name: "Oly Labs" });
+    expect(name.parentElement).toHaveTextContent(/^Oly Labs$/);
+  });
+});

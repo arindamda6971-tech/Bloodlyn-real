@@ -601,7 +601,7 @@ const LabDetailScreen = () => {
             (under the status bar too), with back, search and cart on it. */}
         <div className="relative z-20 rounded-b-[2rem] shadow-sm">
           <div className="absolute inset-0 overflow-hidden rounded-b-[2rem]">
-            <LabCover name={labName} city={labAddress} logoUrl={logoUrl} palette={homeCover?.palette} art={homeCover?.art} className="absolute inset-0" infoPosition="bottom-5" />
+            <LabCover name={labName} city={labAddress} logoUrl={logoUrl} palette={homeCover?.palette} art={homeCover?.art} className="absolute inset-0" infoPosition="bottom-5" badge={<LabRating rating={labFromDb?.rating} reviews={labFromDb?.reviews_count} />} />
           </div>
           {/* MobileLayout already leaves room for the status bar, so only a small gap here. */}
           <div className="relative z-10 flex items-center justify-between gap-2.5 px-4 pt-3">
@@ -684,7 +684,6 @@ const LabDetailScreen = () => {
         </div>
 
         <div className="px-4 mt-3 flex items-center gap-2 flex-wrap">
-          <LabRating rating={labFromDb?.rating} reviews={labFromDb?.reviews_count} />
           <LabOpenBadge vendorId={labFromDb?.vendor_id} isActive={labFromDb?.is_active} pausedUntil={(labFromDb as { paused_until?: string | null } | null)?.paused_until} />
         </div>
 

@@ -103,10 +103,12 @@ const LabCard = memo(({ center, index, cover, favorite, onToggleFavorite }: {
 
         {/* Bottom Info Section */}
         <div className="p-4 flex flex-col gap-2 bg-white">
-          {/* Rating (or NEW) and Open/Closed; name and city are on the banner */}
+          {/* Open/Closed, and the lab's stars on the right; name and city are on the banner */}
           <div className="flex items-center gap-2 text-[12px] font-medium text-slate-500">
-            <LabRating rating={center.rating} reviews={center.reviews} createdAt={(center as any).created_at} showNew={false} />
             <LabOpenBadge vendorId={center.vendorId} isActive={center.isActive} pausedUntil={center.pausedUntil} />
+            <span className="ml-auto">
+              <LabRating rating={center.rating} reviews={center.reviews} createdAt={(center as any).created_at} showNew={false} />
+            </span>
           </div>
 
           <div className="w-full h-[1px] bg-slate-100 my-1" />

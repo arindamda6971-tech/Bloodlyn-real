@@ -1,4 +1,4 @@
-import { memo, useId } from "react";
+import { memo, useId, type ReactNode } from "react";
 import { MapPin } from "lucide-react";
 import { labInitials } from "./lab-display";
 
@@ -125,9 +125,11 @@ interface Props {
   className?: string;
   /** Where the logo and name sit; centred by default. A taller cover with buttons on top puts them lower. */
   infoPosition?: string;
+  /** Shown right after the name, such as the lab's stars on its profile. */
+  badge?: ReactNode;
 }
 
-export const LabCover = memo(({ name, city, logoUrl, palette, art = "microscope", className = "relative", infoPosition = "top-1/2 -translate-y-1/2" }: Props) => {
+export const LabCover = memo(({ name, city, logoUrl, palette, art = "microscope", className = "relative", infoPosition = "top-1/2 -translate-y-1/2", badge }: Props) => {
   const p = `lc${useId().replace(/:/g, "")}`;
   const c = PALETTES[(palette ?? labPaletteIndex(name)) % PALETTES.length];
   return (
@@ -145,7 +147,10 @@ export const LabCover = memo(({ name, city, logoUrl, palette, art = "microscope"
           )}
         </div>
         <div className="min-w-0">
-          <h4 className="font-black text-slate-900 text-[15.5px] leading-tight truncate">{name}</h4>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h4 className="min-w-0 font-black text-slate-900 text-[15.5px] leading-tight truncate">{name}</h4>
+            {badge && <span className="shrink-0">{badge}</span>}
+          </div>
           <p className="mt-0.5 flex items-center gap-1 text-[12px] font-semibold truncate" style={{ color: c.ink }}>
             <MapPin className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
             <span className="truncate opacity-80">{city || "Diagnostic lab"}</span>

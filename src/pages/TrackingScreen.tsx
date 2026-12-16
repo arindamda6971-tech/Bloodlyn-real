@@ -724,6 +724,8 @@ const TrackingScreen = () => {
                 cached ? { ...cached, order: { ...cached.order, ...saved } } : cached,
               );
               queryClient.invalidateQueries({ queryKey: ["orders"] });
+              // The lab's stars changed: lab lists load them again instead of waiting 5 minutes.
+              if (saved.lab_rating) queryClient.invalidateQueries({ queryKey: ["diagnostic-centers"] });
             }}
           />
         )}
