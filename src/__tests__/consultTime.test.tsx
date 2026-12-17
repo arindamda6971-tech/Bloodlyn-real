@@ -137,7 +137,7 @@ describe("the appointment page", () => {
     mount();
     expect(screen.getByText("Waiting for the doctor to set a time.")).toBeInTheDocument();
     expect(screen.queryByText(/will set a time for/)).toBeNull();
-    expect(screen.getByText("You pay nothing if the doctor doesn't respond.")).toBeInTheDocument();
+    expect(screen.getByText("If the doctor doesn't respond in time, you will be refunded.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Join on Google Meet/ })).toBeNull();
     expect(screen.queryByText(/sound on/)).toBeNull();
   });
@@ -151,7 +151,7 @@ describe("the appointment page", () => {
     expect(screen.getByText("4:30 PM")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Join on Google Meet/ })).toBeNull();
     // The doctor has sent the link: the no-reply note has done its job.
-    expect(screen.queryByText(/if the doctor doesn't respond/)).toBeNull();
+    expect(screen.queryByText(/you will be refunded/)).toBeNull();
   });
 
   it("a picked time without the link yet says the link comes before then", () => {
@@ -159,7 +159,7 @@ describe("the appointment page", () => {
     mount();
     expect(screen.getByText("Today, 4:30 PM")).toBeInTheDocument();
     expect(screen.getByText("The Meet link comes before then.")).toBeInTheDocument();
-    expect(screen.getByText("You pay nothing if the doctor doesn't respond.")).toBeInTheDocument();
+    expect(screen.getByText("If the doctor doesn't respond in time, you will be refunded.")).toBeInTheDocument();
   });
 
   it("opens Join at the time", () => {

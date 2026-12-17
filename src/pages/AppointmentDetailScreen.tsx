@@ -460,10 +460,10 @@ const AppointmentDetailScreen = () => {
           </Button>
         )}
 
-        {/* Until the doctor sends the Meet link, nothing is owed: the fee is paid after the call. */}
+        {/* Until the doctor sends the Meet link. The owner chose these words (17 Dec 2026). */}
         {status === "upcoming" && online && !link && !ended && (
           <p className="flex items-center gap-2.5 rounded-2xl bg-emerald-500/10 px-4 py-3 text-sm font-semibold leading-snug text-emerald-800 dark:text-emerald-300">
-            <ShieldCheck className="h-5 w-5 shrink-0" aria-hidden /> You pay nothing if the doctor doesn't respond.
+            <ShieldCheck className="h-5 w-5 shrink-0" aria-hidden /> If the doctor doesn't respond in time, you will be refunded.
           </p>
         )}
 
