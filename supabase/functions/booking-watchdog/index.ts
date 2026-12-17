@@ -1,11 +1,13 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { nextAttemptAt, releaseDeadline, watchdogActions, type WatchedOrder } from "../_shared/booking-watchdog.ts";
+import { nextAttemptAt, nextWatchdogCheck, releaseDeadline, watchFilter, watchdogActions, type WatchedOrder } from "../_shared/booking-watchdog.ts";
 import { NO_SHOW_ORDER_COLUMNS, deliverNoShow, type NoShowOrder } from "../_shared/no-show-delivery.ts";
 import { PARTNER_URL } from "../_shared/partner-schedule.ts";
 
 /**
- * The booking watchdog, called every minute by pg_cron (migration
- * 20261214090100_booking_watchdog_schedule.sql) with WATCHDOG_SECRET in x-watchdog-secret.
+ * The booking watchdog, called by pg_cron with WATCHDOG_SECRET in x-watchdog-secret, but only
+ * when it has something to do: pg_cron looks each minute inside the database (watchdog_tick,
+ * migration 20261217090000_watchdog_only_when_due.sql), because calling it every minute
+ * filled the free plan's log quota with runs that found nothing.
  *
  * Each run:
  *  1. looks at bookings waiting for the lab or for a collector, and queues what is due
@@ -14,8 +16,10 @@ import { PARTNER_URL } from "../_shared/partner-schedule.ts";
  *     answered (in 'report_only' it only records them in booking_releases);
  *  2. delivers queued lab alerts to the Partner portal (lab-booking-alert);
  *  3. retries missed-visit reports the Partner portal hasn't confirmed;
- *  4. writes what it did to watchdog_runs.
+ *  4. writes what it did to watchdog_runs, and when it must be called again
+ *     (nextWatchdogCheck: the next moment a booking has something new to do, at least daily).
  * Everything it sends has a unique key, so a repeated or overlapping run sends nothing twice.
+ * A run with nothing waiting makes three requests: start, bookings, finish.
  */
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -51,20 +55,10 @@ interface Summary {
   errors: string[];
 }
 
-/** India date, YYYY-MM-DD, `days` from now. */
-const indiaDate = (now: number, days = 0) => new Date(now + 330 * MIN + days * 24 * 60 * MIN).toISOString().slice(0, 10);
-
 async function bookingsToWatch(admin: SupabaseClient, now: number): Promise<Row[]> {
-  // Waiting for the lab: made in the last 3 days. Waiting for a collector: visit from yesterday on.
-  const [waiting, accepted] = await Promise.all([
-    admin.from("orders").select(WATCH_COLUMNS).in("status", ["pending", "confirmed"])
-      .gte("created_at", new Date(now - 3 * 24 * 60 * MIN).toISOString()).limit(1000),
-    admin.from("orders").select(WATCH_COLUMNS).eq("status", "accepted")
-      .gte("scheduled_date", indiaDate(now, -1)).lte("scheduled_date", indiaDate(now, 1)).limit(1000),
-  ]);
-  if (waiting.error) throw new Error(`bookings waiting: ${waiting.error.message}`);
-  if (accepted.error) throw new Error(`bookings accepted: ${accepted.error.message}`);
-  return [...(waiting.data ?? []), ...(accepted.data ?? [])] as Row[];
+  const { data, error } = await admin.from("orders").select(WATCH_COLUMNS).or(watchFilter(now)).limit(2000);
+  if (error) throw new Error(`bookings: ${error.message}`);
+  return (data ?? []) as Row[];
 }
 
 const alertDetails = (o: Row) => ({
@@ -72,7 +66,8 @@ const alertDetails = (o: Row) => ({
   test_name: o.test_name, order_number: o.order_number,
 });
 
-async function queueDueActions(admin: SupabaseClient, mode: string, now: number, s: Summary) {
+/** Queues what is due for each booking; returns the bookings it looked at. */
+async function queueDueActions(admin: SupabaseClient, mode: string, now: number, s: Summary): Promise<Row[]> {
   const orders = await bookingsToWatch(admin, now);
   s.watched = orders.length;
   for (const o of orders) {
@@ -121,6 +116,7 @@ async function queueDueActions(admin: SupabaseClient, mode: string, now: number,
       }
     }
   }
+  return orders;
 }
 
 interface OutboxRow {
@@ -217,26 +213,28 @@ Deno.serve(async (req) => {
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { persistSession: false },
   });
-  const { data: leased, error: leaseError } = await admin.rpc("watchdog_take_lease", { _seconds: 55 });
-  if (leaseError) return json({ error: "Watchdog tables are missing; apply the migration first" }, 503);
-  if (!leased) return json({ skipped: "another run is still going" });
+  // One request takes the lease, records the run, and says what is waiting.
+  const { data: started, error: startError } = await admin.rpc("watchdog_start_run", { _seconds: 55 });
+  if (startError) return json({ error: "Watchdog tables are missing; apply the migration first" }, 503);
+  if (!started) return json({ skipped: "another run is still going" });
+  const run = started as { run_id: number; mode: string; alerts_due: boolean; reports_due: boolean };
 
   const now = Date.now();
   const s: Summary = {
-    mode: "report_only", watched: 0, reminders_queued: 0, release_due: 0, released: 0, patient_alerts: 0,
-    lab_alerts_sent: 0, lab_alerts_retrying: 0, lab_alerts_failed: 0,
+    mode: run.mode === "live" ? "live" : "report_only", watched: 0, reminders_queued: 0, release_due: 0, released: 0,
+    patient_alerts: 0, lab_alerts_sent: 0, lab_alerts_retrying: 0, lab_alerts_failed: 0,
     no_show_sent: 0, no_show_retrying: 0, no_show_failed: 0, errors: [],
   };
-  const { data: run } = await admin.from("watchdog_runs").insert({ mode: s.mode }).select("id").single();
+  let watched: Row[] = [];
   let fatal: string | null = null;
+  let nextCheck = now + MIN;
   try {
-    const { data: settings } = await admin.from("watchdog_settings").select("mode").maybeSingle();
-    s.mode = settings?.mode === "live" ? "live" : "report_only";
     // Each part runs even if another fails: a broken reminder never holds up a report.
+    // Lab messages are looked for only when some were waiting or this run queued some.
     for (const [name, step] of [
-      ["bookings", () => queueDueActions(admin, s.mode, now, s)],
-      ["lab alerts", () => deliverLabAlerts(admin, now, s)],
-      ["missed-visit reports", () => retryMissedVisitReports(admin, now, s)],
+      ["bookings", async () => { watched = await queueDueActions(admin, s.mode, now, s); }],
+      ["lab alerts", () => (run.alerts_due || s.reminders_queued > 0 || s.released > 0 ? deliverLabAlerts(admin, now, s) : undefined)],
+      ["missed-visit reports", () => (run.reports_due ? retryMissedVisitReports(admin, now, s) : undefined)],
     ] as const) {
       try {
         await step();
@@ -244,16 +242,18 @@ Deno.serve(async (req) => {
         s.errors.push(`${name}: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
+    nextCheck = nextWatchdogCheck(watched, now, s.errors.length > 0);
   } catch (e) {
     fatal = e instanceof Error ? e.message : String(e);
   } finally {
     s.errors = s.errors.slice(0, 20);
-    if (run?.id) {
-      await admin.from("watchdog_runs").update({
-        finished_at: new Date().toISOString(), mode: s.mode, summary: s, error: fatal ?? (s.errors[0] ?? null),
-      }).eq("id", run.id);
-    }
-    await admin.rpc("watchdog_end_lease");
+    // One request saves the run, when to call it again, and frees the lease.
+    await admin.rpc("watchdog_finish_run", {
+      _run_id: run.run_id,
+      _summary: { ...s, next_check_at: new Date(nextCheck).toISOString() },
+      _error: fatal ?? (s.errors[0] ?? null),
+      _next_check_at: new Date(nextCheck).toISOString(),
+    });
   }
-  return json({ success: !fatal, ...s });
+  return json({ success: !fatal, next_check_at: new Date(nextCheck).toISOString(), ...s });
 });

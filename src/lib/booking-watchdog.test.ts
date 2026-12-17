@@ -1,8 +1,12 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
 import {
   nextAttemptAt,
+  nextCheckAt,
+  nextWatchdogCheck,
   releaseDeadline,
   visitWindow,
+  watchFilter,
   watchdogActions,
   type WatchedOrder,
 } from "../../supabase/functions/_shared/booking-watchdog";
@@ -109,6 +113,93 @@ describe("bookings the watchdog leaves alone", () => {
     for (const status of ["partner_assigned", "sample_collected", "report_ready", "cancelled"]) {
       expect(kinds(booking({ status }), "2026-12-15T12:00")).toEqual([]);
     }
+  });
+});
+
+describe("calling the watchdog only when something is due", () => {
+  const accepted = (over: Partial<WatchedOrder> = {}) =>
+    booking({ status: "accepted", scheduled_date: "2026-12-16", scheduled_time_slot: "Morning (10 AM - 12 PM)", ...over });
+  const next = (o: WatchedOrder, now: string) => {
+    const t = nextCheckAt(o, at(now));
+    return t === null ? null : new Date(t + 330 * 60_000).toISOString().slice(0, 16);
+  };
+
+  it("wakes for each reminder and the release of an unanswered booking, then stops", () => {
+    const o = booking();
+    expect(next(o, "2026-12-15T10:00")).toBe("2026-12-15T10:10");
+    expect(next(o, "2026-12-15T10:10")).toBe("2026-12-15T10:30");
+    expect(next(o, "2026-12-15T10:30")).toBe("2026-12-15T12:00");
+    expect(next(o, "2026-12-15T12:00")).toBeNull();
+  });
+
+  it("sleeps through the night for a night booking", () => {
+    const o = booking({ created_at: iso("2026-12-15T20:55"), scheduled_time_slot: "Afternoon (12 PM - 2 PM)" });
+    expect(next(o, "2026-12-15T20:55")).toBe("2026-12-16T07:05");
+  });
+
+  it("wakes for the collector reminders and the patient's message", () => {
+    const o = accepted();
+    expect(next(o, "2026-12-15T12:00")).toBe("2026-12-16T08:30");
+    expect(next(o, "2026-12-16T08:30")).toBe("2026-12-16T09:30");
+    expect(next(o, "2026-12-16T09:30")).toBe("2026-12-16T10:00");
+    expect(next(o, "2026-12-16T10:00")).toBeNull();
+    expect(next(accepted({ scheduled_time_slot: "Morning (6 AM - 8 AM)" }), "2026-12-15T20:30")).toBe("2026-12-16T06:00");
+  });
+
+  it("never wakes for bookings it leaves alone", () => {
+    expect(next(accepted({ delivery_partner_name: "Raju" }), "2026-12-16T08:00")).toBeNull();
+    expect(next(booking({ order_number: "DOC12" }), "2026-12-15T10:00")).toBeNull();
+    expect(next(booking({ status: "cancelled" }), "2026-12-15T10:00")).toBeNull();
+  });
+
+  it("looks once a day at 7 AM with nothing to watch, and again in a minute after an error", () => {
+    expect(nextWatchdogCheck([], at("2026-12-15T10:00"))).toBe(at("2026-12-16T07:00"));
+    expect(nextWatchdogCheck([], at("2026-12-15T05:00"))).toBe(at("2026-12-15T07:00"));
+    expect(nextWatchdogCheck([booking(), accepted()], at("2026-12-15T10:00"))).toBe(at("2026-12-15T10:10"));
+    expect(nextWatchdogCheck([booking()], at("2026-12-15T10:00"), true)).toBe(at("2026-12-15T10:01"));
+  });
+
+  it("does everything at the same minute as running every minute, with a handful of runs", () => {
+    const MINUTE = 60_000;
+    const bookings = [
+      booking(),
+      booking({ id: "o2", created_at: new Date(at("2026-12-15T10:00") + 37_000).toISOString() }),
+      booking({ id: "o3", created_at: iso("2026-12-15T20:55"), scheduled_time_slot: "Afternoon (12 PM - 2 PM)" }),
+      accepted({ id: "o4" }),
+      accepted({ id: "o5", scheduled_time_slot: "Morning (6 AM - 8 AM)" }),
+    ];
+    for (const o of bookings) {
+      const firstSeen = (step: (t: number) => number) => {
+        const seen = new Map<string, number>();
+        let runs = 0;
+        for (let t = at("2026-12-15T10:00"); t <= at("2026-12-17T10:00"); t = step(t)) {
+          runs++;
+          for (const a of watchdogActions(o, t)) if (!seen.has(a.key)) seen.set(a.key, t);
+        }
+        return { seen, runs };
+      };
+      const everyMinute = firstSeen((t) => t + MINUTE);
+      // pg_cron looks on the minute, so a wake-up between minutes is taken at the next one.
+      const whenDue = firstSeen((t) => Math.max(t + MINUTE, Math.ceil(nextWatchdogCheck([o], t) / MINUTE) * MINUTE));
+      expect(whenDue.seen).toEqual(everyMinute.seen);
+      expect(everyMinute.runs).toBe(2881);
+      expect(whenDue.runs).toBeLessThan(10);
+    }
+  });
+
+  it("reads the watched bookings in one request", () => {
+    expect(watchFilter(at("2026-12-15T10:00"))).toBe(
+      'and(status.in.(pending,confirmed),created_at.gte."2026-12-12T04:30:00.000Z"),' +
+        "and(status.eq.accepted,scheduled_date.gte.2026-12-14,scheduled_date.lte.2026-12-16)",
+    );
+  });
+
+  it("matches the database check", () => {
+    const sql = readFileSync("supabase/migrations/20261217090000_watchdog_only_when_due.sql", "utf8");
+    expect(sql).toContain("o.status IN ('pending', 'confirmed', 'accepted') AND o.updated_at > s.orders_seen_at");
+    expect(sql).toContain("WHERE status IN ('pending', 'confirmed', 'accepted')");
+    expect(sql).toContain("now() + interval '1 day'");
+    expect(sql).toContain("SELECT cron.schedule('booking-watchdog', '* * * * *', 'SELECT public.watchdog_tick()');");
   });
 });
 

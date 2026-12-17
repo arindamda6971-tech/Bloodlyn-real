@@ -13,6 +13,8 @@
 //   due at night is sent at 7 AM, or at 8:30 PM the evening before if 7 AM is too late);
 //   when the window starts the patient is told the lab has been reminded. It is never
 //   cancelled automatically: the lab may send someone without updating the app.
+// The watchdog is called only when something is due (nextWatchdogCheck): at the next moment
+// these rules give a booking something new to do, and at least once a day at 7 AM.
 import { normalizeCollectionSlot } from "./slot-capacity.ts";
 
 const MIN = 60_000;
@@ -167,6 +169,73 @@ export function watchdogActions(o: WatchedOrder, now: number, rules = WATCHDOG_R
     return actions;
   }
   return [];
+}
+
+/** India date, YYYY-MM-DD, `days` from `now`. */
+const indiaDate = (now: number, days = 0) => new Date(now + IST_OFFSET + days * 24 * 60 * MIN).toISOString().slice(0, 10);
+
+/**
+ * The bookings the watchdog reads, as one PostgREST `or` filter. Waiting for the lab: made in
+ * the last 3 days. Waiting for a collector: visit from yesterday to tomorrow. The time is
+ * quoted because PostgREST reads "." and ":" in a filter.
+ */
+export const watchFilter = (now: number) =>
+  `and(status.in.(pending,confirmed),created_at.gte."${new Date(now - 3 * 24 * 60 * MIN).toISOString()}"),` +
+  `and(status.eq.accepted,scheduled_date.gte.${indiaDate(now, -1)},scheduled_date.lte.${indiaDate(now, 1)})`;
+
+/** The next 7 AM or 9 PM (India time) after `now`: when lab reminders start or stop. */
+function quietHourChanges(now: number, rules = WATCHDOG_RULES): number[] {
+  return [rules.quietUntilHour * 60, rules.quietFromHour * 60].map((minutes) => {
+    const today = istAt(now, minutes);
+    return today > now ? today : istAt(now, minutes, 1);
+  });
+}
+
+/** Every moment after `now` at which watchdogActions may answer differently for this booking. */
+function turningPoints(o: WatchedOrder, now: number, rules = WATCHDOG_RULES): number[] {
+  const points = quietHourChanges(now, rules);
+  const created = Date.parse(o.created_at);
+  if (!Number.isNaN(created)) {
+    for (const after of rules.remindAcceptAfterMin) points.push(addDaytimeMinutes(created, after, rules));
+    points.push(releaseDeadline(o, rules));
+  }
+  const window = visitWindow(o);
+  if (window) {
+    for (const before of rules.remindAssignBeforeWindowMin) {
+      points.push(outsideQuietHours(window.start - before * MIN, window.start, rules));
+    }
+    points.push(window.start);
+  }
+  return points.filter((t) => t > now);
+}
+
+/**
+ * When this booking next has something new to do: the first moment after `now` at which
+ * watchdogActions gives an action not already due now. Null when nothing more will come.
+ * It asks watchdogActions itself, so it can never drift from the rules above.
+ */
+export function nextCheckAt(o: WatchedOrder, now: number, rules = WATCHDOG_RULES): number | null {
+  const dueNow = new Set(watchdogActions(o, now, rules).map((a) => a.key));
+  const points = [...new Set(turningPoints(o, now, rules))].sort((a, b) => a - b);
+  for (const t of points) {
+    if (watchdogActions(o, t, rules).some((a) => !dueNow.has(a.key))) return t;
+  }
+  return null;
+}
+
+/**
+ * When the watchdog must be called again after a run at `now`: the soonest booking with
+ * something new to do, or the next 7 AM, when the next day's visits come into view.
+ * A run that hit an error is called again in a minute.
+ */
+export function nextWatchdogCheck(orders: WatchedOrder[], now: number, hadErrors = false, rules = WATCHDOG_RULES): number {
+  if (hadErrors) return now + MIN;
+  let next = quietHourChanges(now, rules)[0];
+  for (const o of orders) {
+    const t = nextCheckAt(o, now, rules);
+    if (t !== null && t < next) next = t;
+  }
+  return next;
 }
 
 /** When to try a failed delivery again: 1, 5, 15, 60 minutes, then hourly; null after 24 hours. */
