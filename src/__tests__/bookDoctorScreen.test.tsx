@@ -7,7 +7,7 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke } } }));
 // What the server answers: the doctor's free times by day (doctor-directory), and
 // create-order's replies in turn (an order by default).
-const server = vi.hoisted(() => ({ slots: {} as Record<string, string[]>, orders: [] as unknown[] }));
+const server = vi.hoisted(() => ({ slots: {} as Record<string, string[]>, hours: {} as Record<string, string[]>, orders: [] as unknown[] }));
 // The patient's lab reports (the same list as My Reports).
 const reports = vi.hoisted(() => ({ list: [] as unknown[] }));
 vi.mock("@/hooks/useMyReports", () => ({ useMyReports: () => ({ data: reports.list }) }));
@@ -69,12 +69,13 @@ describe("Book doctor screen", () => {
   beforeEach(() => {
     invoke.mockReset();
     server.slots = {};
+    server.hours = {};
     server.orders = [];
     reports.list = [];
     invoke.mockImplementation(async (name: string) => {
       if (name.startsWith("doctor-directory?")) {
         const date = new URLSearchParams(name.split("?")[1]).get("date")!;
-        return { data: { date, slots: server.slots[date] ?? [] }, error: null };
+        return { data: { date, slots: server.slots[date] ?? [], ...(server.hours[date] ? { hours: server.hours[date] } : {}) }, error: null };
       }
       return server.orders.shift() ?? { data: { orderId: "order-9" }, error: null };
     });
@@ -135,6 +136,23 @@ describe("Book doctor screen", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Tomorrow" }));
     expect(await screen.findByText(/No free times on this day/)).toBeTruthy();
     expect(screen.getByText("Confirm booking").closest("button")).toBeDisabled();
+  });
+
+  it("shows the doctor's own hours with their times, and says when the doctor isn't seeing patients", async () => {
+    server.slots[istDay(1)] = ["12:00 PM", "12:15 PM", "6:00 PM"];
+    server.hours[istDay(1)] = ["12:00 PM - 4:00 PM", "6:00 PM - 8:00 PM"];
+    server.hours[istDay(2)] = [];
+    renderScreen();
+    fireEvent.click(screen.getByRole("radio", { name: "Tomorrow" }));
+    expect(await screen.findByText(/The doctor sees patients 12 PM – 4 PM, 6 PM – 8 PM/)).toBeTruthy();
+    const hours = screen.getAllByRole("tab").map((t) => t.textContent);
+    expect(hours).toEqual(["12 PM – 4 PM 2", "6 PM – 8 PM 1"]);
+    expect(screen.getByRole("button", { name: "12:15 PM" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: /6 PM – 8 PM/ }));
+    expect(screen.getByRole("button", { name: "6:00 PM" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "12:15 PM" })).toBeNull();
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Day" })).getAllByRole("radio")[2]);
+    expect(await screen.findByText("The doctor isn't seeing patients on this day. Try another day.")).toBeTruthy();
   });
 
   it("asks for another time when someone else took it first", async () => {

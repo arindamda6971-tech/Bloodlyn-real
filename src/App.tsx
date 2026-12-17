@@ -488,6 +488,8 @@ const App = () => {
               // Slot counts change with every booking and cancellation; a saved
               // count must never reappear when the app is reopened.
               if (name === "lab-slots") return false;
+              // A doctor's free times too, under either name ("doctor-slots" held a plain list).
+              if (name === "doctor-times" || name === "doctor-slots") return false;
               // A lab's request to move a visit is answered once; a saved copy could offer it again.
               if (name === "lab-visit-request") return false;
               // A Map can't be saved to the phone (it comes back as {}), so keep it in memory only.

@@ -71,3 +71,23 @@ describe("reports shared with the doctor (create-order)", () => {
     expect(sharedReportsFrom(many, many.map((r) => r.id))).toHaveLength(5);
   });
 });
+
+describe("the doctor's times under their own hours", () => {
+  it("groups free times under the hours the doctor set, leaving out hours with none free", async () => {
+    const { timeGroups, shortHours } = await import("@/lib/doctor-booking");
+    const slots = ["12:00 PM", "12:15 PM", "3:45 PM", "5:00 PM", "9:00 PM"];
+    expect(timeGroups(slots, ["12:00 PM - 4:00 PM", "5:00 PM - 8:00 PM", "8:00 AM - 9:00 AM"])).toEqual([
+      { key: "12:00 PM - 4:00 PM", label: "12 PM – 4 PM", slots: ["12:00 PM", "12:15 PM", "3:45 PM"] },
+      { key: "5:00 PM - 8:00 PM", label: "5 PM – 8 PM", slots: ["5:00 PM"] },
+    ]);
+    expect(shortHours("10:30 AM - 1:00 PM")).toBe("10:30 AM – 1 PM");
+  });
+
+  it("falls back to morning, afternoon and evening when the hours aren't known", async () => {
+    const { timeGroups } = await import("@/lib/doctor-booking");
+    expect(timeGroups(["9:00 AM", "5:00 PM"], []).map((g) => [g.label, g.slots])).toEqual([
+      ["Morning", ["9:00 AM"]],
+      ["Evening", ["5:00 PM"]],
+    ]);
+  });
+});

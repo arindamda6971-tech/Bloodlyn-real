@@ -1,7 +1,7 @@
 import { formatRupees } from "@/lib/booking-format";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { CalendarClock, Check, ChevronDown, FileText, Heart, Loader2, Plus, ShieldCheck, User, Wallet, Zap } from "lucide-react";
+import { CalendarClock, Check, ChevronDown, Clock, FileText, Heart, Loader2, Plus, ShieldCheck, User, Wallet, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import MobileLayout from "@/components/layout/MobileLayout";
@@ -17,7 +17,7 @@ import { useFamilyMembers, type FamilyMember } from "@/hooks/useFamilyMembers";
 import { useSelfPatient, type PatientDetails } from "@/hooks/useSelfPatient";
 import type { Doctor } from "@/types/consultation";
 import { doctorCartId } from "@/lib/doctor-directory";
-import { DAY_PARTS, bookingDayText, bookingDays, bookingReason, slotGroups, type DayPart } from "@/lib/doctor-booking";
+import { bookingDayText, bookingDays, bookingReason, shortHours, timeGroups } from "@/lib/doctor-booking";
 import { indianMobile } from "../../supabase/functions/_shared/phone";
 import { AS_SOON_AS_POSSIBLE, MAX_SHARED_REPORTS } from "../../supabase/functions/_shared/consultBooking";
 import { useDoctorSlots } from "@/hooks/useDoctorSlots";
@@ -67,13 +67,15 @@ const BookDoctorScreen = () => {
   const [day, setDay] = useState(() => (fullToday ? days[1].date : days[0].date));
   // null: today, as soon as possible (the doctor sets the time); else the time picked.
   const [slot, setSlot] = useState<string | null>(null);
-  const [part, setPart] = useState<DayPart | null>(null);
+  // Which of the doctor's hours is showing its times (null: the first with any free).
+  const [part, setPart] = useState<string | null>(null);
   const slotsQuery = useDoctorSlots(state?.doctor ? String(state.doctor.id) : undefined, day);
-  const freeSlots = useMemo(() => slotsQuery.data ?? [], [slotsQuery.data]);
-  const groups = useMemo(() => slotGroups(freeSlots), [freeSlots]);
+  const freeSlots = useMemo(() => slotsQuery.data?.slots ?? [], [slotsQuery.data]);
+  const doctorHours = slotsQuery.data?.hours ?? null;
+  const groups = useMemo(() => timeGroups(freeSlots, doctorHours ?? []), [freeSlots, doctorHours]);
   // A time someone else took while this screen was open drops out of the list.
   useEffect(() => {
-    if (slot && slotsQuery.data && !slotsQuery.data.includes(slot)) setSlot(null);
+    if (slot && slotsQuery.data && !slotsQuery.data.slots.includes(slot)) setSlot(null);
   }, [slot, slotsQuery.data]);
   const pickDay = (date: string) => {
     setDay(date);
@@ -124,7 +126,7 @@ const BookDoctorScreen = () => {
   const asap = isToday && !fullToday && slot === null;
   const ready = asap || slot !== null;
   const dayWord = isToday || dayInfo.top === "Tomorrow" ? dayInfo.top.toLowerCase() : bookingDayText(dayInfo);
-  const shownPart: DayPart = part && groups[part].length ? part : DAY_PARTS.find((p) => groups[p.key].length > 0)?.key ?? "morning";
+  const shownGroup = groups.find((g) => g.key === part) ?? groups[0];
   const whenText = slot ? `${bookingDayText(dayInfo)}, ${slot}` : asap ? "Today, as soon as possible" : "Pick a time";
 
   const selfPatient: PatientDetails = state.patient ?? self ?? { name: "Me", age: "", gender: "", phone: "" };
@@ -224,7 +226,7 @@ const BookDoctorScreen = () => {
       if (body.code === "slot_taken") {
         toast.error(body.error || "That time has just been taken. Please pick another time.");
         setSlot(null);
-        void queryClient.invalidateQueries({ queryKey: ["doctor-slots", String(doctor.id), day] });
+        void queryClient.invalidateQueries({ queryKey: ["doctor-times", String(doctor.id), day] });
         return;
       }
       if (error || !body.orderId) {
@@ -425,35 +427,42 @@ const BookDoctorScreen = () => {
                 Try again
               </button>
             </p>
-          ) : freeSlots.length === 0 ? (
+          ) : !shownGroup ? (
             <p className="rounded-2xl bg-muted/60 px-3 py-2.5 text-xs text-muted-foreground">
-              No free times {isToday ? "left today" : "on this day"}. Try another day.
+              {doctorHours?.length === 0
+                ? "The doctor isn't seeing patients on this day. Try another day."
+                : `No free times ${isToday ? "left today" : "on this day"}.${doctorHours ? ` The doctor's hours: ${doctorHours.map(shortHours).join(", ")}.` : ""} Try another day.`}
             </p>
           ) : (
             <>
-              <div className="grid grid-cols-3 gap-1 rounded-2xl bg-muted/60 p-1" role="tablist" aria-label="Part of the day">
-                {DAY_PARTS.map((p) => {
-                  const count = groups[p.key].length;
-                  const active = p.key === shownPart;
-                  return (
-                    <button
-                      key={p.key}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      disabled={count === 0}
-                      onClick={() => setPart(p.key)}
-                      className={`rounded-xl py-1.5 text-xs font-bold transition-colors disabled:opacity-40 ${
-                        active ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
-                      }`}
-                    >
-                      {p.label} <span className="font-semibold text-muted-foreground">{count}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              {!!doctorHours?.length && (
+                <p className="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden /> The doctor sees patients {doctorHours.map(shortHours).join(", ")}
+                </p>
+              )}
+              {groups.length > 1 && (
+                <div className="flex gap-1 overflow-x-auto rounded-2xl bg-muted/60 p-1" role="tablist" aria-label="The doctor's hours">
+                  {groups.map((g) => {
+                    const active = g.key === shownGroup.key;
+                    return (
+                      <button
+                        key={g.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setPart(g.key)}
+                        className={`flex-1 whitespace-nowrap rounded-xl px-2.5 py-1.5 text-xs font-bold transition-colors ${
+                          active ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
+                        }`}
+                      >
+                        {g.label} <span className="font-semibold text-muted-foreground">{g.slots.length}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <div className="mt-2 grid grid-cols-4 gap-2">
-                {groups[shownPart].map((label) => (
+                {shownGroup.slots.map((label) => (
                   <button
                     key={label}
                     type="button"
