@@ -1,7 +1,7 @@
 import { formatRupees } from "@/lib/booking-format";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { CalendarClock, Check, ChevronDown, Clock, FileText, Heart, Loader2, Plus, ShieldCheck, User, Wallet, Zap } from "lucide-react";
+import { CalendarClock, Check, ChevronDown, Clock, FileText, Heart, Loader2, Plus, ShieldCheck, User, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import MobileLayout from "@/components/layout/MobileLayout";
@@ -17,10 +17,10 @@ import { useFamilyMembers, type FamilyMember } from "@/hooks/useFamilyMembers";
 import { useSelfPatient, type PatientDetails } from "@/hooks/useSelfPatient";
 import type { Doctor } from "@/types/consultation";
 import { doctorCartId } from "@/lib/doctor-directory";
-import { bookingDayText, bookingDays, bookingReason, shortHours, timeGroups } from "@/lib/doctor-booking";
+import { bookingDayText, bookingDays, bookingReason, sessionName, shortHours } from "@/lib/doctor-booking";
 import { indianMobile } from "../../supabase/functions/_shared/phone";
-import { AS_SOON_AS_POSSIBLE, MAX_SHARED_REPORTS } from "../../supabase/functions/_shared/consultBooking";
-import { useDoctorSlots } from "@/hooks/useDoctorSlots";
+import { MAX_SHARED_REPORTS } from "../../supabase/functions/_shared/consultBooking";
+import { useDoctorSessions } from "@/hooks/useDoctorSessions";
 import { useMyReports } from "@/hooks/useMyReports";
 import { hasReport } from "@/lib/report-list";
 import { formatTestsLabel } from "@/lib/format-tests";
@@ -65,22 +65,17 @@ const BookDoctorScreen = () => {
   const days = useMemo(() => bookingDays(), []);
   const fullToday = !!state?.doctor?.fullToday;
   const [day, setDay] = useState(() => (fullToday ? days[1].date : days[0].date));
-  // null: today, as soon as possible (the doctor sets the time); else the time picked.
+  // The online session picked ("8:00 AM - 10:00 AM"): the patient gets its next token.
   const [slot, setSlot] = useState<string | null>(null);
-  // Which of the doctor's hours is showing its times (null: the first with any free).
-  const [part, setPart] = useState<string | null>(null);
-  const slotsQuery = useDoctorSlots(state?.doctor ? String(state.doctor.id) : undefined, day);
-  const freeSlots = useMemo(() => slotsQuery.data?.slots ?? [], [slotsQuery.data]);
-  const doctorHours = slotsQuery.data?.hours ?? null;
-  const groups = useMemo(() => timeGroups(freeSlots, doctorHours ?? []), [freeSlots, doctorHours]);
-  // A time someone else took while this screen was open drops out of the list.
+  const sessionsQuery = useDoctorSessions(state?.doctor ? String(state.doctor.id) : undefined, day);
+  const sessions = useMemo(() => sessionsQuery.data?.sessions ?? [], [sessionsQuery.data]);
+  // A session that filled up or closed while this screen was open can't stay picked.
   useEffect(() => {
-    if (slot && slotsQuery.data && !slotsQuery.data.slots.includes(slot)) setSlot(null);
-  }, [slot, slotsQuery.data]);
+    if (slot && sessionsQuery.data && !sessionsQuery.data.sessions.some((s) => s.label === slot && s.open)) setSlot(null);
+  }, [slot, sessionsQuery.data]);
   const pickDay = (date: string) => {
     setDay(date);
     setSlot(null);
-    setPart(null);
   };
   // The patient's lab reports they may let the doctor open (lib: same list as My Reports).
   const { data: myReports } = useMyReports();
@@ -123,11 +118,9 @@ const BookDoctorScreen = () => {
   const suggestions = problemsFor(state.specialty, doctor);
   const dayInfo = days.find((d) => d.date === day) ?? days[0];
   const isToday = day === days[0].date;
-  const asap = isToday && !fullToday && slot === null;
-  const ready = asap || slot !== null;
+  const ready = slot !== null;
   const dayWord = isToday || dayInfo.top === "Tomorrow" ? dayInfo.top.toLowerCase() : bookingDayText(dayInfo);
-  const shownGroup = groups.find((g) => g.key === part) ?? groups[0];
-  const whenText = slot ? `${bookingDayText(dayInfo)}, ${slot}` : asap ? "Today, as soon as possible" : "Pick a time";
+  const whenText = slot ? `${bookingDayText(dayInfo)}, ${shortHours(slot)} session` : "Pick a session";
 
   const selfPatient: PatientDetails = state.patient ?? self ?? { name: "Me", age: "", gender: "", phone: "" };
   const member = who === "self" ? null : members.find((m) => m.id === who) ?? null;
@@ -139,10 +132,8 @@ const BookDoctorScreen = () => {
   const contactPhone = indianMobile(phoneText);
 
   const whatHappens = slot
-    ? `Your consultation is ${isToday || dayInfo.top === "Tomorrow" ? dayWord : `on ${dayWord}`} at ${slot}. ${doctorName(doctor.name)} sends the Google Meet link before then, and your phone reminds you 10 minutes before.`
-    : asap
-      ? `${doctorName(doctor.name)} will set a time for your consultation soon. You'll get a notification, and you join on Google Meet at that time.`
-      : "Pick a time that suits you.";
+    ? `You get a token for ${doctorName(doctor.name)}'s ${shortHours(slot)} session ${isToday || dayInfo.top === "Tomorrow" ? dayWord : `on ${dayWord}`}. The doctor sees patients one by one, in token order, on Google Meet. Your booking shows your likely time, and you join when the doctor calls you.`
+    : "Pick a session that suits you.";
 
   const toggleReport = (reportId: string) =>
     setShared((list) =>
@@ -164,7 +155,7 @@ const BookDoctorScreen = () => {
   const confirm = async () => {
     if (!user || placing) return;
     if (!ready) {
-      toast.error("Pick a time for the consultation.");
+      toast.error("Pick a session for the consultation.");
       return;
     }
     if (!contactPhone) {
@@ -192,7 +183,7 @@ const BookDoctorScreen = () => {
           cartItems: [item],
           addressId: null,
           scheduledDate: day,
-          scheduledTimeSlot: slot ?? AS_SOON_AS_POSSIBLE,
+          scheduledTimeSlot: slot,
           subtotal: fee,
           discount: 0,
           total,
@@ -222,11 +213,11 @@ const BookDoctorScreen = () => {
         navigate(`/appointment/${body.orderId}`, { replace: true });
         return;
       }
-      // Another patient took the time a moment earlier: show what's still free.
-      if (body.code === "slot_taken") {
-        toast.error(body.error || "That time has just been taken. Please pick another time.");
+      // The session filled up or closed a moment earlier: show what's still open.
+      if (body.code === "session_full" || body.code === "session_closed" || body.code === "slot_taken") {
+        toast.error(body.error || "That session is full now. Please pick another session.");
         setSlot(null);
-        void queryClient.invalidateQueries({ queryKey: ["doctor-times", String(doctor.id), day] });
+        void queryClient.invalidateQueries({ queryKey: ["doctor-sessions", String(doctor.id), day] });
         return;
       }
       if (error || !body.orderId) {
@@ -393,90 +384,54 @@ const BookDoctorScreen = () => {
             })}
           </div>
 
-          {isToday && !fullToday && (
-            <button
-              type="button"
-              aria-pressed={asap}
-              onClick={() => setSlot(null)}
-              className={`mt-3 flex w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors ${
-                asap ? "border-primary bg-primary/5 ring-1 ring-primary/30" : "border-border/70 bg-card"
-              }`}
-            >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-500/10 text-sky-600">
-                <Zap className="h-4 w-4" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold text-foreground">As soon as possible</span>
-                <span className="block text-xs text-muted-foreground">The doctor sets a time today</span>
-              </span>
-              <span className={`h-4 w-4 shrink-0 rounded-full border-2 ${asap ? "border-primary bg-primary shadow-[inset_0_0_0_2px_hsl(var(--card))]" : "border-border"}`} aria-hidden />
-            </button>
-          )}
-
-          <p className="mb-2 mt-3.5 text-xs font-bold text-muted-foreground">{isToday && !fullToday ? "Or pick a time" : "Pick a time"}</p>
-          {slotsQuery.isLoading ? (
-            <div className="grid grid-cols-4 gap-2" aria-label="Loading free times">
-              {Array.from({ length: 8 }, (_, i) => (
-                <div key={i} className="h-10 animate-pulse rounded-xl bg-muted" />
+          <p className="mb-2 mt-3.5 text-xs font-bold text-muted-foreground">Pick a session</p>
+          {sessionsQuery.isLoading ? (
+            <div className="space-y-2" aria-label="Loading sessions">
+              {Array.from({ length: 2 }, (_, i) => (
+                <div key={i} className="h-16 animate-pulse rounded-2xl bg-muted" />
               ))}
             </div>
-          ) : slotsQuery.isError ? (
+          ) : sessionsQuery.isError ? (
             <p className="rounded-2xl bg-destructive/5 px-3 py-2.5 text-xs text-destructive">
-              Couldn't load the free times.{" "}
-              <button type="button" className="font-bold underline" onClick={() => void slotsQuery.refetch()}>
+              Couldn't load the sessions.{" "}
+              <button type="button" className="font-bold underline" onClick={() => void sessionsQuery.refetch()}>
                 Try again
               </button>
             </p>
-          ) : !shownGroup ? (
+          ) : sessions.length === 0 ? (
             <p className="rounded-2xl bg-muted/60 px-3 py-2.5 text-xs text-muted-foreground">
-              {doctorHours?.length === 0
-                ? "The doctor isn't seeing patients on this day. Try another day."
-                : `No free times ${isToday ? "left today" : "on this day"}.${doctorHours ? ` The doctor's hours: ${doctorHours.map(shortHours).join(", ")}.` : ""} Try another day.`}
+              The doctor has no online session on this day. Try another day.
             </p>
           ) : (
-            <>
-              {!!doctorHours?.length && (
-                <p className="mb-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden /> The doctor sees patients {doctorHours.map(shortHours).join(", ")}
-                </p>
-              )}
-              {groups.length > 1 && (
-                <div className="flex gap-1 overflow-x-auto rounded-2xl bg-muted/60 p-1" role="tablist" aria-label="The doctor's hours">
-                  {groups.map((g) => {
-                    const active = g.key === shownGroup.key;
-                    return (
-                      <button
-                        key={g.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setPart(g.key)}
-                        className={`flex-1 whitespace-nowrap rounded-xl px-2.5 py-1.5 text-xs font-bold transition-colors ${
-                          active ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
-                        }`}
-                      >
-                        {g.label} <span className="font-semibold text-muted-foreground">{g.slots.length}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              <div className="mt-2 grid grid-cols-4 gap-2">
-                {shownGroup.slots.map((label) => (
+            <div className="space-y-2" role="radiogroup" aria-label="Session">
+              {sessions.map((s) => {
+                const active = slot === s.label;
+                return (
                   <button
-                    key={label}
+                    key={s.label}
                     type="button"
-                    aria-pressed={slot === label}
-                    onClick={() => setSlot(label)}
-                    className={`h-10 rounded-xl border text-[13px] font-bold tabular-nums transition-colors ${
-                      slot === label ? "border-primary bg-primary text-primary-foreground" : "border-border/70 bg-card text-foreground"
+                    role="radio"
+                    aria-checked={active}
+                    disabled={!s.open}
+                    onClick={() => setSlot(s.label)}
+                    className={`flex w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-colors disabled:opacity-50 ${
+                      active ? "border-primary bg-primary/5 ring-1 ring-primary/30" : "border-border/70 bg-card"
                     }`}
                   >
-                    {label}
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                      <Clock className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-bold text-foreground">{sessionName(s.starts)} · {shortHours(s.label)}</span>
+                      <span className={`block text-xs ${s.open && s.left <= 3 ? "font-semibold text-amber-600" : "text-muted-foreground"}`}>
+                        {s.open ? `${s.left} of ${s.capacity} tokens left` : s.reason === "full" ? "Full" : "Booking closed"}
+                      </span>
+                    </span>
+                    <span className={`h-4 w-4 shrink-0 rounded-full border-2 ${active ? "border-primary bg-primary shadow-[inset_0_0_0_2px_hsl(var(--card))]" : "border-border"}`} aria-hidden />
                   </button>
-                ))}
-              </div>
-            </>
+                );
+              })}
+            </div>
           )}
 
           <p className="mt-3 flex items-start gap-2 rounded-2xl border border-sky-500/20 bg-sky-500/5 px-3 py-2.5 text-xs leading-snug text-foreground">

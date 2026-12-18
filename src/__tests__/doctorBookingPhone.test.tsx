@@ -80,7 +80,12 @@ const sentBody = () => h.invoke.mock.calls.find(([name]) => name === "create-ord
 
 beforeEach(() => {
   h.invoke.mockReset();
-  h.invoke.mockResolvedValue({ data: { orderId: "order-9" }, error: null });
+  // The doctor has an open morning session every day; a booking picks it.
+  h.invoke.mockImplementation(async (name: string) =>
+    name.startsWith("doctor-directory?")
+      ? { data: { sessions: [{ label: "8:00 AM - 10:00 AM", starts: "8:00 AM", ends: "10:00 AM", capacity: 12, left: 5, open: true }] }, error: null }
+      : { data: { orderId: "order-9" }, error: null },
+  );
   h.profileUpdate.mockReset();
   h.selfPhone = "";
   h.memberPhone = "";
@@ -90,6 +95,7 @@ describe("the phone number for the doctor", () => {
   it("is required: without one, nothing is booked", async () => {
     open();
     expect(phoneBox().value).toBe("");
+    fireEvent.click(await screen.findByRole("radio", { name: /Morning/ }));
     fireEvent.click(screen.getByText("Confirm booking"));
     expect(await screen.findByText("Enter a 10-digit mobile number.")).toBeInTheDocument();
     expect(h.invoke.mock.calls.filter(([name]) => name === "create-order")).toHaveLength(0);
@@ -98,6 +104,7 @@ describe("the phone number for the doctor", () => {
   it("books with the number typed, and keeps it on the profile for next time", async () => {
     open();
     fireEvent.change(phoneBox(), { target: { value: "+91 98765 43210" } });
+    fireEvent.click(await screen.findByRole("radio", { name: /Morning/ }));
     fireEvent.click(screen.getByText("Confirm booking"));
     await screen.findByText("appointment page");
     expect(sentBody().patientPhone).toBe("9876543210");
@@ -108,6 +115,7 @@ describe("the phone number for the doctor", () => {
     h.selfPhone = "9000000000";
     open();
     expect(phoneBox().value).toBe("9000000000");
+    fireEvent.click(await screen.findByRole("radio", { name: /Morning/ }));
     fireEvent.click(screen.getByText("Confirm booking"));
     await screen.findByText("appointment page");
     expect(sentBody().patientPhone).toBe("9000000000");
@@ -119,6 +127,7 @@ describe("the phone number for the doctor", () => {
     open();
     fireEvent.click(screen.getByRole("button", { name: /Rina/ }));
     expect(phoneBox().value).toBe("9000000000");
+    fireEvent.click(await screen.findByRole("radio", { name: /Morning/ }));
     fireEvent.click(screen.getByText("Confirm booking"));
     await screen.findByText("appointment page");
     expect(sentBody().patientName).toBe("Rina");

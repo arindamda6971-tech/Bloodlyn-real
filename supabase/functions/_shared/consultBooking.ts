@@ -10,6 +10,19 @@ export const AS_SOON_AS_POSSIBLE = "As soon as possible";
 /** At most this many of the patient's lab reports go to the doctor with one booking. */
 export const MAX_SHARED_REPORTS = 5;
 
+/**
+ * Since 17 Dec 2026 a patient books one of the doctor's online sessions, as the Partner
+ * doctor-directory labels it (sessions.ts): "8:00 AM - 10:00 AM". The Partner side gives the
+ * booking the session's next token and a likely time; the doctor calls patients in token order.
+ */
+const SESSION = /^\d{1,2}:\d{2} (AM|PM) - \d{1,2}:\d{2} (AM|PM)$/;
+
+/** The session a doctor booking names, tidied, or null when it names a time or nothing. */
+export function pickedSession(slot: string | null | undefined): string | null {
+  const label = (slot ?? "").trim().replace(/\s*[-–]\s*/, " - ").replace(/\s+/g, " ").toUpperCase();
+  return SESSION.test(label) ? label : null;
+}
+
 /** A free time as the Partner doctor-directory labels it (slots.ts slotLabel): "10:30 AM". */
 const CLOCK = /^(\d{1,2}):(\d{2}) (AM|PM)$/;
 

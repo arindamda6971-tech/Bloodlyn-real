@@ -9,7 +9,7 @@ import { bookingCharges } from "../_shared/order-charges.ts";
 import { PAYMENT_DUE } from "../_shared/payment-status.ts";
 import { MAX_VISIT_PEOPLE, splitVisitCharges } from "../_shared/visit.ts";
 import { slotNoticeProblem } from "../_shared/booking-window.ts";
-import { MAX_SHARED_REPORTS, pickedConsultAt, sharedReportsFrom, type SharedReport } from "../_shared/consultBooking.ts";
+import { MAX_SHARED_REPORTS, pickedConsultAt, pickedSession, sharedReportsFrom, type SharedReport } from "../_shared/consultBooking.ts";
 
 /** A cart item id that is a database row's own id (tests, test_packages, products), not a made-up one. */
 const PLAIN_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -597,6 +597,10 @@ Deno.serve(async (req) => {
     const isDoctorOnly = cartItems.length > 0 && cartItems.every((item) => item.id.startsWith("doc-"));
     // A doctor booking at a time the patient picked ("10:30 AM"); null for "as soon as possible".
     const pickedAt = isDoctorOnly ? pickedConsultAt(scheduledDate, scheduledTimeSlot) : null;
+    // A doctor booking for one of the doctor's online sessions ("8:00 AM - 10:00 AM", since
+    // 17 Dec 2026): the Partner side gives it the session's next token and a likely time.
+    const pickedSessionLabel = isDoctorOnly ? pickedSession(scheduledTimeSlot) : null;
+    let consultToken: number | null = null;
     try {
       const adminKey = Deno.env.get("ADMIN_SUPABASE_PUBLISHABLE_KEY");
       if (adminKey) {
@@ -944,6 +948,28 @@ Deno.serve(async (req) => {
                   }),
                   { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
                 );
+              }
+            }
+            // A picked session must still be open with a token left. The Partner side gives
+            // out the token itself, so a session that fills up a moment later is refused there.
+            if (pickedSessionLabel) {
+              const sessionRes = await fetch(
+                `https://wkhwuzsiehrcvlxfeytf.supabase.co/functions/v1/doctor-directory?sessions_for=${encodeURIComponent(doctorIdRaw)}&date=${encodeURIComponent(scheduledDate ?? "")}`,
+                { headers: { "x-webhook-secret": partnerSecret } },
+              );
+              const list = sessionRes.ok ? (await sessionRes.json().catch(() => null))?.sessions : null;
+              if (Array.isArray(list)) {
+                const found = list.find((s: { label?: string }) => s?.label === pickedSessionLabel) as { open?: boolean; reason?: string } | undefined;
+                if (!found?.open) {
+                  const full = found?.reason === "full";
+                  return new Response(
+                    JSON.stringify({
+                      error: full ? "That session is full now. Please pick another session." : "That session can't be booked any more. Please pick another session.",
+                      code: full ? "session_full" : "session_closed",
+                    }),
+                    { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+                  );
+                }
               }
             }
           } else if (dirRes.status === 403) {
@@ -1485,6 +1511,8 @@ Deno.serve(async (req) => {
           // A picked time is the consultation's time from the start: the doctor only adds
           // the Google Meet link (and can still change the time).
           ...(pickedAt ? { consult_at: pickedAt } : {}),
+          // A booked online session: the Partner side answers with the token and likely time.
+          ...(pickedSessionLabel ? { session: pickedSessionLabel, session_date: scheduledDate } : {}),
           // Reports the patient chose to show the doctor for this consultation.
           ...(sharedReports.length ? { shared_reports: sharedReports } : {}),
         };
@@ -1492,6 +1520,17 @@ Deno.serve(async (req) => {
         // Awaited, and tried again on failure: Supabase ends a function once it has
         // answered, so a fire-and-forget fetch was cut off and the booking was lost.
         const delivery = await deliverToDoctor(payload, doctorWebhookSecret);
+        if (delivery.ok && pickedSessionLabel) {
+          // The session's token and the patient's likely time, as the doctor's side gave them.
+          const appointment = (delivery.body as { appointment?: { token_no?: unknown; consult_at?: unknown } } | null)?.appointment;
+          consultToken = Number.isInteger(appointment?.token_no) ? (appointment?.token_no as number) : null;
+          const likely = typeof appointment?.consult_at === "string" ? appointment.consult_at : null;
+          const { error: tokenError } = await adminClient
+            .from("orders")
+            .update({ consult_token: consultToken, ...(likely ? { consult_at: likely } : {}) })
+            .eq("id", orderData.id);
+          if (tokenError) console.error("Couldn't save the session token on the order:", tokenError);
+        }
         if (!delivery.ok) {
           doctorDeliveryFailure = { refused: delivery.refused, code: delivery.code };
           // An attempt may have landed even though its answer didn't: take it back.
@@ -1524,15 +1563,22 @@ Deno.serve(async (req) => {
       // Another patient took the same time a moment earlier (the Partner side keeps one
       // booking per doctor and time).
       const slotTaken = doctorDeliveryFailure.refused && doctorDeliveryFailure.code === "slot_taken";
+      // The session filled up or closed a moment earlier.
+      const sessionClosed = doctorDeliveryFailure.refused && doctorDeliveryFailure.code === "session_closed";
+      const sessionFull = doctorDeliveryFailure.refused && (doctorDeliveryFailure.code === "session_full" || (slotTaken && !!pickedSessionLabel));
       return new Response(
         JSON.stringify(
           notApproved
             ? { error: "This doctor is no longer available for booking.", code: "vendor_not_approved" }
+            : sessionClosed
+              ? { error: "That session can't be booked any more. Please pick another session.", code: "session_closed" }
+            : sessionFull
+              ? { error: "That session is full now. Please pick another session.", code: "session_full" }
             : slotTaken
               ? { error: "That time has just been taken. Please pick another time.", code: "slot_taken" }
               : { error: "We couldn't reach the doctor just now, so nothing was booked. Please try again.", code: "doctor_unreachable" },
         ),
-        { status: notApproved || slotTaken ? 409 : 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        { status: notApproved || slotTaken || sessionClosed || sessionFull ? 409 : 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
 
@@ -1540,6 +1586,7 @@ Deno.serve(async (req) => {
     const responsePayload = {
       orderId: orderData.id,
       orderNumber: orderData.order_number,
+      ...(consultToken ? { consultToken } : {}),
       total: serverTotal,
       platformFee,
       collectionFee,

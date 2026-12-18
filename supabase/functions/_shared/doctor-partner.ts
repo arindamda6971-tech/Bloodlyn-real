@@ -14,6 +14,8 @@ export interface DeliveryResult {
   refused: boolean;
   status: number | null;
   code: string | null;
+  /** The Partner side's answer to a delivered booking (its appointment, with a session's token). */
+  body?: unknown;
 }
 
 interface DeliverOptions {
@@ -41,7 +43,7 @@ export async function deliverToDoctor(
         signal: AbortSignal.timeout(timeoutMs),
       });
       status = res.status;
-      if (res.ok) return { ok: true, refused: false, status, code: null };
+      if (res.ok) return { ok: true, refused: false, status, code: null, body: await res.json().catch(() => null) };
       const body = await res.json().catch(() => null);
       console.error("Doctor webhook answered", status, body);
       // A refusal won't change on retry; a server error or rate limit might.

@@ -48,7 +48,7 @@ import { useSEO } from "@/hooks/useSEO";
 import { consultInfo, consultProgress, consultStatus, longWaitMinutes, waitedFor, type ConsultStep } from "@/lib/doctor-orders";
 import { doctorName } from "@/lib/doctor-finder";
 import { callEnded, meetInstallUrl, meetLinkOf, openMeet } from "@/lib/meet";
-import { consultAtOf, consultWhen, istTimeLabel, joinableLink, joinOpensAt } from "@/lib/consult-time";
+import { consultAtOf, consultTokenOf, consultWhen, istTimeLabel, joinableLink, joinOpensAt } from "@/lib/consult-time";
 import { useMyReports } from "@/hooks/useMyReports";
 import { formatTestsLabel } from "@/lib/format-tests";
 import { prescriptionOf } from "@/lib/prescription";
@@ -171,6 +171,8 @@ const AppointmentDetailScreen = () => {
   const link = meetLinkOf(order);
   // The time the doctor set; "Join" opens 10 minutes before it (lib/consult-time).
   const consultAt = consultAtOf(order);
+  // An online session booking's token: the doctor calls patients in token order.
+  const token = consultTokenOf(order);
   const joinLink = joinableLink(order, now.getTime());
   const ended = callEnded(order);
   // Minutes waited today without the doctor ringing, once that's long (lib/doctor-orders).
@@ -314,8 +316,10 @@ const AppointmentDetailScreen = () => {
                     <CalendarClock className="h-5 w-5" />
                   </span>
                   <p className="min-w-0 text-sm leading-snug text-muted-foreground">
-                    <span className="block text-[17px] font-extrabold text-foreground">{consultWhen(consultAt, now.getTime())}</span>
-                    {link
+                    <span className="block text-[17px] font-extrabold text-foreground">{token ? `Token ${token} · about ${istTimeLabel(consultAt)}` : consultWhen(consultAt, now.getTime())}</span>
+                    {token && !link
+                      ? "The doctor calls patients in token order. Join opens when it's your turn."
+                      : link
                       ? `Join opens at ${istTimeLabel(joinOpensAt(consultAt))}.`
                       : now.getTime() < joinOpensAt(consultAt)
                         ? "The Meet link comes before then."
@@ -405,7 +409,7 @@ const AppointmentDetailScreen = () => {
             </div>
             <div>
               <p className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground"><Clock className="h-3.5 w-3.5" /> Time</p>
-              <p className="mt-0.5 truncate text-sm font-bold text-foreground">{consultAt !== null ? istTimeLabel(consultAt) : order.scheduled_time_slot || "To be fixed"}</p>
+              <p className="mt-0.5 truncate text-sm font-bold text-foreground">{token ? `Token ${token}${consultAt !== null ? ` · about ${istTimeLabel(consultAt)}` : ""}` : consultAt !== null ? istTimeLabel(consultAt) : order.scheduled_time_slot || "To be fixed"}</p>
             </div>
           </div>
           <div className="flex items-center justify-between py-3.5">

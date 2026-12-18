@@ -21,6 +21,12 @@ export function consultAtOf(order: TimedOrder | null | undefined): number | null
   return Number.isFinite(at) ? at : null;
 }
 
+/** The token of an online session booking (since 17 Dec 2026), or null. */
+export function consultTokenOf(order: unknown): number | null {
+  const token = (order as { consult_token?: unknown } | null | undefined)?.consult_token;
+  return Number.isInteger(token) && (token as number) > 0 ? (token as number) : null;
+}
+
 /** "Today, 4:30 PM", "Tomorrow, 10:00 AM" or "Wed, 18 Dec, 6:15 PM", in India time. */
 export function consultWhen(at: number, now = Date.now()): string {
   const day = istDay(at);

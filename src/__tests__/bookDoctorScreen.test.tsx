@@ -7,7 +7,7 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke } } }));
 // What the server answers: the doctor's free times by day (doctor-directory), and
 // create-order's replies in turn (an order by default).
-const server = vi.hoisted(() => ({ slots: {} as Record<string, string[]>, hours: {} as Record<string, string[]>, orders: [] as unknown[] }));
+const server = vi.hoisted(() => ({ sessions: {} as Record<string, unknown[]>, orders: [] as unknown[] }));
 // The patient's lab reports (the same list as My Reports).
 const reports = vi.hoisted(() => ({ list: [] as unknown[] }));
 vi.mock("@/hooks/useMyReports", () => ({ useMyReports: () => ({ data: reports.list }) }));
@@ -64,18 +64,22 @@ const sentBody = () => invoke.mock.calls.find(([name]) => name === "create-order
 const orderCalls = () => invoke.mock.calls.filter(([name]) => name === "create-order");
 const istDay = (plusDays: number) => new Date(Date.now() + 330 * 60_000 + plusDays * 86_400_000).toISOString().slice(0, 10);
 const refused = (status: number, body: object) => ({ data: null, error: { context: new Response(JSON.stringify(body), { status }) } });
+// The doctor's online sessions as the directory sends them; every day has these unless a test says otherwise.
+const session = (label: string, starts: string, left: number) => ({ label, starts, ends: "", capacity: 12, left, open: left > 0, ...(left > 0 ? {} : { reason: "full" }) });
+const MORNING = (left = 5) => session("8:00 AM - 10:00 AM", "8:00 AM", left);
+const EVENING = (left = 5) => session("6:00 PM - 8:00 PM", "6:00 PM", left);
+const pickSession = async (name: RegExp = /Morning/) => fireEvent.click(await screen.findByRole("radio", { name }));
 
 describe("Book doctor screen", () => {
   beforeEach(() => {
     invoke.mockReset();
-    server.slots = {};
-    server.hours = {};
+    server.sessions = {};
     server.orders = [];
     reports.list = [];
     invoke.mockImplementation(async (name: string) => {
       if (name.startsWith("doctor-directory?")) {
         const date = new URLSearchParams(name.split("?")[1]).get("date")!;
-        return { data: { date, slots: server.slots[date] ?? [], ...(server.hours[date] ? { hours: server.hours[date] } : {}) }, error: null };
+        return { data: { date, sessions: server.sessions[date] ?? [MORNING(), EVENING()] }, error: null };
       }
       return server.orders.shift() ?? { data: { orderId: "order-9" }, error: null };
     });
@@ -88,6 +92,7 @@ describe("Book doctor screen", () => {
     renderScreen();
     expect(screen.getByText("Platform fee")).toBeInTheDocument();
     expect(screen.getByText("₹20")).toBeInTheDocument();
+    await pickSession();
     fireEvent.click(screen.getByText("Confirm booking"));
     await screen.findByText("appointment page");
     const body = sentBody();
@@ -100,73 +105,52 @@ describe("Book doctor screen", () => {
     expect(screen.queryByText("Platform fee")).toBeNull();
   });
 
-  it("books today as soon as possible unless a time is picked: the doctor then sets one", () => {
+  it("asks for a session: nothing is booked without one", async () => {
     renderScreen();
     expect(screen.getByText("When?")).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Today" })).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("button", { name: /As soon as possible/ })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText(/will set a time for your consultation soon/)).toBeTruthy();
-    expect(screen.queryByText(/phone rings/)).toBeNull();
+    expect(await screen.findByRole("radio", { name: /Morning · 8 AM – 10 AM/ })).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByText("Pick a session that suits you.")).toBeTruthy();
+    expect(screen.getByText("Confirm booking").closest("button")).toBeDisabled();
+    expect(screen.queryByText(/As soon as possible/)).toBeNull();
   });
 
-  it("shows the doctor's free times for the day picked, and books the time picked", async () => {
-    server.slots[istDay(2)] = ["9:00 AM", "10:30 AM", "2:15 PM", "6:00 PM"];
+  it("shows the doctor's sessions for the day picked, with the tokens left, and books the session picked", async () => {
+    server.sessions[istDay(2)] = [MORNING(3), EVENING(0)];
     renderScreen();
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Day" })).getAllByRole("radio")[2]);
-    // No "as soon as possible" on a later day: a time is needed.
-    expect(screen.queryByRole("button", { name: /As soon as possible/ })).toBeNull();
-    expect(screen.getByText("Confirm booking").closest("button")).toBeDisabled();
-    // Morning first; afternoon and evening a tap away.
-    await screen.findByRole("button", { name: "10:30 AM" });
-    expect(screen.getByRole("tab", { name: /Morning/ })).toHaveAttribute("aria-selected", "true");
-    expect(screen.queryByRole("button", { name: "2:15 PM" })).toBeNull();
-    fireEvent.click(screen.getByRole("tab", { name: /Afternoon/ }));
-    expect(screen.getByRole("button", { name: "2:15 PM" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: /Morning/ }));
-    fireEvent.click(screen.getByRole("button", { name: "10:30 AM" }));
-    expect(screen.getByText(/at 10:30 AM\. .+ sends the Google Meet link before then/)).toBeTruthy();
+    const morning = await screen.findByRole("radio", { name: /Morning · 8 AM – 10 AM/ });
+    expect(morning).toHaveTextContent("3 of 12 tokens left");
+    const evening = screen.getByRole("radio", { name: /Evening · 6 PM – 8 PM/ });
+    expect(evening).toBeDisabled();
+    expect(evening).toHaveTextContent("Full");
+    fireEvent.click(morning);
+    expect(screen.getByText(/You get a token for .+ 8 AM – 10 AM session .+ in token order, on Google Meet/)).toBeTruthy();
     fireEvent.click(screen.getByText("Confirm booking"));
     await screen.findByText("appointment page");
-    expect(sentBody()).toMatchObject({ scheduledDate: istDay(2), scheduledTimeSlot: "10:30 AM" });
+    expect(sentBody()).toMatchObject({ scheduledDate: istDay(2), scheduledTimeSlot: "8:00 AM - 10:00 AM" });
     expect(orderCalls()[0][1].headers["Idempotency-Key"]).toContain(istDay(2));
   });
 
-  it("says so when a day has no free times", async () => {
+  it("says so when the doctor has no session that day", async () => {
+    server.sessions[istDay(1)] = [];
     renderScreen();
     fireEvent.click(screen.getByRole("radio", { name: "Tomorrow" }));
-    expect(await screen.findByText(/No free times on this day/)).toBeTruthy();
+    expect(await screen.findByText("The doctor has no online session on this day. Try another day.")).toBeTruthy();
     expect(screen.getByText("Confirm booking").closest("button")).toBeDisabled();
   });
 
-  it("shows the doctor's own hours with their times, and says when the doctor isn't seeing patients", async () => {
-    server.slots[istDay(1)] = ["12:00 PM", "12:15 PM", "6:00 PM"];
-    server.hours[istDay(1)] = ["12:00 PM - 4:00 PM", "6:00 PM - 8:00 PM"];
-    server.hours[istDay(2)] = [];
+  it("asks for another session when the one picked filled up first", async () => {
+    server.orders.push(refused(409, { error: "That session is full now. Please pick another session.", code: "session_full" }));
     renderScreen();
     fireEvent.click(screen.getByRole("radio", { name: "Tomorrow" }));
-    expect(await screen.findByText(/The doctor sees patients 12 PM – 4 PM, 6 PM – 8 PM/)).toBeTruthy();
-    const hours = screen.getAllByRole("tab").map((t) => t.textContent);
-    expect(hours).toEqual(["12 PM – 4 PM 2", "6 PM – 8 PM 1"]);
-    expect(screen.getByRole("button", { name: "12:15 PM" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: /6 PM – 8 PM/ }));
-    expect(screen.getByRole("button", { name: "6:00 PM" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "12:15 PM" })).toBeNull();
-    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Day" })).getAllByRole("radio")[2]);
-    expect(await screen.findByText("The doctor isn't seeing patients on this day. Try another day.")).toBeTruthy();
-  });
-
-  it("asks for another time when someone else took it first", async () => {
-    server.slots[istDay(1)] = ["11:00 AM", "11:15 AM"];
-    server.orders.push(refused(409, { error: "That time has just been taken. Please pick another time.", code: "slot_taken" }));
-    renderScreen();
-    fireEvent.click(screen.getByRole("radio", { name: "Tomorrow" }));
-    fireEvent.click(await screen.findByRole("button", { name: "11:00 AM" }));
-    server.slots[istDay(1)] = ["11:15 AM"];
+    await pickSession();
+    server.sessions[istDay(1)] = [MORNING(0), EVENING(2)];
     fireEvent.click(screen.getByText("Confirm booking"));
-    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("That time has just been taken. Please pick another time."));
-    // The list is read again and the taken time is gone.
-    await vi.waitFor(() => expect(screen.queryByRole("button", { name: "11:00 AM" })).toBeNull());
-    expect(screen.getByRole("button", { name: "11:15 AM" })).toBeTruthy();
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("That session is full now. Please pick another session."));
+    // The list is read again: the full session can't be picked, the other still can.
+    await vi.waitFor(() => expect(screen.getByRole("radio", { name: /Morning/ })).toBeDisabled());
+    expect(screen.getByRole("radio", { name: /Evening/ })).not.toBeDisabled();
     expect(screen.queryByText("appointment page")).toBeNull();
   });
 
@@ -182,7 +166,6 @@ describe("Book doctor screen", () => {
     );
     expect(screen.getByRole("radio", { name: "Today, fully booked" })).toBeDisabled();
     expect(screen.getByRole("radio", { name: "Tomorrow" })).toHaveAttribute("aria-checked", "true");
-    expect(screen.queryByRole("button", { name: /As soon as possible/ })).toBeNull();
   });
 
   it("sends the reports the patient ticks, up to five", async () => {
@@ -203,6 +186,7 @@ describe("Book doctor screen", () => {
     boxes.slice(0, 5).forEach((b) => fireEvent.click(b));
     expect(boxes[5]).toBeDisabled();
     fireEvent.click(boxes[2]);
+    await pickSession();
     fireEvent.click(screen.getByText("Confirm booking"));
     await screen.findByText("appointment page");
     expect(sentBody().sharedReportIds).toEqual(["r0", "r1", "r3", "r4"]);
@@ -211,17 +195,19 @@ describe("Book doctor screen", () => {
   it("sends no reports when none are ticked, and hides the list when there are none", async () => {
     renderScreen();
     expect(screen.queryByText("Share your reports")).toBeNull();
+    await pickSession();
     fireEvent.click(screen.getByText("Confirm booking"));
     await screen.findByText("appointment page");
     expect(sentBody().sharedReportIds).toBeUndefined();
   });
 
-  it("books today straight away, as soon as possible, with no lab id", async () => {
+  it("books the session picked today, with no lab id", async () => {
     renderScreen();
+    await pickSession(/Evening/);
     fireEvent.click(screen.getByText("Confirm booking"));
     await screen.findByText("appointment page");
     const body = sentBody();
-    expect(body.scheduledTimeSlot).toBe("As soon as possible");
+    expect(body.scheduledTimeSlot).toBe("6:00 PM - 8:00 PM");
     expect(body.labId).toBeNull();
     expect(body.cartItems[0]).toMatchObject({ id: `doc-audio-${booking.doctor.id}`, price: 400, labId: null, name: "Audio Call with Dr Ar Das (Pk)" });
     // Saying what's wrong is optional: the patient can tell the doctor on the call.
@@ -230,6 +216,7 @@ describe("Book doctor screen", () => {
 
   it("books for today unless another day is picked", async () => {
     renderScreen();
+    await pickSession();
     fireEvent.click(screen.getByText("Confirm booking"));
     await screen.findByText("appointment page");
     expect(sentBody().scheduledDate).toBe(istDay(0));
@@ -241,6 +228,7 @@ describe("Book doctor screen", () => {
   it("retries a booking under the same key, and books again under a new one", async () => {
     server.orders.push(refused(502, { error: "We couldn't reach the doctor" }));
     const first = renderScreen();
+    await pickSession();
     fireEvent.click(screen.getByText("Confirm booking"));
     await vi.waitFor(() => expect(orderCalls()).toHaveLength(1));
     await vi.waitFor(() => expect(screen.getByText("Confirm booking").closest("button")!.disabled).toBe(false));
@@ -253,6 +241,7 @@ describe("Book doctor screen", () => {
     first.unmount();
 
     renderScreen();
+    await pickSession();
     fireEvent.click(screen.getByText("Confirm booking"));
     await screen.findByText("appointment page");
     expect(sentKey(2)).not.toBe(sentKey(0));
@@ -261,6 +250,7 @@ describe("Book doctor screen", () => {
   it("opens the booking the patient already has instead of booking twice", async () => {
     server.orders.push(refused(409, { error: "Already booked", code: "already_booked", orderId: "order-1" }));
     renderScreen();
+    await pickSession();
     fireEvent.click(screen.getByText("Confirm booking"));
     await screen.findByText("appointment page");
   });
@@ -273,6 +263,7 @@ describe("Book doctor screen", () => {
     fireEvent.change(screen.getByLabelText("Describe the problem"), { target: { value: "since 3 days" } });
     fireEvent.click(screen.getByText(/Health details/));
     fireEvent.change(screen.getByPlaceholderText("120/80"), { target: { value: "130/85" } });
+    await pickSession();
     fireEvent.click(screen.getByText("Confirm booking"));
     await screen.findByText("appointment page");
     expect(sentBody().reason).toBe("Ear pain, Sore throat. since 3 days, BP 130/85");
@@ -306,6 +297,7 @@ describe("Book doctor screen", () => {
     );
     fireEvent.click(screen.getByRole("radio", { name: /Video/ }));
     fireEvent.click(screen.getByRole("button", { name: /Rina/ }));
+    await pickSession();
     fireEvent.click(screen.getByText("Confirm booking"));
     await screen.findByText("appointment page");
     const body = sentBody();

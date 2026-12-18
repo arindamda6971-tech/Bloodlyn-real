@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { bookingDayText, bookingDays, slotGroups, slotMinutes } from "@/lib/doctor-booking";
-import { pickedConsultAt, sharedReportsFrom } from "../../supabase/functions/_shared/consultBooking";
+import { bookingDayText, bookingDays, sessionName, shortHours, slotMinutes } from "@/lib/doctor-booking";
+import { pickedConsultAt, pickedSession, sharedReportsFrom } from "../../supabase/functions/_shared/consultBooking";
 
 describe("doctor booking days", () => {
   it("offers today and the next six days, in India time", () => {
@@ -22,14 +22,6 @@ describe("the doctor's free times", () => {
     expect(slotMinutes("12:15 PM")).toBe(735);
     expect(slotMinutes("12:00 AM")).toBe(0);
     expect(slotMinutes("As soon as possible")).toBeNull();
-  });
-
-  it("splits them into morning, afternoon and evening", () => {
-    expect(slotGroups(["8:00 AM", "11:45 AM", "12:00 PM", "3:45 PM", "4:00 PM", "7:45 PM", "junk"])).toEqual({
-      morning: ["8:00 AM", "11:45 AM"],
-      afternoon: ["12:00 PM", "3:45 PM"],
-      evening: ["4:00 PM", "7:45 PM"],
-    });
   });
 });
 
@@ -72,22 +64,22 @@ describe("reports shared with the doctor (create-order)", () => {
   });
 });
 
-describe("the doctor's times under their own hours", () => {
-  it("groups free times under the hours the doctor set, leaving out hours with none free", async () => {
-    const { timeGroups, shortHours } = await import("@/lib/doctor-booking");
-    const slots = ["12:00 PM", "12:15 PM", "3:45 PM", "5:00 PM", "9:00 PM"];
-    expect(timeGroups(slots, ["12:00 PM - 4:00 PM", "5:00 PM - 8:00 PM", "8:00 AM - 9:00 AM"])).toEqual([
-      { key: "12:00 PM - 4:00 PM", label: "12 PM – 4 PM", slots: ["12:00 PM", "12:15 PM", "3:45 PM"] },
-      { key: "5:00 PM - 8:00 PM", label: "5 PM – 8 PM", slots: ["5:00 PM"] },
-    ]);
-    expect(shortHours("10:30 AM - 1:00 PM")).toBe("10:30 AM – 1 PM");
+describe("the doctor's online sessions", () => {
+  it("reads the session a booking names, however it is spaced", () => {
+    expect(pickedSession("8:00 AM - 10:00 AM")).toBe("8:00 AM - 10:00 AM");
+    expect(pickedSession(" 7:00 pm–9:00 PM ")).toBe("7:00 PM - 9:00 PM");
+    expect(pickedSession("10:30 AM")).toBeNull();
+    expect(pickedSession("As soon as possible")).toBeNull();
+    expect(pickedSession(null)).toBeNull();
+    // A session is not a picked time: its token's time comes from the doctor's side.
+    expect(pickedConsultAt("2026-12-18", "8:00 AM - 10:00 AM")).toBeNull();
   });
 
-  it("falls back to morning, afternoon and evening when the hours aren't known", async () => {
-    const { timeGroups } = await import("@/lib/doctor-booking");
-    expect(timeGroups(["9:00 AM", "5:00 PM"], []).map((g) => [g.label, g.slots])).toEqual([
-      ["Morning", ["9:00 AM"]],
-      ["Evening", ["5:00 PM"]],
-    ]);
+  it("names a session by when it starts, and shortens its hours", () => {
+    expect(sessionName("8:00 AM")).toBe("Morning");
+    expect(sessionName("2:00 PM")).toBe("Afternoon");
+    expect(sessionName("6:30 PM")).toBe("Evening");
+    expect(sessionName("junk")).toBe("Session");
+    expect(shortHours("10:30 AM - 1:00 PM")).toBe("10:30 AM – 1 PM");
   });
 });
