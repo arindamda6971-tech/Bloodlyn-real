@@ -18,6 +18,7 @@ import { useSelfPatient, type PatientDetails } from "@/hooks/useSelfPatient";
 import type { Doctor } from "@/types/consultation";
 import { doctorCartId } from "@/lib/doctor-directory";
 import { bookingDayText, bookingDays, bookingReason, sessionName, shortHours } from "@/lib/doctor-booking";
+import { istTimeLabel } from "@/lib/consult-time";
 import { indianMobile } from "../../supabase/functions/_shared/phone";
 import { MAX_SHARED_REPORTS } from "../../supabase/functions/_shared/consultBooking";
 import { useDoctorSessions } from "@/hooks/useDoctorSessions";
@@ -131,9 +132,13 @@ const BookDoctorScreen = () => {
   const phoneText = typedPhone ?? savedPhone;
   const contactPhone = indianMobile(phoneText);
 
-  const whatHappens = slot
-    ? `You get a token for ${doctorName(doctor.name)}'s ${shortHours(slot)} session ${isToday || dayInfo.top === "Tomorrow" ? dayWord : `on ${dayWord}`}. The doctor sees patients one by one, in token order, on Google Meet. Your booking shows your likely time, and you join when the doctor calls you.`
-    : "Pick a session that suits you.";
+  const sessionDay = isToday || dayInfo.top === "Tomorrow" ? dayWord : `on ${dayWord}`;
+  const pickedNext = sessions.find((s) => s.label === slot)?.next;
+  const whatHappens = !slot
+    ? "Pick a session that suits you."
+    : pickedNext
+      ? `You'd be token ${pickedNext.token} in ${doctorName(doctor.name)}'s ${shortHours(slot)} session ${sessionDay}, at about ${istTimeLabel(Date.parse(pickedNext.at))}. The doctor sees patients one by one, in token order, on Google Meet. Open the app around then; you join when the doctor calls you.`
+      : `You get a token for ${doctorName(doctor.name)}'s ${shortHours(slot)} session ${sessionDay}. The doctor sees patients one by one, in token order, on Google Meet. Your booking shows your likely time, and you join when the doctor calls you.`;
 
   const toggleReport = (reportId: string) =>
     setShared((list) =>
@@ -426,6 +431,11 @@ const BookDoctorScreen = () => {
                       <span className={`block text-xs ${s.open && s.left <= 3 ? "font-semibold text-amber-600" : "text-muted-foreground"}`}>
                         {s.open ? `${s.left} of ${s.capacity} tokens left` : s.reason === "full" ? "Full" : "Booking closed"}
                       </span>
+                      {s.next && (
+                        <span className="mt-0.5 block text-xs font-medium text-primary">
+                          You'd be token {s.next.token} · about {istTimeLabel(Date.parse(s.next.at))}
+                        </span>
+                      )}
                     </span>
                     <span className={`h-4 w-4 shrink-0 rounded-full border-2 ${active ? "border-primary bg-primary shadow-[inset_0_0_0_2px_hsl(var(--card))]" : "border-border"}`} aria-hidden />
                   </button>

@@ -12,7 +12,16 @@ export interface DoctorSession {
   /** Can be booked now. */
   open: boolean;
   reason?: "full" | "closed";
+  /** The token and likely time (ISO) the next booking would get, if the doctor's side sent it. */
+  next?: { token: number; at: string };
 }
+
+const nextFrom = (value: unknown): DoctorSession["next"] | null => {
+  const next = value as { token?: unknown; at?: unknown } | null | undefined;
+  if (!next || !Number.isInteger(next.token) || (next.token as number) < 1) return null;
+  if (typeof next.at !== "string" || !Number.isFinite(Date.parse(next.at))) return null;
+  return { token: next.token as number, at: next.at };
+};
 
 const sessionsFrom = (value: unknown): DoctorSession[] =>
   (Array.isArray(value) ? value : []).flatMap((s) => {
@@ -25,6 +34,7 @@ const sessionsFrom = (value: unknown): DoctorSession[] =>
       left: Number(s.left) || 0,
       open: s.open === true,
       ...(s.reason === "full" || s.reason === "closed" ? { reason: s.reason } : {}),
+      ...(s.open === true && nextFrom(s.next) ? { next: nextFrom(s.next)! } : {}),
     }];
   });
 

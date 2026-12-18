@@ -132,6 +132,19 @@ describe("Book doctor screen", () => {
     expect(orderCalls()[0][1].headers["Idempotency-Key"]).toContain(istDay(2));
   });
 
+  it("tells the patient their token and likely time before they book", async () => {
+    // 10:30 AM in India is 5:00 AM UTC.
+    server.sessions[istDay(1)] = [{ ...MORNING(6), next: { token: 31, at: `${istDay(1)}T05:00:00Z` } }, { ...EVENING(0), next: { token: 9, at: `${istDay(1)}T12:30:00Z` } }];
+    renderScreen();
+    fireEvent.click(screen.getByRole("radio", { name: "Tomorrow" }));
+    const morning = await screen.findByRole("radio", { name: /Morning/ });
+    expect(morning).toHaveTextContent("You'd be token 31 · about 10:30 AM");
+    // Nothing is promised for a session that can't be booked.
+    expect(screen.getByRole("radio", { name: /Evening/ })).not.toHaveTextContent("You'd be token");
+    fireEvent.click(morning);
+    expect(screen.getByText(/You'd be token 31 in .+ 8 AM – 10 AM session tomorrow, at about 10:30 AM. .+ Open the app around then/)).toBeTruthy();
+  });
+
   it("says so when the doctor has no session that day", async () => {
     server.sessions[istDay(1)] = [];
     renderScreen();
