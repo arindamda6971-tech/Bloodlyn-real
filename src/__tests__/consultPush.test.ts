@@ -66,7 +66,7 @@ describe("session alerts on the patient's phone", () => {
   it("is sent at once even to a sleeping phone, opens the booking, and never names the doctor", () => {
     const { message } = consultPushMessage("phone-token", turnPush(CALLED));
     expect(message.android.priority).toBe("HIGH");
-    expect(message.android.notification).toMatchObject({ channel_id: "updates", title: "It's your turn", tag: `consult-${CALLED}` });
+    expect(message.android.notification).toMatchObject({ channel_id: "updates", title: "It's your turn", tag: `consult-${CALLED}-consult_turn` });
     expect(message.data).toEqual({ type: "consult_turn", orderId: CALLED, route: `/appointment/${CALLED}` });
     expect(JSON.stringify(message)).not.toMatch(/Dr\b|doctor_name/);
   });

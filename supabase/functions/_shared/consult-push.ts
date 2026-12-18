@@ -25,7 +25,10 @@ export const QUEUE_NEAR = 3;
 /** A phone alert: a doctor's session call here, or a booking update (inbox-push.ts). */
 export interface PhonePush {
   kind: string;
-  /** A later alert about the same booking replaces this one on the phone. */
+  /**
+   * Android's id for it on the phone. One per alert: a second alert under the same tag only
+   * updates the first one quietly, with no banner or sound, so later updates went unseen.
+   */
   tag: string;
   title: string;
   body: string;
@@ -45,7 +48,7 @@ const consultPush = (kind: ConsultPushKind, orderId: string, title: string, body
   orderId,
   title,
   body,
-  tag: `consult-${orderId}`,
+  tag: `consult-${orderId}-${kind}`,
   route: `/appointment/${orderId}`,
   ttlSeconds: ttlMinutes * 60,
 });

@@ -26,7 +26,7 @@ describe("blood-test updates sent to the patient's phone", () => {
       expect(push.title).toBe(bell.title);
       expect(push.body).toBe(bell.message);
       expect(push.route).toBe(`/tracking/${ORDER}`);
-      expect(push.tag).toBe(`booking-${ORDER}`);
+      expect(push.tag).toBe(`inbox-${r.id}`);
     }
     expect(inboxPhonePush(row({ status: "partner_assigned" }), NOW)!.body).toContain("Aniket Karan will collect your sample");
   });
@@ -86,6 +86,12 @@ describe("sending one inbox alert", () => {
     const { db, updates } = fakeDb(row());
     expect(await pushInboxAlert(db, "id", async () => 0, NOW)).toEqual({ sent: 0 });
     expect(updates).toEqual([]);
+  });
+
+  it("gives every update its own notification, so each one pops up and sounds", () => {
+    const a = inboxPhonePush(row({ id: "11111111-1111-4111-8111-111111111111", status: "accepted" }), NOW)!;
+    const b = inboxPhonePush(row({ id: "22222222-2222-4222-8222-222222222222", status: "partner_assigned" }), NOW)!;
+    expect(a.tag).not.toBe(b.tag);
   });
 
   it("never sends one twice", async () => {

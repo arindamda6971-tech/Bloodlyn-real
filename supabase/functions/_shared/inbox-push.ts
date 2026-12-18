@@ -37,8 +37,8 @@ export function inboxPhonePush(row: InboxPushRow, now = Date.now()): PhonePush |
   const doctor = consultInfo({ test_name: text(d.test_name), order_number: text(d.order_number) }) !== null;
   return {
     kind: `inbox_${row.kind}`,
-    // A newer update about the same booking replaces the older one on the phone.
-    tag: `booking-${row.order_id}`,
+    // Its own notification: sharing one per booking made Android update the first quietly.
+    tag: `inbox-${row.id}`,
     title: words.title,
     body: words.message,
     route: doctor ? `/appointment/${row.order_id}` : `/tracking/${row.order_id}`,
