@@ -1,6 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { consultTimeProblem } from '../_shared/consultTime.ts'
+import { parseServiceAccount } from '../_shared/push-alerts.ts'
+import { pushToUser, sessionCallPushes } from '../_shared/consult-push.ts'
 
 // A Google Meet link as the Partner portal sends it (its lib/meetLink makes this shape).
 const MEET_LINK = /^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/
@@ -35,7 +37,7 @@ serve(async (req) => {
       return json({ error: 'Unauthorized' }, 401)
     }
 
-    const { order_id, call_status, order_status, meet_link, consult_at, reason } = await req.json()
+    const { order_id, call_status, order_status, meet_link, consult_at, reason, queue } = await req.json()
 
     if (!order_id || !call_status) {
       return json({ error: 'Missing required fields' }, 400)
@@ -122,6 +124,23 @@ serve(async (req) => {
         { onConflict: 'user_id,dedupe_key', ignoreDuplicates: true },
       )
       if (inboxError) console.error("Couldn't add the consultation time to the patient's inbox", inboxError.message)
+    }
+
+    // A call in a doctor's online session (the portal sends the session's queue with it):
+    // the called patient's phone hears "It's your turn", and those waiting hear when they're
+    // next or near, even with BloodLyn closed (_shared/consult-push.ts). Sent after the
+    // answer where the runtime allows, so the doctor's Call button doesn't wait on Firebase.
+    if (consultAt && Array.isArray(queue)) {
+      const account = parseServiceAccount(Deno.env.get('FCM_SERVICE_ACCOUNT'))
+      const pushes = sessionCallPushes(
+        supabaseClient,
+        { orderId: order_id, userId: current.user_id, queue },
+        (userId, alert) => pushToUser(supabaseClient, userId, alert, account),
+      )
+      // deno-lint-ignore no-explicit-any
+      const runtime = (globalThis as any).EdgeRuntime
+      if (runtime?.waitUntil) runtime.waitUntil(pushes)
+      else await pushes
     }
 
     return json({ success: true, data })

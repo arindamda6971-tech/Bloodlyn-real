@@ -3,6 +3,7 @@ import { User } from "@supabase/supabase-js";
 import { QueryClientContext } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { forgetSignedInData, removeSavedSession, settleDataOwner } from "@/lib/signed-in-data";
+import { forgetPushDevice } from "@/lib/push-device";
 
 interface AuthContextType {
   user: User | null;
@@ -180,6 +181,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
    * device kept about this person (lib/signed-in-data). Never throws.
    */
   const signOut = async () => {
+    // First, while still signed in: this phone stops getting this person's alerts.
+    await forgetPushDevice();
     let signedOut = false;
     try {
       const { error } = await supabase.auth.signOut();
