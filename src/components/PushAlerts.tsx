@@ -27,6 +27,8 @@ export default function PushAlerts() {
       if (route) navigate(route);
     });
     const received = PushNotifications.addListener("pushNotificationReceived", (notification) => {
+      // Booking updates: the bell shows them itself while the app is open.
+      if (String(notification?.data?.type ?? "").startsWith("inbox_")) return;
       const route = pushRoute(notification?.data);
       toast(notification?.title || "BloodLyn", {
         description: notification?.body,

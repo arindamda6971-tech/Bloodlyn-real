@@ -9,6 +9,7 @@
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { supabase } from "@/integrations/supabase/client";
+import { PHONE_INBOX_KINDS } from "../../supabase/functions/_shared/patient-alert-words";
 
 const TOKEN_KEY = "bloodlyn-push-token";
 /** The Android channel the server's booking alerts use (_shared/consult-push.ts). */
@@ -77,6 +78,44 @@ export async function forgetPushDevice(): Promise<void> {
     }, () => undefined),
     new Promise<void>((resolve) => setTimeout(resolve, 3000)),
   ]);
+}
+
+/** This phone is on the alerts list for the person signed in. */
+export function hasPushToken(): boolean {
+  if (!Capacitor.isNativePlatform()) return false;
+  try {
+    return !!localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return false;
+  }
+}
+
+// When the app last came to the front. A Firebase alert sent before then was shown by
+// Android itself; one sent while the app is open is handed to the app instead.
+let visibleSince = Date.now();
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") visibleSince = Date.now();
+  });
+}
+const appHidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
+
+/** The app is in the background on a phone that gets booking updates from Firebase. */
+export function phoneShowsBookingUpdates(): boolean {
+  return hasPushToken() && appHidden();
+}
+
+/**
+ * What the app does with an inbox alert, so it never shows twice:
+ * "shown" - Firebase showed it while the app was closed or in the background;
+ * "later" - the app is in the background and Firebase is sending it: decide on opening;
+ * "ring"  - show it (the app is open, or this phone doesn't get Firebase alerts).
+ */
+export function inboxAlertOnPhone(row: { kind: string; pushed_at?: string | null }): "ring" | "shown" | "later" {
+  if (!hasPushToken() || !PHONE_INBOX_KINDS.includes(row.kind)) return "ring";
+  const pushedAt = row.pushed_at ? Date.parse(row.pushed_at) : NaN;
+  if (Number.isFinite(pushedAt) && pushedAt <= visibleSince) return "shown";
+  return appHidden() ? "later" : "ring";
 }
 
 /** Where a tapped alert opens: only a booking of the patient's, never a link from elsewhere. */

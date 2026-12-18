@@ -75,3 +75,6 @@ verify_jwt = false
 [functions.booking-watchdog]
 verify_jwt = false
 # pg_cron calls it every minute with WATCHDOG_SECRET in x-watchdog-secret; no user signs in.
+
+[functions.inbox-push]
+verify_jwt = false

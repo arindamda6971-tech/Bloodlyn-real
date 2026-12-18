@@ -22,8 +22,9 @@ export const CONSULT_PUSH_CHANNEL = "updates";
 /** "Your turn is coming" when this many patients are before them. */
 export const QUEUE_NEAR = 3;
 
-export interface ConsultPush {
-  kind: ConsultPushKind;
+/** A phone alert: a doctor's session call here, or a booking update (inbox-push.ts). */
+export interface PhonePush {
+  kind: string;
   /** A later alert about the same booking replaces this one on the phone. */
   tag: string;
   title: string;
@@ -33,6 +34,10 @@ export interface ConsultPush {
   orderId: string;
   /** How long Firebase may hold it for a phone that's offline: an old "You're next" is no use. */
   ttlSeconds: number;
+}
+
+export interface ConsultPush extends PhonePush {
+  kind: ConsultPushKind;
 }
 
 const consultPush = (kind: ConsultPushKind, orderId: string, title: string, body: string, ttlMinutes: number): ConsultPush => ({
@@ -72,7 +77,7 @@ export function queuePushesDue(queue: unknown, calledOrderId: string): ConsultPu
 }
 
 /** The Firebase message for one phone. */
-export function consultPushMessage(token: string, alert: ConsultPush) {
+export function consultPushMessage(token: string, alert: PhonePush) {
   return {
     message: {
       token,
@@ -108,7 +113,7 @@ const tokenIsGone = (status: number, body: unknown) => status === 404 || JSON.st
 export async function pushToUser(
   db: Db,
   userId: string | null | undefined,
-  alert: ConsultPush,
+  alert: PhonePush,
   account: ServiceAccount | null,
   fetchImpl: typeof fetch = fetch,
 ): Promise<number> {

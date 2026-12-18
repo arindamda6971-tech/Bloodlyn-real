@@ -4,6 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { onTheWayNotification, orderStatusNotification, runningLateNotification, shouldNotifyStatus } from "@/lib/order-notifications";
 import { Capacitor } from '@capacitor/core';
+import { inboxAlertOnPhone, phoneShowsBookingUpdates } from "@/lib/push-device";
 import { toast } from "sonner";
 import { ANNOUNCEMENTS_CACHE_MS, fetchAnnouncements, recordAnnouncements } from "@/lib/app-announcements";
 import {
@@ -100,7 +101,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
           addNotification({ ...late, type: "order", data: { orderId: order.id, orderNumber: order.order_number } });
         }
         const content = orderStatusNotification(order);
-        if (!content || !shouldNotifyStatus(order.id, order.status)) return;
+        // In the background, Firebase shows booking updates on this phone; the inbox decides on opening.
+        if (!content || phoneShowsBookingUpdates() || !shouldNotifyStatus(order.id, order.status)) return;
         addNotification({
           ...content,
           type: "order",
@@ -257,8 +259,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       };
       items.push(item);
       const { orderId, key } = inboxAlertKey(row);
+      const onPhone = inboxAlertOnPhone(row);
+      // Firebase showed it while the app was closed: remember it, don't show it again.
+      if (onPhone === "shown") shouldNotifyStatus(orderId, key);
       // Older than a day: just in the bell, no ring.
-      if (!row.read_at && shouldNotifyStatus(orderId, key) && Date.now() - Date.parse(row.created_at) < 24 * 3600_000) fresh.push(item);
+      else if (onPhone === "ring" && !row.read_at && shouldNotifyStatus(orderId, key) && Date.now() - Date.parse(row.created_at) < 24 * 3600_000) fresh.push(item);
     }
 
     // Read here already (the live copy was tapped): tell the server.

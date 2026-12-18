@@ -2,6 +2,8 @@
  * Patients can cancel or reschedule until the lab assigns a sample collector.
  * Mirrors public.customer_can_change_order in the database, which has the final say.
  */
+import { cancelledByPatient } from "../../supabase/functions/_shared/patient-alert-words";
+
 const CHANGEABLE_STATUSES = new Set(["pending", "confirmed", "accepted", "collection_pending"]);
 
 interface BookingLike {
@@ -66,4 +68,4 @@ export const CANCEL_REASONS = [
 ] as const;
 
 /** True when the lab, not the patient, cancelled: the patient should hear why. */
-export const cancelledByPatient = (reason: string | null | undefined) => /^cancelled by patient/i.test(reason?.trim() ?? "");
+export { cancelledByPatient };

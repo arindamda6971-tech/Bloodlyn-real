@@ -6,14 +6,8 @@
  */
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import {
-  consultTimeNotification,
-  labMoveRequestNotification,
-  labMoveWithdrawnNotification,
-  noCollectorYetNotification,
-  orderStatusNotification,
-  type OrderNotificationContent,
-} from "@/lib/order-notifications";
+import { consultTimeNotification, type OrderNotificationContent } from "@/lib/order-notifications";
+import { inboxWords } from "../../supabase/functions/_shared/patient-alert-words";
 
 export interface InboxRow {
   id: string;
@@ -24,11 +18,14 @@ export interface InboxRow {
   dedupe_key: string;
   read_at: string | null;
   created_at: string;
+  /** When Firebase delivered it to a phone (inbox-push). */
+  pushed_at?: string | null;
 }
 
 /** How far back the bell looks. */
 export const INBOX_DAYS = 7;
-const COLUMNS = "id, order_id, kind, status, data, dedupe_key, read_at, created_at";
+// Every column, so the bell still reads its alerts on a database without pushed_at yet.
+const COLUMNS = "*";
 const text = (v: unknown) => (typeof v === "string" ? v : null);
 
 /**
@@ -53,34 +50,11 @@ export async function fetchInbox(userId: string): Promise<InboxRow[]> {
 
 /** The words for an inbox alert, or null when the app has nothing to say about it. */
 export function inboxNotification(row: InboxRow): OrderNotificationContent | null {
-  const d = row.data ?? {};
-  if (row.kind === "no_collector_yet") {
-    return noCollectorYetNotification({ lab_name: text(d.lab_name), scheduled_time_slot: text(d.scheduled_time_slot) });
-  }
-  if (row.kind === "lab_request") {
-    if (row.status === "waiting") {
-      return labMoveRequestNotification({ lab_name: text(d.lab_name), to_date: text(d.to_date), to_slot: text(d.to_slot) });
-    }
-    if (row.status === "withdrawn") {
-      return labMoveWithdrawnNotification({ lab_name: text(d.lab_name), from_date: text(d.from_date), from_slot: text(d.from_slot) });
-    }
-    return null;
-  }
   if (row.kind === "consult_time") {
+    const d = row.data ?? {};
     return consultTimeNotification({ test_name: text(d.test_name), order_number: text(d.order_number), consult_at: text(d.consult_at) });
   }
-  if (row.kind === "status") {
-    return orderStatusNotification({
-      status: row.status,
-      test_name: text(d.test_name),
-      order_number: text(d.order_number),
-      lab_name: text(d.lab_name),
-      delivery_partner_name: text(d.collector),
-      cancellation_reason: text(d.cancellation_reason),
-      is_escalated: d.is_escalated === true,
-    });
-  }
-  return null;
+  return inboxWords(row);
 }
 
 /**
