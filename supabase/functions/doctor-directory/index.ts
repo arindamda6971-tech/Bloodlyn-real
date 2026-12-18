@@ -134,6 +134,8 @@ Deno.serve(async (req) => {
 
     const target = `${PARTNER_URL}?${forwarded.toString()}`;
 
+    // Ratings are for the doctor list only, not one doctor's times, sessions or queue.
+    const listing = !["slots_for", "sessions_for", "queue_for"].some((key) => forwarded.has(key));
     const [upstream, ratings] = await Promise.all([
       fetch(target, {
         method: "GET",
@@ -143,7 +145,7 @@ Deno.serve(async (req) => {
           ...(cacheBust ? { "x-cache-bust": String(cacheBust), "Cache-Control": "no-cache" } : {}),
         },
       }),
-      consultRatings(),
+      listing ? consultRatings() : Promise.resolve(new Map<string, Rating>()),
     ]);
 
     const bodyText = await upstream.text();

@@ -50,6 +50,9 @@ import { doctorName } from "@/lib/doctor-finder";
 import { callEnded, meetInstallUrl, meetLinkOf, openMeet } from "@/lib/meet";
 import { consultAtOf, consultTokenOf, consultWhen, istTimeLabel, joinableLink, joinOpensAt } from "@/lib/consult-time";
 import { useMyReports } from "@/hooks/useMyReports";
+import { useSessionQueue } from "@/hooks/useSessionQueue";
+import { liveTimeOf, queueLine } from "@/lib/session-queue";
+import { syncConsultReminder } from "@/lib/consult-reminder";
 import { formatTestsLabel } from "@/lib/format-tests";
 import { prescriptionOf } from "@/lib/prescription";
 
@@ -108,6 +111,16 @@ const AppointmentDetailScreen = () => {
   const queryClient = useQueryClient();
   const { data, isLoading, isError } = useOrderDetails(id);
   useRealtimeOrders();
+  // Where the patient stands in an online session today, read every minute (lib/session-queue).
+  const queue = useSessionQueue(data?.order).data ?? null;
+  const liveAt = liveTimeOf(queue);
+  // The phone reminder follows the live time, to 5 minutes so it isn't moved every minute.
+  const remindFor = liveAt === null ? null : Math.floor(liveAt / 300_000) * 300_000;
+  const liveOrder = data?.order;
+  useEffect(() => {
+    if (!liveOrder || remindFor === null) return;
+    void syncConsultReminder({ ...liveOrder, consult_at: new Date(remindFor).toISOString() });
+  }, [liveOrder, remindFor]);
 
   const [confirmCancel, setConfirmCancel] = useState(false);
   // Cancelling to choose another doctor after a long wait: go to the doctor list after.
@@ -300,7 +313,9 @@ const AppointmentDetailScreen = () => {
               {joinLink ? (
                 <>
                 <p className="mb-2.5 text-center text-sm font-bold text-foreground">
-                  {consultAt !== null ? "It's time for your consultation." : `${doctor} is waiting for you.`}
+                  {queue?.state === "not_here"
+                    ? "You missed your turn. Join the Meet now and wait; the doctor will see you when they can."
+                    : consultAt !== null ? "It's time for your consultation." : `${doctor} is waiting for you.`}
                 </p>
                 <Button className="h-12 w-full rounded-2xl bg-emerald-600 text-[15px] font-bold text-white shadow-lg shadow-emerald-600/25 hover:bg-emerald-700" onClick={() => void joinConsultation(order.id, joinLink)}>
                   <span className="relative mr-2 flex h-2.5 w-2.5" aria-hidden>
@@ -316,9 +331,9 @@ const AppointmentDetailScreen = () => {
                     <CalendarClock className="h-5 w-5" />
                   </span>
                   <p className="min-w-0 text-sm leading-snug text-muted-foreground">
-                    <span className="block text-[17px] font-extrabold text-foreground">{token ? `Token ${token} · about ${istTimeLabel(consultAt)}` : consultWhen(consultAt, now.getTime())}</span>
+                    <span className="block text-[17px] font-extrabold text-foreground">{token ? `Token ${token} · about ${istTimeLabel(liveAt ?? consultAt)}` : consultWhen(consultAt, now.getTime())}</span>
                     {token && !link
-                      ? "The doctor calls patients in token order. Join opens when it's your turn."
+                      ? queueLine(queue) ?? "The doctor calls patients in token order. Join opens when it's your turn."
                       : link
                       ? `Join opens at ${istTimeLabel(joinOpensAt(consultAt))}.`
                       : now.getTime() < joinOpensAt(consultAt)
@@ -409,7 +424,7 @@ const AppointmentDetailScreen = () => {
             </div>
             <div>
               <p className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground"><Clock className="h-3.5 w-3.5" /> Time</p>
-              <p className="mt-0.5 truncate text-sm font-bold text-foreground">{token ? `Token ${token}${consultAt !== null ? ` · about ${istTimeLabel(consultAt)}` : ""}` : consultAt !== null ? istTimeLabel(consultAt) : order.scheduled_time_slot || "To be fixed"}</p>
+              <p className="mt-0.5 truncate text-sm font-bold text-foreground">{token ? `Token ${token}${consultAt !== null ? ` · about ${istTimeLabel(liveAt ?? consultAt)}` : ""}` : consultAt !== null ? istTimeLabel(consultAt) : order.scheduled_time_slot || "To be fixed"}</p>
             </div>
           </div>
           <div className="flex items-center justify-between py-3.5">
