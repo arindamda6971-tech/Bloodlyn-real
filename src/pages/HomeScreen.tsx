@@ -39,6 +39,7 @@ import { SearchScreen, useSearchMode } from "@/components/search/SearchScreen";
 import { ZomatoStyleHeader } from "@/components/layout/ZomatoStyleHeader";
 import { PredictiveLink } from "@/components/ui/PredictiveLink";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } from "@/components/ui/drawer";
+import OptimizedImage from "@/components/ui/OptimizedImage";
 
 // Optimized greeting
 const getGreeting = () => {
@@ -206,12 +207,20 @@ const HomeScreen = () => {
         <section className="home-render-section px-4 mt-8 mb-8">
           <button onClick={() => navigate('/categories')} className="w-full relative overflow-hidden isolate rounded-3xl group active:scale-[0.98] transition-transform shadow-xl shadow-black/5 h-[200px]">
             
-            {/* Background drawn in the app (no outside photo): loads instantly on slow networks. */}
+            {/* The blue background shows at once; the photo fades in over it once loaded, so a
+                slow network never leaves the banner empty. */}
             <div aria-hidden className="absolute inset-0 z-0 bg-gradient-to-br from-[#0B3B8C] via-[#1D6FE0] to-[#0EA5E9]">
               <div className="absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/10" />
               <div className="absolute right-12 bottom-[-3rem] h-36 w-36 rounded-full bg-white/10" />
               <div className="absolute -left-8 bottom-6 h-24 w-24 rounded-full bg-sky-300/20 blur-xl" />
             </div>
+            <OptimizedImage
+              src="https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&q=80&w=800"
+              alt=""
+              aria-hidden
+              containerClassName="absolute inset-0 w-full h-full z-0"
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+            />
 
             {/* Gradient Overlays for Readability */}
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-900/40 to-transparent z-0" />
