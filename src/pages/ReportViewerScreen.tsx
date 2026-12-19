@@ -18,6 +18,7 @@ import {
   type ReportKind,
 } from "@/lib/report-viewer";
 import { reportError } from "@/lib/reportError";
+import { formatTestsLabel } from "@/lib/format-tests";
 
 type ViewState =
   | { status: "loading" }
@@ -270,7 +271,9 @@ const ReportViewerScreen = () => {
 
   const iconButton = "flex h-10 w-10 items-center justify-center rounded-full hover:bg-accent active:scale-95 transition-transform disabled:opacity-40";
   const hasFile = view.status === "ready" || view.status === "unsupported";
-  const caption = [order?.test_name, order?.lab_name].filter(Boolean).join(" · ");
+  // "ESR + 3 more" over the lab's name: the whole joined list of long test names was cut off mid-word.
+  const testsLabel = order?.test_name ? (doctor ? order.test_name : formatTestsLabel(order.test_name, "Lab report")) : "";
+  const subLine = [order?.lab_name, pageCount > 1 ? `${pageCount} pages` : ""].filter(Boolean).join(" · ");
 
   let body: ReactNode;
   if (isLoading || (reportUrl && view.status === "loading")) {
@@ -346,11 +349,11 @@ const ReportViewerScreen = () => {
           </>
         }
       />
-      {caption && (
-        <p className="truncate border-b border-border/40 bg-background px-4 pb-2 text-[12px] text-slate-500">
-          {caption}
-          {pageCount > 1 ? ` · ${pageCount} pages` : ""}
-        </p>
+      {(testsLabel || subLine) && (
+        <div className="border-b border-border/40 bg-background px-4 pb-2.5">
+          {testsLabel && <p className="truncate text-[14px] font-semibold text-slate-800">{testsLabel}</p>}
+          {subLine && <p className="mt-0.5 truncate text-[12px] text-slate-500">{subLine}</p>}
+        </div>
       )}
       {/* Read alongside the numbers, so a value marked high or low doesn't frighten the patient. */}
       {!doctor && view.status === "ready" && (

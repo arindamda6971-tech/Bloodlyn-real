@@ -83,7 +83,8 @@ describe("the report screen", () => {
     const img = await screen.findByAltText("Your report");
     expect(img.getAttribute("src")).toBe("blob:report");
     expect(h.blob).toHaveBeenCalledWith(h.order!.report_url, ORDER);
-    expect(screen.getByText("Thyroid Profile · City Lab")).toBeTruthy();
+    expect(screen.getByText("Thyroid Profile")).toBeTruthy();
+    expect(screen.getByText("City Lab")).toBeTruthy();
     expect(screen.getByLabelText("Download report")).toBeTruthy();
     expect(screen.getByText(/don't worry\. Small changes are common/)).toBeTruthy();
   });
@@ -97,7 +98,16 @@ describe("the report screen", () => {
     });
     open();
     expect(await screen.findByAltText("Page 2 of 2")).toBeTruthy();
-    expect(screen.getByText(/2 pages/)).toBeTruthy();
+    expect(screen.getByText("City Lab · 2 pages")).toBeTruthy();
+  });
+
+  it("names a long list of tests by the first one and how many more", async () => {
+    h.order = { ...h.order!, test_name: "ESR (Erythrocyte Sedimentation Rate), EDTA Blood | Glucose Fasting, Fluoride Plasma | Lipid Profile" };
+    h.blob.mockResolvedValue(new Blob([PNG], { type: "image/png" }));
+    open();
+    await screen.findByAltText("Your report");
+    expect(screen.getByText(/\+ 2 more$/)).toBeTruthy();
+    expect(screen.queryByText(/Glucose Fasting/)).toBeNull();
   });
 
   it("says so when offline, and when the file can't be shown", async () => {
