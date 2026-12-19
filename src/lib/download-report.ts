@@ -52,7 +52,7 @@ const saveBlobInBrowser = (blob: Blob, filename: string) => {
   setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
 };
 
-const blobToBase64 = (blob: Blob) =>
+export const blobToBase64 = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(reader.error);
@@ -64,6 +64,32 @@ const blobToBase64 = (blob: Blob) =>
   });
 
 export type DownloadResult = { ok: boolean; message: string };
+
+/** No internet, and no copy of the report kept on this device. */
+export class ReportOfflineError extends Error {}
+
+/**
+ * The report's bytes: the copy kept on this device when there is one, else downloaded
+ * (and kept, so it opens offline next time). Throws ReportOfflineError when offline.
+ */
+export const getReportBlob = async (reportUrl: string, cacheKey?: string): Promise<Blob> => {
+  if (cacheKey) {
+    try {
+      const kept = await getOfflineReport(cacheKey);
+      if (kept) return kept;
+    } catch {
+      // Read it again below.
+    }
+  }
+  if (!navigator.onLine) throw new ReportOfflineError("You're offline");
+  const blob = await fetchReportBlob(reportUrl);
+  if (cacheKey) saveReportOffline(cacheKey, blob).catch(() => undefined);
+  return blob;
+};
+
+/** "report-BL1234.pdf": the name a report is saved and shared under. */
+export const reportFileName = (filenameBase: string, reportUrl: string, blob?: Blob) =>
+  `${filenameBase}${reportExtension(reportUrl, blob?.type)}`;
 
 /** Folder inside the phone's Documents where reports are saved. */
 export const REPORTS_FOLDER = "BloodLyn Reports";
@@ -147,33 +173,19 @@ export const downloadReport = async (
   filenameBase: string,
   cacheKey?: string,
 ): Promise<DownloadResult> => {
-  let blob: Blob | null = null;
-
-  if (cacheKey) {
-    try {
-      blob = await getOfflineReport(cacheKey);
-    } catch {
-      blob = null;
-    }
-  }
-
-  if (!blob) {
-    if (!navigator.onLine) {
+  let blob: Blob;
+  try {
+    blob = await getReportBlob(reportUrl, cacheKey);
+  } catch (e) {
+    if (e instanceof ReportOfflineError) {
       return { ok: false, message: "You're offline. Connect to the internet to download this report." };
     }
-    try {
-      blob = await fetchReportBlob(reportUrl);
-      if (cacheKey) {
-        saveReportOffline(cacheKey, blob).catch(() => undefined);
-      }
-    } catch (e) {
-      console.error("Report fetch failed:", e);
-      void reportError(e, "Report download failed");
-      return { ok: false, message: "Could not download the report. Please try again." };
-    }
+    console.error("Report fetch failed:", e);
+    void reportError(e, "Report download failed");
+    return { ok: false, message: "Could not download the report. Please try again." };
   }
 
-  const filename = `${filenameBase}${reportExtension(reportUrl, blob.type)}`;
+  const filename = reportFileName(filenameBase, reportUrl, blob);
 
   if (Capacitor.isNativePlatform()) {
     try {

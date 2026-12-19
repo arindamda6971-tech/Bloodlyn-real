@@ -31,6 +31,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import MobileLayout from "@/components/layout/MobileLayout";
 import ScreenHeader from "@/components/layout/ScreenHeader";
+import { toast } from "sonner";
+import { downloadReport as saveReport } from "@/lib/download-report";
 import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -279,48 +281,11 @@ const TrackingScreen = () => {
 
   const isOnlineCall = testNameLower.includes("video") || testNameLower.includes("audio") || testNameLower.includes("call");
 
+  // Saved to the phone's Documents (or a browser download), the same way as on My Reports.
   const downloadReport = async () => {
-    // Extract file extension from URL, fallback to .pdf
-    const getExtension = (url: string) => {
-      const match = url.match(/\.([a-zA-Z0-9]+)(?:[?#]|$)/);
-      if (match && ['pdf', 'jpg', 'jpeg', 'png'].includes(match[1].toLowerCase())) {
-        return `.${match[1].toLowerCase()}`;
-      }
-      return '.pdf';
-    };
-
-    const ext = getExtension(order.report_url!);
-    const filename = `report-${order.order_number || order.id.slice(0, 8)}${ext}`;
-
-    try {
-      const response = await fetch(order.report_url!);
-      const blob = await response.blob();
-
-      let finalExt = ext;
-      if (ext === '.pdf' && blob.type.includes('image/jpeg')) finalExt = '.jpg';
-      else if (ext === '.pdf' && blob.type.includes('image/png')) finalExt = '.png';
-
-      const finalFilename = `report-${order.order_number || order.id.slice(0, 8)}${finalExt}`;
-
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = finalFilename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
-    } catch (error) {
-      console.error("Download failed:", error);
-      // Fallback
-      const link = document.createElement("a");
-      link.href = order.report_url!;
-      link.target = "_blank";
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-    }
+    const result = await saveReport(order.report_url!, `report-${order.order_number || order.id.slice(0, 8)}`, order.id);
+    if (result.ok) toast.success(result.message);
+    else toast.error(result.message);
   };
 
   const slotLabel = (slot: string | null | undefined) =>
@@ -407,7 +372,7 @@ const TrackingScreen = () => {
           )}
           {isReportReady && order.report_url && (
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <Button className="h-11 rounded-xl" onClick={() => window.open(order.report_url!, "_blank")}>
+              <Button className="h-11 rounded-xl" onClick={() => navigate(`/report/${order.id}`)}>
                 <Eye className="w-4 h-4 mr-1.5" /> View {isDoctorConsultation ? "prescription" : "report"}
               </Button>
               <Button variant="outline" className="h-11 rounded-xl" onClick={downloadReport}>

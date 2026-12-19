@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Download, FileText, Loader2, Calendar, ChevronDown, Building2, CreditCard, Hash, User, FlaskConical, SlidersHorizontal, X } from "lucide-react";
+import { Download, Eye, FileText, Loader2, Calendar, ChevronDown, Building2, CreditCard, Hash, User, FlaskConical, SlidersHorizontal, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAuth } from "@/hooks/useAuth";
 import { downloadReport } from "@/lib/download-report";
@@ -378,14 +378,24 @@ const ReportsScreen = () => {
                             </div>
 
                             <div className="mt-3 flex items-center justify-between gap-2">
-                              <Button
-                                onClick={() => handleDownload(order)}
-                                disabled={downloading}
-                                className="h-9 gap-1.5 rounded-full bg-slate-900 px-4 text-[12.5px] font-semibold text-white shadow-none hover:bg-black"
-                              >
-                                {downloading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-                                {downloading ? "Saving..." : "Download"}
-                              </Button>
+                              <div className="flex items-center gap-2">
+                                <Button
+                                  onClick={() => navigate(`/report/${order.id}`)}
+                                  className="h-9 gap-1.5 rounded-full bg-slate-900 px-4 text-[12.5px] font-semibold text-white shadow-none hover:bg-black"
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                  View
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  onClick={() => handleDownload(order)}
+                                  disabled={downloading}
+                                  className="h-9 gap-1.5 rounded-full px-3.5 text-[12.5px] font-semibold shadow-none"
+                                >
+                                  {downloading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                                  {downloading ? "Saving..." : "Download"}
+                                </Button>
+                              </div>
                               <button
                                 type="button"
                                 onClick={() => setExpandedId(expanded ? null : order.id)}

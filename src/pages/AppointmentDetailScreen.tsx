@@ -381,7 +381,7 @@ const AppointmentDetailScreen = () => {
               <ChevronRight className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
             </button>
           ) : status === "completed" && order.report_url ? (
-            <Button className="mt-3.5 h-11 w-full rounded-2xl" onClick={() => window.open(order.report_url!, "_blank")}>
+            <Button className="mt-3.5 h-11 w-full rounded-2xl" onClick={() => navigate(`/report/${order.id}`)}>
               <FileText className="mr-1.5 h-4 w-4" /> View prescription
             </Button>
           ) : null}
