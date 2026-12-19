@@ -85,6 +85,7 @@ describe("the report screen", () => {
     expect(h.blob).toHaveBeenCalledWith(h.order!.report_url, ORDER);
     expect(screen.getByText("Thyroid Profile · City Lab")).toBeTruthy();
     expect(screen.getByLabelText("Download report")).toBeTruthy();
+    expect(screen.getByText(/don't worry\. Small changes are common/)).toBeTruthy();
   });
 
   it("draws each page of a PDF report", async () => {
@@ -103,6 +104,7 @@ describe("the report screen", () => {
     h.blob.mockRejectedValue(new ReportOfflineError("offline"));
     const first = open();
     expect(await screen.findByText("You're offline")).toBeTruthy();
+    expect(screen.queryByText(/outside the normal range/)).toBeNull();
     first.unmount();
 
     h.blob.mockResolvedValue(new Blob(["PK..."], { type: "application/zip" }));
@@ -117,5 +119,6 @@ describe("the report screen", () => {
     open();
     expect(await screen.findByAltText("Your prescription")).toBeTruthy();
     expect(screen.getByText("Prescription")).toBeTruthy();
+    expect(screen.queryByText(/outside the normal range/)).toBeNull();
   });
 });

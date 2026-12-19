@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Download, FileWarning, Loader2, Minus, Plus, RotateCcw, Share2, WifiOff } from "lucide-react";
+import { Download, FileWarning, Info, Loader2, Minus, Plus, RotateCcw, Share2, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import ScreenHeader from "@/components/layout/ScreenHeader";
 import { Button } from "@/components/ui/button";
@@ -350,6 +350,13 @@ const ReportViewerScreen = () => {
         <p className="truncate border-b border-border/40 bg-background px-4 pb-2 text-[12px] text-slate-500">
           {caption}
           {pageCount > 1 ? ` · ${pageCount} pages` : ""}
+        </p>
+      )}
+      {/* Read alongside the numbers, so a value marked high or low doesn't frighten the patient. */}
+      {!doctor && view.status === "ready" && (
+        <p className="mx-3 mt-3 flex items-start gap-2.5 rounded-2xl bg-sky-50 px-3.5 py-3 text-[13px] leading-relaxed text-slate-600 ring-1 ring-sky-100">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" aria-hidden />
+          <span>If any value is marked outside the normal range, don't worry. Small changes are common. Please show your report to a doctor.</span>
         </p>
       )}
       <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
