@@ -103,7 +103,6 @@ const PrescriptionScreen = () => {
     setPendingLab(null);
     setLabSheetOpen(false);
     const n = option.matches.length;
-    toast.success(`${n} ${n === 1 ? "test" : "tests"} added from ${option.lab.name}`);
     navigate("/cart");
   };
   const chooseLab = (option: PrescriptionLabOption) => {
@@ -135,8 +134,7 @@ const PrescriptionScreen = () => {
         route: `/prescription/${order.id}`,
         what: "Prescription",
       });
-      if (result.ok) toast.success(result.message);
-      else toast.error(result.message);
+      if (!result.ok) toast.error(result.message);
     } catch (e) {
       console.error("Prescription PDF failed:", e);
       toast.error("Couldn't make the PDF. Please try again.");

@@ -462,7 +462,6 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
 
     Analytics.trackAddToCart({ id: item.id, name: item.name, price: item.price, kind: item.kind });
     triggerHaptic('success');
-    toast.success("Added to cart");
     return true;
   }, [items, currentLabId, currentLabName, hasItem, syncCartToSupabase]);
 
@@ -636,7 +635,6 @@ export const CartProvider = ({ children }: { children: ReactNode }) => {
                   syncCartToSupabase(newItems);
                   Analytics.trackAddToCart({ id: blockedItem.id, name: blockedItem.name, price: blockedItem.price, kind: blockedItem.kind });
                   triggerHaptic('success');
-                  toast.success("Cart cleared & new test added");
                 }
                 setBlockedItem(null);
                 setShowAvailabilityError(false);

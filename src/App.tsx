@@ -55,7 +55,6 @@ import ConsultReminders from "@/components/ConsultReminders";
 import NotificationTapHandler from "@/components/NotificationTapHandler";
 import PushAlerts from "@/components/PushAlerts";
 import DoctorAvailabilityListener from "@/components/DoctorAvailabilityListener";
-import AppointmentStatusListener from "@/components/AppointmentStatusListener";
 import { useNavigate } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 
@@ -522,7 +521,6 @@ const App = () => {
                         <NotificationTapHandler />
                         <PushAlerts />
                         <DoctorAvailabilityListener />
-                        <AppointmentStatusListener />
                         <CapacitorInitializer />
                         <CapacitorBackButton />
                         <ScrollToTop />

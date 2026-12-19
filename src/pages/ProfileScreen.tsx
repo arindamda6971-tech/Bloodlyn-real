@@ -77,7 +77,6 @@ const ProfileScreen = () => {
     // Signs out here even offline, and removes everything the device kept about this
     // patient, in memory and on the phone (useAuth → lib/signed-in-data).
     await signOut();
-    toast.success("Logged out successfully");
     navigate("/login", { replace: true });
   };
 

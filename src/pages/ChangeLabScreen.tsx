@@ -83,9 +83,6 @@ const ChangeLabScreen = () => {
     // A cancelled booking starts a fresh cart with that lab's tests (one lab per cart).
     const others = rebook ? [] : items.filter((item) => !item.labId);
     replaceCart([...offer.items, ...others]);
-    toast.success(`Your ${offer.items.length === 1 ? "test is" : "tests are"} now with ${offer.lab.name}`, {
-      description: "Your details are as you left them. Check out when you're ready.",
-    });
     navigate("/cart", { replace: true });
   };
 

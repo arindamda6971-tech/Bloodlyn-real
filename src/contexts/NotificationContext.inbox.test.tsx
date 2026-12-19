@@ -6,10 +6,13 @@ const h = vi.hoisted(() => ({
   rows: [] as any[],
   fail: false,
   toast: vi.fn(),
+  alert: vi.fn(async () => {}),
   read: [] as string[][],
   live: null as null | ((payload: any) => void),
 }));
 vi.mock("sonner", () => ({ toast: h.toast }));
+// The ring is the phone's own notification (none of these may pop up inside the app).
+vi.mock("@/lib/phone-alert", () => ({ showPhoneAlert: h.alert }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "patient-1" } }) }));
 vi.mock("@/lib/userLive", () => ({
   subscribeUserLive: (_t: string, _u: string, listener: (p: any) => void) => {
@@ -36,7 +39,7 @@ vi.mock("@/lib/patient-inbox", async () => {
     subscribeInbox: () => () => {},
   };
 });
-vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => false } }));
+vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => true } }));
 vi.mock("@capacitor/local-notifications", () => ({
   LocalNotifications: { requestPermissions: vi.fn(), checkPermissions: vi.fn(), schedule: vi.fn() },
 }));
@@ -79,6 +82,7 @@ describe("the patient's inbox", () => {
     h.rows = [];
     h.fail = false;
     h.toast.mockReset();
+    h.alert.mockClear();
     h.read = [];
   });
 
@@ -90,8 +94,9 @@ describe("the patient's inbox", () => {
     open();
     expect(await screen.findByText("unread: Sample collector assigned 🩺")).toBeInTheDocument();
     expect(screen.getByText("unread: Lab accepted your booking ✅")).toBeInTheDocument();
-    expect(h.toast).toHaveBeenCalledTimes(1);
-    expect(h.toast).toHaveBeenCalledWith("2 updates on your bookings", expect.anything());
+    expect(h.alert).toHaveBeenCalledTimes(1);
+    expect(h.alert).toHaveBeenCalledWith("2 updates on your bookings", expect.anything(), expect.anything());
+    expect(h.toast).not.toHaveBeenCalled();
   });
 
   it("doesn't ring again for an update already heard live, and keeps one copy of it", async () => {
@@ -99,28 +104,28 @@ describe("the patient's inbox", () => {
     await act(async () => {
       h.live!({ eventType: "UPDATE", new: { id: ORDER, order_number: "BL1001", status: "accepted", lab_name: "Good Lab" } });
     });
-    expect(h.toast).toHaveBeenCalledTimes(1); // the live alert
+    expect(h.alert).toHaveBeenCalledTimes(1); // the live alert
     h.rows = [row({})];
     await act(async () => {
       document.dispatchEvent(new Event("visibilitychange"));
       await new Promise((r) => setTimeout(r, 700));
     });
     await waitFor(() => expect(ctx.notifications.map((n) => n.id)).toEqual(["inbox-r1"]));
-    expect(h.toast).toHaveBeenCalledTimes(1);
+    expect(h.alert).toHaveBeenCalledTimes(1);
   });
 
   it("keeps alerts read on another phone read, and doesn't ring for them", async () => {
     h.rows = [row({ read_at: minutesAgo(10) })];
     open();
     expect(await screen.findByText("read: Lab accepted your booking ✅")).toBeInTheDocument();
-    expect(h.toast).not.toHaveBeenCalled();
+    expect(h.alert).not.toHaveBeenCalled();
   });
 
   it("puts older updates in the bell without ringing", async () => {
     h.rows = [row({ created_at: minutesAgo(26 * 60) })];
     open();
     expect(await screen.findByText("unread: Lab accepted your booking ✅")).toBeInTheDocument();
-    expect(h.toast).not.toHaveBeenCalled();
+    expect(h.alert).not.toHaveBeenCalled();
   });
 
   it("keeps what the bell shows when the inbox can't be read", async () => {

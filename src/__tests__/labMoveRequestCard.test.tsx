@@ -51,11 +51,10 @@ describe("the lab asks to move the visit", () => {
     mocks.invoke.mockResolvedValue({ data: { result: { accepted: true } }, error: null });
     const { client } = show();
     fireEvent.click(screen.getByRole("button", { name: "Accept new time" }));
-    await waitFor(() => expect(mocks.success).toHaveBeenCalled());
+    await waitFor(() => expect(client.getQueryData(["lab-visit-request", "order-1"])).toBeNull());
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
     expect(mocks.invoke).toHaveBeenCalledWith("answer-lab-request", { body: { requestId: "req-1", accept: true } });
-    expect(mocks.success.mock.calls[0][0]).toBe("Visit moved");
-    expect(client.getQueryData(["lab-visit-request", "order-1"])).toBeNull();
+    expect(mocks.success).not.toHaveBeenCalled(); // no pop-up: the booking shows the new time
   });
 
   it("cancelling asks first, then cancels", async () => {

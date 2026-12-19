@@ -129,7 +129,6 @@ function RatingRow({
     setProblem(null);
     try {
       await onSave(target, stars, note);
-      toast.success(stars > LOW_STARS ? "Thanks for rating" : "Thanks. The lab will see what went wrong.");
     } catch (e) {
       const message = e instanceof Error ? e.message : "Couldn't save your rating. Please try again.";
       setProblem(message);

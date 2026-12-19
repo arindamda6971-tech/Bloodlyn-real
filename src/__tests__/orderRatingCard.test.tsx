@@ -57,7 +57,7 @@ describe("rating a finished booking", () => {
     expect(mocks.update).toHaveBeenCalledWith({ lab_rating: 5, lab_rating_note: null });
     expect(mocks.eq).toHaveBeenCalledWith("id", "order-1");
     expect(mocks.eq).toHaveBeenCalledWith("user_id", "patient-1");
-    expect(mocks.success).toHaveBeenCalledWith("Thanks for rating");
+    expect(mocks.success).not.toHaveBeenCalled(); // no pop-up: the card shows the saved stars
   });
 
   it("asks what went wrong for 1 or 2 stars before sending", async () => {

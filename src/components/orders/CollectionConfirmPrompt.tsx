@@ -138,7 +138,6 @@ const CollectionConfirmPrompt = ({
         }
         throw new Error(message);
       }
-      toast.success(data.partner_synced ? "Order cancelled. Your report has been sent to the lab." : "Order cancelled and report saved. Lab notification is pending.");
       setReportOpen(false);
       onConfirmed("cancelled");
     } catch (error) {
@@ -171,7 +170,6 @@ const CollectionConfirmPrompt = ({
           }
           throw new Error(message);
         }
-        toast.success("Thanks! Your service is complete.");
         onConfirmed(payload.status || "completed");
         return;
       }
@@ -200,11 +198,6 @@ const CollectionConfirmPrompt = ({
         return;
       }
 
-      toast.success(
-        action === "collected"
-          ? "Thanks! Your sample collection is confirmed."
-          : "We've told the lab your sample wasn't collected yet."
-      );
       onConfirmed(payload.status || newStatus);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not update your order. Please try again.";

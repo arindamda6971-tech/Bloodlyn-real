@@ -143,7 +143,6 @@ const LoginScreen = () => {
               setIsSignUp(false);
             } else {
               resetRateLimit();
-              toast({ title: "Welcome back!", description: "Signed in to your existing account." });
             }
           } else {
             toast({ title: "Sign Up Failed", description: getAuthErrorMessage(error), variant: "destructive" });
@@ -154,8 +153,6 @@ const LoginScreen = () => {
           if (signInErr) {
             toast({ title: "Check Your Email", description: "We've sent you a confirmation link. Verify your email, then sign in." });
             setIsSignUp(false);
-          } else {
-            toast({ title: "Account Created", description: "Welcome to BloodLyn!" });
           }
         }
       } else {

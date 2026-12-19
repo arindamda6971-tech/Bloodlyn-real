@@ -299,7 +299,6 @@ const TestDetailScreen = () => {
 
     if (ok) {
       setShowLabSheet(false);
-      toast.success(`${test.name} added from ${lab.name}`);
       navigate(`/lab/${lab.id}`);
     }
   };
@@ -307,7 +306,7 @@ const TestDetailScreen = () => {
   /** From a lab's page the lab is already chosen, so the test goes straight in. */
   const addFromPreselectedLab = () => {
     if (!test || !preselectedLab) return;
-    const ok = addToCart({
+    addToCart({
       id: test.id,
       name: test.name,
       price: Number(preselectedLab.productPrice ?? test.price) || 0,
@@ -325,7 +324,6 @@ const TestDetailScreen = () => {
       fastingInstruction: test.fastingInstruction,
       reportType: test.reportType,
     });
-    if (ok) toast.success(`${testNameParts(test.name).title} added to cart`);
   };
 
   if (loading) {
@@ -619,7 +617,6 @@ const TestDetailScreen = () => {
                   className="w-full"
                   onClick={() => {
                     confirmReplace();
-                    toast.success("Cart replaced");
                   }}
                 >
                   Replace with this test

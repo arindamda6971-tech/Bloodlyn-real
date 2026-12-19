@@ -153,7 +153,6 @@ const BookDoctorScreen = () => {
     const added = await addMember(data);
     if (added) {
       setWho(added.id);
-      toast.success(`Added ${added.fullName}`);
     }
   };
 

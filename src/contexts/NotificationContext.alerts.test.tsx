@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 
-// Every kind of alert reaches the bell, and in a browser it shows once on screen. A switch
-// left stuck off used to drop report alerts and hide every pop-up in the app.
+// Every kind of alert reaches the bell, and on the phone it is one real notification, never
+// a pop-up inside the app. A switch left stuck off used to drop report alerts.
 const toastSpy = vi.hoisted(() => vi.fn());
+const phone = vi.hoisted(() => ({ native: true, alert: vi.fn(async () => {}) }));
 vi.mock("sonner", () => ({ toast: toastSpy }));
+vi.mock("@/lib/phone-alert", () => ({ showPhoneAlert: phone.alert }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "patient-1" } }) }));
 vi.mock("@/lib/patient-inbox", async () => ({
   ...(await vi.importActual<object>("@/lib/patient-inbox")),
@@ -18,7 +20,7 @@ vi.mock("@/lib/app-announcements", () => ({
   fetchAnnouncements: async () => [],
   recordAnnouncements: () => ({ fresh: [], all: [] }),
 }));
-vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => false } }));
+vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => phone.native } }));
 vi.mock("@capacitor/local-notifications", () => ({
   LocalNotifications: { requestPermissions: vi.fn(), checkPermissions: vi.fn(), schedule: vi.fn() },
 }));
@@ -42,6 +44,8 @@ describe("patient alerts", () => {
   beforeEach(() => {
     sessionStorage.clear();
     toastSpy.mockReset();
+    phone.alert.mockClear();
+    phone.native = true;
   });
 
   it("keeps a report alert instead of dropping it", async () => {
@@ -52,12 +56,24 @@ describe("patient alerts", () => {
     expect(screen.getByText("report: Your report is ready")).toBeInTheDocument();
   });
 
-  it("shows an order alert on screen once in a browser", async () => {
+  it("shows an order alert once as a phone notification, with no pop-up in the app", async () => {
     render(<NotificationProvider><Bell /></NotificationProvider>);
     await act(async () => {
       await add({ title: "Lab accepted your booking", message: "A sample collector will be assigned soon.", type: "order" });
     });
-    expect(toastSpy).toHaveBeenCalledTimes(1);
-    expect(toastSpy).toHaveBeenCalledWith("Lab accepted your booking", { description: "A sample collector will be assigned soon." });
+    expect(phone.alert).toHaveBeenCalledTimes(1);
+    expect(phone.alert).toHaveBeenCalledWith("Lab accepted your booking", "A sample collector will be assigned soon.", expect.objectContaining({ notificationId: expect.any(String) }));
+    expect(toastSpy).not.toHaveBeenCalled();
+  });
+
+  it("in a browser puts the alert in the bell without a pop-up", async () => {
+    phone.native = false;
+    render(<NotificationProvider><Bell /></NotificationProvider>);
+    await act(async () => {
+      await add({ title: "Lab accepted your booking", message: "A sample collector will be assigned soon.", type: "order" });
+    });
+    expect(screen.getByText("order: Lab accepted your booking")).toBeInTheDocument();
+    expect(toastSpy).not.toHaveBeenCalled();
+    expect(phone.alert).not.toHaveBeenCalled();
   });
 });

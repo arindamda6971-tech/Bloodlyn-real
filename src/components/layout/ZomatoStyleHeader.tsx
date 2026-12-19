@@ -174,7 +174,6 @@ export const ZomatoStyleHeader = ({
 
       // Invalidate queries so tests/labs refresh for new pincode
       queryClient.invalidateQueries();
-      toast.success(`Location set to ${title} (${loc.pincode})`);
       setShowLocationModal(false);
     } catch (e) {
       toast.error("Failed to update default location");

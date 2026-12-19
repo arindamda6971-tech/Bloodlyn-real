@@ -140,14 +140,11 @@ const CategoryTestsScreen = () => {
 
   const handleAddToCart = (test: BridgeTest) => {
     const price = test.price > 0 ? test.price : test.collection_fee || 0;
-    const success = addToCart({
+    addToCart({
       id: test.id,
       name: test.test_name,
       price,
     });
-    if (success) {
-      toast.success(`${test.test_name} added to cart`);
-    }
   };
 
   const handleOpenTest = useCallback(
@@ -157,7 +154,6 @@ const CategoryTestsScreen = () => {
 
   const handleConfirmReplace = () => {
     confirmReplace();
-    toast.success("Cart replaced with new lab items");
   };
 
   return (

@@ -241,8 +241,7 @@ const ReportViewerScreen = () => {
     setBusy("download");
     try {
       const result = await downloadReport(reportUrl, fileBase, orderId);
-      if (result.ok) toast.success(result.message);
-      else toast.error(result.message);
+      if (!result.ok) toast.error(result.message);
     } finally {
       setBusy(null);
     }

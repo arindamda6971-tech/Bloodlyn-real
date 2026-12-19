@@ -326,7 +326,6 @@ const SavedAddressesScreen = () => {
       if (selected) setServicePincode(supabaseUserId, selected.pincode);
       await fetchAddresses();
       queryClient.invalidateQueries();
-      toast.success("Default location updated!");
     } catch (err) {
       console.error("Set default error:", err);
       toast.error("Failed to set default address");

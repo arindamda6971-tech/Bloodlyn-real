@@ -117,7 +117,6 @@ const EditProfileScreen = () => {
 
       if (error) throw error;
       
-      toast.success("Profile updated successfully");
       goBackOr(navigate, "/profile");
     } catch (error) {
       console.error("Profile save error:", error);

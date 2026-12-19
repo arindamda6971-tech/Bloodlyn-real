@@ -44,7 +44,8 @@ describe("completed doctor consultation ratings", () => {
   it("saves the selected rating and comment to the patient's order and updates the cached result", async () => {
     const client = mount();
     submit();
-    await waitFor(() => expect(mocks.success).toHaveBeenCalled());
+    // No pop-up: the saved rating shows on the page through the order cache.
+    await waitFor(() => expect(client.getQueryData<{ order: { consult_rating: number | null } }>(["order", "order-1", "patient-1"])?.order.consult_rating).toBe(4));
     expect(mocks.update).toHaveBeenCalledWith({ consult_rating: 4, consult_review: "Helpful", consult_rated_at: expect.any(String) });
     expect(mocks.eq).toHaveBeenCalledWith("id", "order-1");
     expect(mocks.eq).toHaveBeenCalledWith("user_id", "patient-1");
@@ -52,17 +53,17 @@ describe("completed doctor consultation ratings", () => {
   });
   it("does not report success when no saved row comes back", async () => {
     mocks.single.mockResolvedValue({ data: null, error: null });
-    mount(); submit();
+    const client = mount(); submit();
     await waitFor(() => expect(mocks.error).toHaveBeenCalled());
-    expect(mocks.success).not.toHaveBeenCalled();
+    expect(client.getQueryData<{ order: { consult_rating: number | null } }>(["order", "order-1", "patient-1"])?.order.consult_rating).not.toBe(4);
     expect(screen.getByRole("button", { name: "Submit rating" })).toBeEnabled();
   });
   it("allows retry after a network failure", async () => {
     mocks.single.mockRejectedValueOnce(new Error("Offline"));
-    mount(); submit();
+    const client = mount(); submit();
     await waitFor(() => expect(mocks.error).toHaveBeenCalled());
     fireEvent.click(screen.getByRole("button", { name: "Submit rating" }));
-    await waitFor(() => expect(mocks.success).toHaveBeenCalled());
+    await waitFor(() => expect(client.getQueryData<{ order: { consult_rating: number | null } }>(["order", "order-1", "patient-1"])?.order.consult_rating).toBe(4));
   });
   it.each(["pending", "cancelled"])("does not offer a rating for a %s consultation", (status) => {
     mocks.order.status = status;

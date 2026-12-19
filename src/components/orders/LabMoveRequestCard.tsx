@@ -67,12 +67,7 @@ export default function LabMoveRequestCard({ request, visitId, orderId, labName,
     void queryClient.invalidateQueries({ queryKey: ["orders"] });
     setBusy(null);
     setConfirmCancel(false);
-    if (accept) {
-      toast.success("Visit moved", { description: `${newTime}. The lab will assign a sample collector for the new time.` });
-    } else {
-      toast.success("Booking cancelled", { description: "The lab has been told." });
-      onCancelled?.();
-    }
+    if (!accept) onCancelled?.();
   };
 
   return (

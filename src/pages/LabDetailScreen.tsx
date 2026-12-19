@@ -518,7 +518,7 @@ const LabDetailScreen = () => {
   const handleAddTest = (testId: string, testName: string) => {
     const test = lab.tests.find((t) => t.id === testId);
     if (test) {
-      const ok = addToCart({
+      addToCart({
         id: testId,
         name: testName,
         price: test.price,
@@ -535,15 +535,11 @@ const LabDetailScreen = () => {
         fastingInstruction: test.fastingInstruction,
         reportType: test.reportType,
       });
-      if (ok) {
-        toast.success(`${testName} added to cart`);
-      }
     }
   };
 
   const handleConfirmReplace = () => {
     confirmReplace();
-    toast.success("Cart replaced with new lab items");
   };
 
   // Get visual theme for lab

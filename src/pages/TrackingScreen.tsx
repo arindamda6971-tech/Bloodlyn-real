@@ -284,8 +284,7 @@ const TrackingScreen = () => {
   // Saved to the phone's Documents (or a browser download), the same way as on My Reports.
   const downloadReport = async () => {
     const result = await saveReport(order.report_url!, `report-${order.order_number || order.id.slice(0, 8)}`, order.id);
-    if (result.ok) toast.success(result.message);
-    else toast.error(result.message);
+    if (!result.ok) toast.error(result.message);
   };
 
   const slotLabel = (slot: string | null | undefined) =>

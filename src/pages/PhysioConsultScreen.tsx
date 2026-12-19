@@ -136,14 +136,12 @@ const PhysioConsultScreen = () => {
     });
 
     if (success) {
-      toast.success(`Home Physiotherapy with ${physio.name} added to cart`);
       navigate("/cart");
     }
   };
 
   const handleConfirmReplace = () => {
     confirmReplace(() => navigate("/cart"));
-    toast.success("Cart replaced with new booking");
   };
 
   if (showIntro) {

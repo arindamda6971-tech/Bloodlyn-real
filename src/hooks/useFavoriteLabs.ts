@@ -59,7 +59,6 @@ export const useFavoriteLabs = () => {
       toast.error(error instanceof Error ? error.message : "Could not update saved labs");
     },
     onSuccess: ({ action }) => {
-      toast.success(action === 'add' ? "Lab saved to your profile" : "Lab removed from saved");
     },
     onSettled: (_data, _error, { labId }) => {
       pendingLabs.delete(labId);

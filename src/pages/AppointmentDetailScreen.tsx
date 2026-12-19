@@ -234,7 +234,6 @@ const AppointmentDetailScreen = () => {
       return;
     }
     setConfirmCancel(false);
-    toast.success("Appointment cancelled", { description: "The doctor has been told." });
     refresh();
     if (switchDoctor) navigate("/doctor-consult");
   };
@@ -258,7 +257,6 @@ const AppointmentDetailScreen = () => {
       queryClient.setQueriesData<{ order: typeof order }>({ queryKey: ["order", id] }, (cached) =>
         cached ? { ...cached, order: { ...cached.order, consult_rating: saved.consult_rating, consult_review: saved.consult_review } } : cached
       );
-      toast.success("Thanks for rating your consultation");
       refresh();
     } catch (error) {
       console.error("Couldn't save the rating", error);

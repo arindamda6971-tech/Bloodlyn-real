@@ -188,8 +188,7 @@ const ReportsScreen = () => {
     try {
       const base = `report-${order.order_number || order.id.slice(0, 8)}`;
       const result = await downloadReport(order.report_url, base, order.id);
-      if (result.ok) toast.success(result.message);
-      else toast.error(result.message);
+      if (!result.ok) toast.error(result.message);
     } finally {
       setDownloadingId(null);
     }

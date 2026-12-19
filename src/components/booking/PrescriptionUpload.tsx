@@ -52,7 +52,6 @@ export const PrescriptionUpload = forwardRef<PrescriptionUploadHandle, Props>(
         const uploaded = await uploadPrescription(file, userId);
         onChange(uploaded);
         setStoredPrescription(uploaded);
-        toast.success("Prescription attached");
       } catch (err: any) {
         console.error("Prescription upload failed:", err);
         toast.error(err?.message || "Could not upload the prescription. Please try again.");

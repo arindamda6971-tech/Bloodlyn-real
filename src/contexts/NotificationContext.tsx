@@ -2,10 +2,10 @@ import { createContext, useContext, useState, useEffect, useMemo, useCallback, u
 import { subscribeUserLive } from "@/lib/userLive";
 import { useAuth } from "@/hooks/useAuth";
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { showPhoneAlert } from '@/lib/phone-alert';
 import { onTheWayNotification, orderStatusNotification, runningLateNotification, shouldNotifyStatus } from "@/lib/order-notifications";
 import { Capacitor } from '@capacitor/core';
 import { inboxAlertOnPhone, phoneShowsBookingUpdates } from "@/lib/push-device";
-import { toast } from "sonner";
 import { ANNOUNCEMENTS_CACHE_MS, fetchAnnouncements, recordAnnouncements } from "@/lib/app-announcements";
 import {
   fetchInbox,
@@ -173,36 +173,12 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   ) => {
     playChime(alert.type);
 
-    // In a browser there's no phone banner, so the alert shows on screen once (the
-    // screens themselves no longer pop their own copy of it).
-    if (!Capacitor.isNativePlatform()) {
-      toast(alert.title, { description: alert.message });
-      return;
-    }
+    // In a browser the bell's count and the chime are the alert; on the phone it is a real
+    // notification. No small pop-up inside the app.
+    if (!Capacitor.isNativePlatform()) return;
     try {
-      const hasPerms = await LocalNotifications.checkPermissions();
-      if (hasPerms.display === 'granted') {
-        await LocalNotifications.schedule({
-          notifications: [
-            {
-              title: alert.title,
-              body: alert.message,
-              largeBody: alert.message,
-              summaryText: 'BloodLyn',
-              id: Math.floor(Math.random() * 1000000),
-              schedule: { at: new Date(Date.now() + 1000) },
-              sound: 'beep.wav',
-              smallIcon: 'ic_stat_bloodlyn',
-              largeIcon: 'splash_icon',
-              iconColor: '#0474DC',
-              attachments: [],
-              actionTypeId: '',
-              // Which booking to open, and which bell item to mark read, when tapped.
-              extra: alert.data ?? {},
-            }
-          ]
-        });
-      }
+      // Which booking to open, and which bell item to mark read, when tapped.
+      await showPhoneAlert(alert.title, alert.message, alert.data ?? {});
     } catch (err) {
       console.error("Failed to show native notification:", err);
     }

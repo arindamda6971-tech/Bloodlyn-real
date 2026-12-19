@@ -79,7 +79,6 @@ const UploadPrescriptionScreen = () => {
 
       setTicketNumber(result?.ticket_number || result?.ticket?.ticket_number || null);
       setIsSuccess(true);
-      toast.success("Request sent to our support team!");
     } catch (err: any) {
       console.error("Prescription call request failed:", err);
       toast.error(err?.message || "Could not send your request. Please try again.");

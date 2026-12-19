@@ -107,10 +107,8 @@ const AddFamilyMemberDialog = ({ open, onOpenChange, onAdd, editMember, onEdit, 
     try {
       if (editMember && onEdit) {
         await onEdit(editMember.id, memberData);
-        toast.success("Family member updated");
       } else {
         await onAdd(memberData);
-        toast.success("Family member added");
       }
       reset();
       onOpenChange(false);

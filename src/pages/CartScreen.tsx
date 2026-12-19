@@ -340,7 +340,6 @@ const CartScreen = () => {
         setSelectedAddressId(data.id);
       }
       setAddressFormOpen(false);
-      toast.success("Collection address saved");
     } catch (error) {
       console.error("Collection address save failed:", error);
       toast.error("Could not save the address. Please try again.");
@@ -364,7 +363,6 @@ const CartScreen = () => {
         .eq("user_id", supabaseUserId);
       if (error) throw error;
       setSavedAddresses((current) => current.map((address) => (address.id === addressId ? { ...address, latitude, longitude } : address)));
-      toast.success("Exact location pinned", { description: "The sample collector will be guided to this spot." });
       return true;
     } catch (error) {
       console.warn("Pinning exact location failed:", error);

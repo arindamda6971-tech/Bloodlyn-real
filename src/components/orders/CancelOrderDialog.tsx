@@ -128,7 +128,6 @@ const CancelOrderDialog = ({
       toast.error("Couldn't reschedule", { description: await functionError(error, data) });
       return;
     }
-    toast.success("Booking rescheduled", { description: `${day.day}, ${day.date} ${day.month} · ${slot.time}` });
     setSubmitting(false);
     onSuccess("rescheduled");
     close();
@@ -147,7 +146,6 @@ const CancelOrderDialog = ({
       toast.error("Couldn't cancel", { description: await functionError(error, data) });
       return;
     }
-    toast.success("Booking cancelled", { description: "The lab has been told." });
     setSubmitting(false);
     onSuccess("cancelled");
     close();

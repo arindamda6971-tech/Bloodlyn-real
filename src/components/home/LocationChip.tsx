@@ -68,7 +68,6 @@ const LocationChip = () => {
 
       if (!setServicePincode(user.id, newPin)) throw new Error("Unable to store pincode");
       savedKeyRef.current = key;
-      toast.success(`Location updated to ${svc.city || "PIN " + newPin}`);
       setOpen(false);
       setNewPin("");
       // Refetch active queries instead of a full WebView reload (un-native).
