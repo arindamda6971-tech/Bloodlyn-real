@@ -14,6 +14,7 @@ describe("notification look", () => {
     expect(notificationLook(n("Ravi is running a little late")).tone).toBe("amber");
     expect(notificationLook(n("The lab asks to move your visit")).tone).toBe("amber");
     expect(notificationLook(n("Sample collector assigned 🩺")).tone).toBe("blue");
+    expect(notificationLook(n("Your sample collector has changed")).tone).toBe("blue");
     expect(notificationLook(n("New tests added", "announcement")).tone).toBe("violet");
   });
 

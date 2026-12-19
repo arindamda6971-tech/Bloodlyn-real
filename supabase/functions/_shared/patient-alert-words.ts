@@ -118,6 +118,14 @@ export function orderStatusNotification(order: OrderRow): OrderNotificationConte
           ? `${name} will collect your sample. Tap to track.`
           : "A sample collector has been assigned to collect your sample. Tap to track.",
       };
+    // The lab replaced the collector (the first one didn't come to work): record_order_events.
+    case "collector_changed":
+      return {
+        title: "Your sample collector has changed",
+        message: name
+          ? `${name} will now collect your sample instead. Tap to track.`
+          : "A different sample collector will now collect your sample. Tap to track.",
+      };
     case "collection_pending":
       return { title: "Sample collection scheduled", message: `${collectorOrDefault(order)} is getting ready to collect your sample. Tap to track.` };
     case "sample_collected":

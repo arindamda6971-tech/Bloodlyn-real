@@ -36,7 +36,7 @@ export function notificationLook(n: Pick<Notification, "type" | "title">): { ton
   if (/\breport/.test(t) || n.type === "report") return { tone: "green", Icon: FileText };
   if (/\blate\b|no sample collector|move your visit|asks to move/.test(t)) return { tone: "amber", Icon: Clock };
   if (/consultation|doctor|your turn|you're next/.test(t)) return { tone: "blue", Icon: Stethoscope };
-  if (/on the way|collector assigned|collection scheduled/.test(t)) return { tone: "blue", Icon: Truck };
+  if (/on the way|collector assigned|collector has changed|collection scheduled/.test(t)) return { tone: "blue", Icon: Truck };
   if (/collected|testing/.test(t)) return { tone: "blue", Icon: FlaskConical };
   if (/accepted|completed|confirmed|stays as booked/.test(t)) return { tone: "green", Icon: CheckCircle2 };
   if (n.type === "system") return { tone: "slate", Icon: Bell };

@@ -31,6 +31,14 @@ describe("blood-test updates sent to the patient's phone", () => {
     expect(inboxPhonePush(row({ status: "partner_assigned" }), NOW)!.body).toContain("Aniket Karan will collect your sample");
   });
 
+  it("tells the patient when the lab changes the collector, on the phone and in the bell", () => {
+    const changed = row({ status: "collector_changed", data: { order_number: "BL1234", lab_name: "City Lab", collector: "ravi das" } });
+    const push = inboxPhonePush(changed, NOW)!;
+    expect(push.title).toBe("Your sample collector has changed");
+    expect(push.body).toContain("Ravi Das will now collect your sample instead");
+    expect(inboxNotification({ ...changed, dedupe_key: "k", read_at: null })?.title).toBe(push.title);
+  });
+
   it("sends the lab's visit requests and the no-collector warning too", () => {
     const move = inboxPhonePush(row({ kind: "lab_request", status: "waiting", data: { lab_name: "City Lab", to_date: "2026-12-19", to_slot: "Morning (8 AM - 10 AM)" } }), NOW)!;
     expect(move.title).toBe("The lab asks to move your visit");
