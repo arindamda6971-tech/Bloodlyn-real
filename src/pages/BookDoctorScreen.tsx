@@ -583,7 +583,7 @@ const BookDoctorScreen = () => {
         </p>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-40 mx-auto w-full border-t border-border/60 bg-background/95 px-4 pb-[calc(var(--sab)+12px)] pt-3 backdrop-blur md:max-w-[430px]">
+      <div className="fixed inset-x-0 bottom-0 z-40 mx-auto w-full border-t border-border/60 bg-background px-4 pb-[calc(var(--sab)+12px)] pt-3 md:max-w-[430px]">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <p className="truncate text-[11px] font-semibold text-muted-foreground">

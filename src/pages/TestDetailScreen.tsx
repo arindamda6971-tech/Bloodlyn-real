@@ -511,7 +511,7 @@ const TestDetailScreen = () => {
 
       {/* Book bar */}
       <div
-        className="fixed bottom-0 left-0 right-0 w-full md:max-w-[430px] mx-auto bg-background/95 backdrop-blur-md border-t border-border/40 px-4 pt-3 z-40 flex items-center gap-3"
+        className="fixed bottom-0 left-0 right-0 w-full md:max-w-[430px] mx-auto bg-background border-t border-border/40 px-4 pt-3 z-40 flex items-center gap-3"
         style={{ paddingBottom: "max(var(--sab), 12px)" }}
       >
         <div className="min-w-0">

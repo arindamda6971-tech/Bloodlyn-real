@@ -49,7 +49,7 @@ const { AnimatedRoutes } = await import("@/App");
 const renderApp = (initial = "/home") =>
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={[initial]}>
+      <MemoryRouter initialEntries={[initial]} future={{ v7_startTransition: true }}>
         <AnimatedRoutes />
       </MemoryRouter>
     </QueryClientProvider>

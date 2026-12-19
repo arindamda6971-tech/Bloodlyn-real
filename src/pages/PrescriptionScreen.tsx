@@ -303,7 +303,7 @@ const PrescriptionScreen = () => {
       </div>
 
       {rx.tests.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border/60 bg-background/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border/60 bg-background px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
           <Button className="h-12 w-full rounded-2xl text-base font-bold" onClick={() => setLabSheetOpen(true)}>
             <ShoppingCart className="mr-2 h-5 w-5" /> Add {rx.tests.length} {rx.tests.length === 1 ? "test" : "tests"} to cart
           </Button>

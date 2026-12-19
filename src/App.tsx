@@ -47,7 +47,6 @@ import { ScreenPathContext } from "@/components/layout/screen-path-context";
 import OfflineBanner from "@/components/OfflineBanner";
 import DataWarmup from "@/components/DataWarmup";
 import NativeChrome from "@/components/NativeChrome";
-import LocationCheckScreen from "./pages/LocationCheckScreen";
 import { useEffect, useMemo, useState, memo, type ComponentType } from "react";
 import { useAppLifecycle } from "@/hooks/useAppLifecycle";
 import { CollectionCallListener } from "@/components/CollectionCallListener";
@@ -60,60 +59,63 @@ import AppointmentStatusListener from "@/components/AppointmentStatusListener";
 import { useNavigate } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 
-// Core Navigation & High-Traffic Screens imported statically
-// Guaranteed in memory at boot: 0ms delay, no Suspense skeleton flash mid-slide!
+// The tabs and the first screens load with the app. Every other screen loads just after
+// start (lazy-screens.ts, preloaded by RoutePrefetcher) and then renders as directly as
+// these, so a page slide never shows a loading state.
 import HomeScreen from "./pages/HomeScreen";
 import CategoriesScreen from "./pages/CategoriesScreen";
-import CategoryTestsScreen from "./pages/CategoryTestsScreen";
-import TestDetailScreen from "./pages/TestDetailScreen";
-import CartScreen from "./pages/CartScreen";
 import BookingsScreen from "./pages/BookingsScreen";
 import ReportsScreen from "./pages/ReportsScreen";
 import ProfileScreen from "./pages/ProfileScreen";
-import DoctorConsultScreen from "./pages/DoctorConsultScreen";
-import ECGTestScreen from "./pages/ECGTestScreen";
-import BPCheckScreen from "./pages/BPCheckScreen";
-import PhysioConsultScreen from "./pages/PhysioConsultScreen";
-import LabSelectionScreen from "./pages/LabSelectionScreen";
-import ChangeLabScreen from "./pages/ChangeLabScreen";
-import PaymentScreen from "./pages/PaymentScreen";
 
 import SplashScreen from "./pages/SplashScreen";
 import OnboardingScreen from "./pages/OnboardingScreen";
 import LoginScreen from "./pages/LoginScreen";
-import InstallScreen from "./pages/InstallScreen";
-import PaymentProcessingScreen from "./pages/PaymentProcessingScreen";
-import EditProfileScreen from "./pages/EditProfileScreen";
-import NotificationsScreen from "./pages/NotificationsScreen";
-import SavedAddressesScreen from "./pages/SavedAddressesScreen";
-import SavedLabsScreen from "./pages/SavedLabsScreen";
-import PartnerLabsScreen from "./pages/PartnerLabsScreen";
-import LabDetailScreen from "./pages/LabDetailScreen";
-import PackagesScreen from "./pages/PackagesScreen";
-import PackageDetailScreen from "./pages/PackageDetailScreen";
-import SupportScreen from "./pages/SupportScreen";
-import OrderSuccessScreen from "./pages/OrderSuccessScreen";
-import TrackingScreen from "./pages/TrackingScreen";
-import ReportViewerScreen from "./pages/ReportViewerScreen";
-import AppointmentDetailScreen from "./pages/AppointmentDetailScreen";
-import PrescriptionScreen from "./pages/PrescriptionScreen";
-import BookDoctorScreen from "./pages/BookDoctorScreen";
-import DoctorProfileScreen from "./pages/DoctorProfileScreen";
-import FamilyMembersScreen from "./pages/FamilyMembersScreen";
-import AddFamilyMemberScreen from "./pages/AddFamilyMemberScreen";
 
-import TermsScreen from "./pages/TermsScreen";
-import PrivacyPolicyScreen from "./pages/PrivacyPolicyScreen";
-import DataAttributionScreen from "./pages/DataAttributionScreen";
-import NotFound from "./pages/NotFound";
-import UnauthorizedScreen from "./pages/UnauthorizedScreen";
-import UploadPrescriptionScreen from "./pages/UploadPrescriptionScreen";
-import PolicyDetailScreen from "./pages/PolicyDetailScreen";
-import TicketDetailScreen from "./pages/TicketDetailScreen";
-import TicketHistoryScreen from "./pages/TicketHistoryScreen";
+import {
+  LocationCheckScreen,
+  CategoryTestsScreen,
+  TestDetailScreen,
+  CartScreen,
+  DoctorConsultScreen,
+  ECGTestScreen,
+  BPCheckScreen,
+  PhysioConsultScreen,
+  LabSelectionScreen,
+  ChangeLabScreen,
+  PaymentScreen,
+  InstallScreen,
+  PaymentProcessingScreen,
+  EditProfileScreen,
+  NotificationsScreen,
+  SavedAddressesScreen,
+  SavedLabsScreen,
+  PartnerLabsScreen,
+  LabDetailScreen,
+  PackagesScreen,
+  PackageDetailScreen,
+  SupportScreen,
+  OrderSuccessScreen,
+  TrackingScreen,
+  ReportViewerScreen,
+  AppointmentDetailScreen,
+  PrescriptionScreen,
+  BookDoctorScreen,
+  DoctorProfileScreen,
+  FamilyMembersScreen,
+  AddFamilyMemberScreen,
+  TermsScreen,
+  PrivacyPolicyScreen,
+  DataAttributionScreen,
+  NotFound,
+  UnauthorizedScreen,
+  UploadPrescriptionScreen,
+  PolicyDetailScreen,
+  TicketDetailScreen,
+  TicketHistoryScreen,
+} from "./lazy-screens";
 
 import { Suspense } from "react";
-
 
 const CapacitorInitializer = () => {
   useEffect(() => {
@@ -346,7 +348,6 @@ export const AnimatedRoutes = () => {
             {/* One boundary per screen: a crash on one page shows that page's error
                 card (Back still works) instead of taking down the whole app. */}
             <ErrorBoundary>
-            <Suspense fallback={<RouteFallback />}>
               <Routes location={location}>
                 {/* Public Routes */}
                 <Route path="/" element={<SplashScreen />} />
@@ -412,7 +413,6 @@ export const AnimatedRoutes = () => {
                 <Route path="/unauthorized" element={<UnauthorizedScreen />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
-            </Suspense>
             </ErrorBoundary>
           </PageTransition>
         )}
@@ -462,8 +462,6 @@ const persister = createSyncStoragePersister({
 const dropIfOwnerLeft = () => {
   if (forgotSignedInDataThisVisit()) queryClient.clear();
 };
-
-
 
 const App = () => {
   useAppLifecycle();
@@ -545,8 +543,20 @@ const App = () => {
   );
 };
 
+/**
+ * The one loading boundary, above the page layers. A screen whose code is still loading
+ * (lazy-screens.ts, opened in the first moments after start) suspends here, and since
+ * route changes are transitions (v7_startTransition), React keeps the current screen on
+ * view until the new one is ready, then slides it in as usual. A boundary inside each
+ * new page layer showed its skeleton mid-slide instead. Only a cold start straight onto
+ * such a screen shows the skeleton, as part of starting up.
+ */
 const AnimatedRoutesWrapper = () => {
-  return <AnimatedRoutes />;
+  return (
+    <Suspense fallback={<RouteFallback />}>
+      <AnimatedRoutes />
+    </Suspense>
+  );
 };
 
 export default App;

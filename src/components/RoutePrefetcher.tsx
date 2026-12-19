@@ -1,73 +1,36 @@
 import { useEffect } from "react";
+import { PRELOAD_ORDER } from "@/lazy-screens";
+
+/** After the first screen is up, how long to wait before loading the rest. */
+const START_AFTER_MS = 700;
 
 /**
- * RoutePrefetcher component.
- * Silently pre-downloads ALL Javascript chunks for every screen in the
- * background on idle. Once a chunk is preloaded, React.lazy resolves
- * synchronously and Suspense never flashes its fallback.
+ * Loads every screen that isn't part of the app's first load (lazy-screens.ts), one per
+ * idle moment so scrolling and taps stay smooth meanwhile. Once loaded, a screen renders
+ * directly and its page slide never shows a loading state.
  */
 const RoutePrefetcher = () => {
   useEffect(() => {
-    const prefetchRoutes = () => {
-      // Core navigation tabs (highest priority)
-      import("../pages/HomeScreen");
-      import("../pages/CategoriesScreen");
-      import("../pages/BookingsScreen");
-      import("../pages/ReportsScreen");
-      import("../pages/ProfileScreen");
-
-      // Most visited flows
-      import("../pages/CartScreen");
-      import("../pages/CategoryTestsScreen");
-      import("../pages/TestDetailScreen");
-      import("../pages/LabSelectionScreen");
+    let stopped = false;
+    const whenIdle = (run: () => void) => {
+      if ("requestIdleCallback" in window) window.requestIdleCallback(run, { timeout: 1500 });
+      else setTimeout(run, 50);
     };
-
-    const prefetchRemaining = () => {
-      // Everything else — loaded on second idle callback so we don't
-      // block the main thread during initial interaction.
-      import("../pages/SplashScreen");
-      import("../pages/OnboardingScreen");
-      import("../pages/LoginScreen");
-      import("../pages/InstallScreen");
-      import("../pages/PaymentScreen");
-      import("../pages/PaymentProcessingScreen");
-      import("../pages/EditProfileScreen");
-      import("../pages/NotificationsScreen");
-      import("../pages/SavedAddressesScreen");
-      import("../pages/SavedLabsScreen");
-      import("../pages/DoctorConsultScreen");
-      import("../pages/PartnerLabsScreen");
-      import("../pages/LabDetailScreen");
-      import("../pages/PackagesScreen");
-      import("../pages/PackageDetailScreen");
-      import("../pages/SupportScreen");
-      import("../pages/PhysioConsultScreen");
-      import("../pages/ECGTestScreen");
-      import("../pages/BPCheckScreen");
-      import("../pages/OrderSuccessScreen");
-      import("../pages/TrackingScreen");
-      import("../pages/FamilyMembersScreen");
-      import("../pages/AddFamilyMemberScreen");
-
-      import("../pages/TermsScreen");
-      import("../pages/PrivacyPolicyScreen");
-      import("../pages/NotFound");
-      import("../pages/UnauthorizedScreen");
-      import("../pages/UploadPrescriptionScreen");
+    const loadFrom = (i: number) => {
+      if (stopped || i >= PRELOAD_ORDER.length) return;
+      whenIdle(() => {
+        if (stopped) return;
+        PRELOAD_ORDER[i]
+          .preload()
+          .catch(() => undefined) // Offline on the website: it loads when opened instead.
+          .finally(() => loadFrom(i + 1));
+      });
     };
-
-    if ('requestIdleCallback' in window) {
-      (window as any).requestIdleCallback(() => {
-        prefetchRoutes();
-        // Second batch after a short delay
-        (window as any).requestIdleCallback(prefetchRemaining, { timeout: 4000 });
-      }, { timeout: 2000 });
-    } else {
-      // Fallback for Safari
-      setTimeout(prefetchRoutes, 2000);
-      setTimeout(prefetchRemaining, 4000);
-    }
+    const timer = setTimeout(() => loadFrom(0), START_AFTER_MS);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }, []);
 
   return null;
