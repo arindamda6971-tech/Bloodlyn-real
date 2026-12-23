@@ -17,6 +17,7 @@ export type LabSort = "recommended" | "nearest" | "rating" | "price";
 type CoordinateRow = { latitude?: unknown; longitude?: unknown } | null | undefined;
 
 type LabLike = {
+  pincode?: string | null;
   latitude?: unknown;
   longitude?: unknown;
   rating?: number | null;
@@ -59,6 +60,22 @@ export function labDistanceKm(lab: object | null | undefined, from: Point | null
   return calculateDistanceKm(from, to);
 }
 
+/**
+ * About how far a lab without a map pin is, from the two PIN codes: the same PIN, the same
+ * part of the postal district (first 4 digits), the same district (first 3), or farther.
+ * Only for putting labs in order; a guessed distance is never shown. null without PINs.
+ */
+export function roughKmByPincode(labPincode: string | null | undefined, pincode: string | null | undefined): number | null {
+  if (!pincode) return null;
+  // Some labs keep several PINs in the field: the closest one counts.
+  const guesses = (labPincode ?? "").split(/[,;\s]+/).filter((p) => /^\d{6}$/.test(p)).map((p) => {
+    if (p === pincode) return 2;
+    if (p.slice(0, 4) === pincode.slice(0, 4)) return 15;
+    return p.slice(0, 3) === pincode.slice(0, 3) ? 40 : 200;
+  });
+  return guesses.length ? Math.min(...guesses) : null;
+}
+
 /** "450 m away", "2.4 km away", "12 km away". */
 export function formatDistance(km: number): string {
   if (km < 1) return `${Math.max(100, Math.round((km * 1000) / 50) * 50)} m away`;
@@ -80,13 +97,15 @@ const distanceBand = (km: number | null) => {
 /**
  * Orders labs for the chosen sort. Closed or paused labs are always last. "recommended"
  * also keeps labs with missed visits this week below reliable ones (as rankByReliability
- * does), then near before far. Ties keep the order the labs came in.
+ * does), then near before far. "nearest" places a lab without a map pin by its PIN code
+ * when `pincode` (the patient's) is given. Ties keep the order the labs came in.
  */
 export function orderLabs<T extends LabLike>(
   labs: T[],
   opts: {
     sort: LabSort;
     from: Point | null;
+    pincode?: string | null;
     reliability?: Map<string, LabReliability> | null;
     priceOf?: (lab: T) => number | null;
     now?: number;
@@ -102,19 +121,19 @@ export function orderLabs<T extends LabLike>(
       index,
       closed: isLabClosed(lab, now) ? 1 : 0,
       missed: lab.vendor_id ? reliability?.get(lab.vendor_id)?.missedVisits ?? 0 : 0,
-      km,
       band: distanceBand(km),
-      rating: Number(lab.rating) || 0,
+      nearKm: km ?? roughKmByPincode(lab.pincode, opts.pincode) ?? Number.POSITIVE_INFINITY,
+      // Stars without a review aren't a patient's rating (the lab shows "New").
+      rating: Number(lab.reviews_count) > 0 ? Number(lab.rating) || 0 : 0,
       reviews: Number(lab.reviews_count) || 0,
       price: typeof price === "number" && price > 0 ? price : Number.POSITIVE_INFINITY,
     };
   });
-  const byKm = (km: number | null) => (km === null ? Number.POSITIVE_INFINITY : km);
   rows.sort((a, b) => {
     if (a.closed !== b.closed) return a.closed - b.closed;
     switch (opts.sort) {
       case "nearest":
-        return byKm(a.km) - byKm(b.km) || a.index - b.index;
+        return (a.nearKm === b.nearKm ? 0 : a.nearKm - b.nearKm) || a.index - b.index;
       case "rating":
         return b.rating - a.rating || b.reviews - a.reviews || a.index - b.index;
       case "price":

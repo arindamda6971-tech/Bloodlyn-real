@@ -426,6 +426,7 @@ const LabSelectionScreen = () => {
                   {orderLabs(labs, {
                     sort: sort === "nearest" && !(from && labs.some((l) => labDistanceKm(l, from) !== null)) ? "recommended" : sort,
                     from,
+                    pincode: userPincode,
                     reliability,
                     priceOf: getLabPrice,
                   }).map((lab) => {

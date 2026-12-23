@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
 import { fetchLabReliability, rankByReliability, type LabReliability } from "@/lib/lab-reliability";
-import { formatDistance, labDistanceKm, orderLabs, type LabSort } from "@/lib/lab-nearby";
+import { formatDistance, labDistanceKm, orderLabs } from "@/lib/lab-nearby";
+import { LabSortMenu, type LabListSort } from "@/components/labs/LabSortMenu";
 import { usePatientPoint } from "@/hooks/usePatientPoint";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   MapPin,
@@ -21,7 +22,7 @@ import { Bell, MapPinOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useSEO } from "@/hooks/useSEO";
-import { LabAvatar, LabEarliestVisit, LabOpenBadge, LabRating, LabSortChips } from "@/components/labs/lab-display";
+import { LabAvatar, LabEarliestVisit, LabOpenBadge, LabRating } from "@/components/labs/lab-display";
 import { isLabClosed } from "@/lib/lab-reliability";
 
 interface DiagnosticCenter {
@@ -57,7 +58,17 @@ const PartnerLabsScreen = () => {
   const [totalCities, setTotalCities] = useState(0);
   const [loading, setLoading] = useState(true);
   const [packageCounts, setPackageCounts] = useState<Record<string, number>>({});
-  const [sort, setSort] = useState<LabSort>("recommended");
+  // Kept in the address, so opening a lab and coming back doesn't lose the chosen order.
+  const [params, setParams] = useSearchParams();
+  const picked = params.get("sort");
+  const sort: LabListSort = picked === "nearest" || picked === "rating" ? picked : "recommended";
+  const setSort = (next: LabListSort) =>
+    setParams((prev) => {
+      const now = new URLSearchParams(prev);
+      if (next === "recommended") now.delete("sort");
+      else now.set("sort", next);
+      return now;
+    }, { replace: true });
   const [reliability, setReliability] = useState<Map<string, LabReliability> | null>(null);
 
   const { pincode: userPincode } = useUserPincode();
@@ -117,30 +128,26 @@ const PartnerLabsScreen = () => {
 
   const homeCollectionCount = diagnosticCenters.filter((c) => c.home_collection_available).length;
 
-  // Near labs first, like food apps; "Nearest" only once distances are known.
-  const hasDistances = !!from && diagnosticCenters.some((c) => labDistanceKm(c, from) !== null);
-  const activeSort: LabSort = sort === "nearest" && !hasDistances ? "recommended" : sort;
-  const orderedCenters = orderLabs(filteredCenters, { sort: activeSort, from, reliability });
-  const sortOptions: { value: LabSort; label: string }[] = [
-    { value: "recommended", label: "Recommended" },
-    ...(hasDistances ? [{ value: "nearest" as const, label: "Nearest" }] : []),
-    { value: "rating", label: "Top rated" },
-  ];
+  // "Nearest" needs to know where the patient is: a saved address (its pin or its PIN code).
+  const canSortByDistance = !!from || !!userPincode;
+  const activeSort: LabListSort = sort === "nearest" && !canSortByDistance ? "recommended" : sort;
+  const orderedCenters = orderLabs(filteredCenters, { sort: activeSort, from, pincode: userPincode, reliability });
 
   return (
     <MobileLayout showNav={false}>
       <ScreenHeader title="Partner Labs" />
 
       <div className="px-4 py-4 space-y-4">
-        {/* Search */}
+        {/* Search, with the order of the list on its right */}
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
             placeholder="Search labs by name or location..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-10"
+            className="pl-10 pr-12"
           />
+          <LabSortMenu value={activeSort} onChange={setSort} canSortByDistance={canSortByDistance} className="absolute right-1 top-1/2 -translate-y-1/2" />
         </div>
 
         {/* Stats */}
@@ -161,8 +168,6 @@ const PartnerLabsScreen = () => {
           </div>
         </div>
 
-        {!loading && diagnosticCenters.length > 1 && <LabSortChips value={activeSort} onChange={setSort} options={sortOptions} />}
-
         {/* Labs List */}
         {loading ? (
           <div className="flex items-center justify-center py-12">
@@ -170,6 +175,11 @@ const PartnerLabsScreen = () => {
           </div>
         ) : (
           <div className="space-y-3 pb-8 list-virtual-lg">
+            {activeSort !== "recommended" && orderedCenters.length > 1 && (
+              <p className="px-1 text-xs text-muted-foreground" role="status">
+                Showing <span className="font-semibold text-foreground">{activeSort === "nearest" ? "nearest" : "top rated"}</span> labs first
+              </p>
+            )}
             {orderedCenters.map((center) => {
               const km = labDistanceKm(center, from);
               return (

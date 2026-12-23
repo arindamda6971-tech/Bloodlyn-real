@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { earliestVisit, earliestVisitLabel, formatDistance, labDistanceKm, orderLabs, patientPoint, toPoint } from "@/lib/lab-nearby";
+import { earliestVisit, earliestVisitLabel, formatDistance, labDistanceKm, orderLabs, patientPoint, roughKmByPincode, toPoint } from "@/lib/lab-nearby";
 import type { LabSlotsResult } from "@/hooks/useLabSlots";
 
 // Kolkata: the patient at Park Street, labs about 1, 5, 10 and 20 km away.
@@ -72,6 +72,39 @@ describe("ordering labs", () => {
     expect(ids(orderLabs(rated, { sort: "rating", from: null }))).toEqual(["b", "c", "a", "d"]);
     const price: Record<string, number> = { a: 900, b: 450, c: 0, d: 600 };
     expect(ids(orderLabs(rated, { sort: "price", from: null, priceOf: (l) => price[l.id] }))).toEqual(["b", "d", "a", "c"]);
+  });
+});
+
+describe("labs without a map pin", () => {
+  it("guesses how far from the PIN codes, for the order only", () => {
+    expect(roughKmByPincode("721424", "721424")).toBe(2);
+    expect(roughKmByPincode("721436", "721424")).toBe(15);
+    expect(roughKmByPincode("721507", "721424")).toBe(40);
+    expect(roughKmByPincode("700016", "721424")).toBe(200);
+    expect(roughKmByPincode("700016, 721424", "721424")).toBe(2); // the closest of several
+    expect(roughKmByPincode("", "721424")).toBeNull();
+    expect(roughKmByPincode("721424", null)).toBeNull();
+  });
+
+  it("nearest puts the patient's own town before a far one, and closed labs last", () => {
+    // As seen in the app: only Oly had a map pin, and Jhargram came above Belda.
+    const oly = lab("oly", { pincode: "721424", latitude: 22.5545, longitude: 88.3529 });
+    const jhargram = lab("jhargram", { pincode: "721507" });
+    const belda = lab("belda", { pincode: "721424" });
+    const closedBelda = lab("closedBelda", { pincode: "721424", is_active: false });
+    const labs = [jhargram, closedBelda, belda, oly];
+    expect(ids(orderLabs(labs, { sort: "nearest", from: HOME, pincode: "721424" }))).toEqual(["oly", "belda", "jhargram", "closedBelda"]);
+    // No GPS pin on the patient's address either: the PIN codes alone, ties as they came in.
+    expect(ids(orderLabs(labs, { sort: "nearest", from: null, pincode: "721424" }))).toEqual(["belda", "oly", "jhargram", "closedBelda"]);
+    expect(labDistanceKm(belda, HOME)).toBeNull(); // still no distance to show
+  });
+
+  it("a measured distance counts before a guess, and stars nobody gave don't count", () => {
+    const pinless = lab("pinless", { pincode: "700016" });
+    expect(ids(orderLabs([far, pinless, near], { sort: "nearest", from: HOME, pincode: "700016" }))).toEqual(["near", "pinless", "far"]);
+    const made = lab("made", { rating: 4.9, reviews_count: 0 });
+    const real = lab("real", { rating: 3, reviews_count: 2 });
+    expect(ids(orderLabs([made, real], { sort: "rating", from: null }))).toEqual(["real", "made"]);
   });
 });
 
