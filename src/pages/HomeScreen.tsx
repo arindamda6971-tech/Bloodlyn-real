@@ -2,7 +2,9 @@ import { SUPPORT_PHONE_DISPLAY, SUPPORT_TEL, SUPPORT_WHATSAPP, SUPPORT_HOURS } f
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { fetchLabReliability, rankByReliability } from "@/lib/lab-reliability";
+import { fetchLabReliability } from "@/lib/lab-reliability";
+import { labDistanceKm, orderLabs } from "@/lib/lab-nearby";
+import { usePatientPoint } from "@/hooks/usePatientPoint";
 import BannerGraphic from "@/components/BannerGraphic";
 import { useAuth } from "@/hooks/useAuth";
 import { AnimatePresence, motion } from "framer-motion";
@@ -94,13 +96,15 @@ const HomeScreen = () => {
 
   const { pincode: userPincode } = useUserPincode();
   const { data: centersData, isLoading: centersLoading } = useDiagnosticCenters(userPincode);
+  // Near labs first (like food apps), from the patient's saved address pin.
+  const patientAt = usePatientPoint(userPincode);
   // Missed visits push a lab down; read at most every 5 minutes.
   const { data: reliability } = useQuery({ queryKey: ["lab-reliability"], queryFn: fetchLabReliability, staleTime: 5 * 60 * 1000 });
 
   const [currentTip] = useState(healthTips[Math.floor(Math.random() * healthTips.length)]);
   const diagnosticCenters = useMemo(() => {
     if (!centersData) return [];
-    return rankByReliability(centersData, reliability ?? new Map()).slice(0, 8).map(center => ({
+    return orderLabs(centersData, { sort: "recommended", from: patientAt, reliability }).slice(0, 8).map(center => ({
       id: center.id,
       name: center.name,
       // Only real data: no default rating, review count or test count.
@@ -114,8 +118,9 @@ const HomeScreen = () => {
       pausedUntil: (center as { paused_until?: string | null }).paused_until ?? null,
       vendorId: center.vendor_id ?? null,
       logo: center.logo_url || undefined,
+      distanceKm: labDistanceKm(center, patientAt),
     }));
-  }, [centersData, reliability]);
+  }, [centersData, reliability, patientAt]);
 
   const StaticBackground = null;
 

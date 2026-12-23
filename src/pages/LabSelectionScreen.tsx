@@ -1,11 +1,13 @@
 import { formatRupees } from "@/lib/booking-format";
 import { useState, useEffect, useMemo } from "react";
-import { fetchLabReliability, rankByReliability } from "@/lib/lab-reliability";
+import { fetchLabReliability, rankByReliability, type LabReliability } from "@/lib/lab-reliability";
+import { formatDistance, labDistanceKm, orderLabs, type LabSort } from "@/lib/lab-nearby";
+import { usePatientPoint } from "@/hooks/usePatientPoint";
 import { hapticSelection } from "@/utils/haptics";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Building2, Clock, AlertCircle, Loader2, Check } from "lucide-react";
-import { LabRating } from "@/components/labs/lab-display";
+import { LabEarliestVisit, LabRating, LabSortChips } from "@/components/labs/lab-display";
 import { Button } from "@/components/ui/button";
 import MobileLayout from "@/components/layout/MobileLayout";
 import ScreenHeader from "@/components/layout/ScreenHeader";
@@ -49,6 +51,10 @@ interface DiagnosticCenter {
   opening_time: string | null;
   closing_time: string | null;
   available_tests: any;
+  is_active?: boolean | null;
+  paused_until?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 const LabSelectionScreen = () => {
@@ -68,6 +74,8 @@ const LabSelectionScreen = () => {
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
 
   const [labs, setLabs] = useState<DiagnosticCenter[]>([]);
+  const [sort, setSort] = useState<LabSort>("recommended");
+  const [reliability, setReliability] = useState<Map<string, LabReliability> | null>(null);
   const [labsLoading, setLabsLoading] = useState(!hasVendorLab);
 
   // Only today, tomorrow and the day after tomorrow are bookable.
@@ -157,6 +165,7 @@ const LabSelectionScreen = () => {
 
 
   const { pincode: userPincode } = useUserPincode();
+  const from = usePatientPoint(userPincode);
 
   useEffect(() => {
     if (hasVendorLab) return;
@@ -173,7 +182,9 @@ const LabSelectionScreen = () => {
 
         // Restrict to labs that serve the user's pincode (Zomato-style)
         // Labs with missed visits go lower; a paused lab last (it shows Closed).
-        const pincodeFiltered = rankByReliability(data.filter((d) => labServesPincode(d as any, userPincode)), await fetchLabReliability());
+        const missed = await fetchLabReliability();
+        setReliability(missed);
+        const pincodeFiltered = rankByReliability(data.filter((d) => labServesPincode(d as any, userPincode)), missed);
 
         const cartTestNames = items.map(item => item.name.trim().toLowerCase());
 
@@ -401,8 +412,24 @@ const LabSelectionScreen = () => {
                 </motion.div>
               ) : (
                 <motion.div key="data" initial={false} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-2">
-                  {labs.map((lab) => {
+                  {labs.length > 1 && (() => {
+                    const hasDistances = !!from && labs.some((l) => labDistanceKm(l, from) !== null);
+                    const options: { value: LabSort; label: string }[] = [
+                      { value: "recommended", label: "Recommended" },
+                      ...(hasDistances ? [{ value: "nearest" as const, label: "Nearest" }] : []),
+                      { value: "price", label: "Lowest price" },
+                      { value: "rating", label: "Top rated" },
+                    ];
+                    return <div className="pb-1"><LabSortChips value={sort === "nearest" && !hasDistances ? "recommended" : sort} onChange={setSort} options={options} /></div>;
+                  })()}
+                  {orderLabs(labs, {
+                    sort: sort === "nearest" && !(from && labs.some((l) => labDistanceKm(l, from) !== null)) ? "recommended" : sort,
+                    from,
+                    reliability,
+                    priceOf: getLabPrice,
+                  }).map((lab) => {
                     const labPrice = getLabPrice(lab);
+                    const km = labDistanceKm(lab, from);
                     return (
                     <button
                       key={lab.id}
@@ -418,7 +445,9 @@ const LabSelectionScreen = () => {
                         <p className="font-semibold text-foreground text-sm truncate">{lab.name}</p>
                         <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
                           <LabRating rating={lab.rating} reviews={lab.reviews_count} />
+                          {km !== null && <span className="font-medium">· {formatDistance(km)}</span>}
                         </div>
+                        <LabEarliestVisit className="mt-0.5" vendorId={lab.vendor_id} isActive={lab.is_active} pausedUntil={lab.paused_until} />
                         {lab.available_tests.some((t: any) => t.prescriptionRequired && items.some((item) => item.name.trim().toLowerCase() === String(t.test_name || "").trim().toLowerCase())) && (
                           <p className="mt-0.5 text-[11px] font-semibold text-destructive">Prescription required</p>
                         )}

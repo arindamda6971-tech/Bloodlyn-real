@@ -1,6 +1,7 @@
-import { Star } from "lucide-react";
+import { CalendarClock, Star } from "lucide-react";
 import { useLabSlots } from "@/hooks/useLabSlots";
 import { isLabOpenOnDayOffset } from "@/lib/lab-slots";
+import { earliestVisit, earliestVisitLabel, type LabSort } from "@/lib/lab-nearby";
 
 // Shared, truthful pieces for showing a partner lab: its logo or initials, and
 // its rating only when real reviews exist ("New" otherwise — never a made-up 4.5).
@@ -85,3 +86,39 @@ export const LabOpenBadge = ({ vendorId, isActive, pausedUntil }: { vendorId?: s
     </span>
   );
 };
+
+/**
+ * "Earliest visit: Today, 10 AM - 12 PM": the first free time by the booking screen's own
+ * rules. Reads the same schedule as LabOpenBadge (same query), so it costs no extra call.
+ * Nothing shows while it loads, for a closed lab, or when nothing is free in three days.
+ */
+export const LabEarliestVisit = ({ vendorId, isActive, pausedUntil, className = "" }: { vendorId?: string | null; isActive?: boolean | null; pausedUntil?: string | null; className?: string }) => {
+  const closed = isActive === false || (!!pausedUntil && Date.parse(pausedUntil) > Date.now());
+  const { data } = useLabSlots(closed ? null : vendorId);
+  const visit = closed ? null : earliestVisit(data);
+  if (!visit) return null;
+  return (
+    <span className={`inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 ${className}`}>
+      <CalendarClock className="w-3 h-3 flex-shrink-0" aria-hidden="true" />
+      Earliest visit: {earliestVisitLabel(visit)}
+    </span>
+  );
+};
+
+/** The sort buttons over a lab list: Recommended · Nearest · Top rated · Lowest price. */
+export const LabSortChips = ({ value, onChange, options }: { value: LabSort; onChange: (sort: LabSort) => void; options: { value: LabSort; label: string }[] }) => (
+  <div className="flex gap-2 overflow-x-auto scrollbar-hide -mx-1 px-1" role="radiogroup" aria-label="Sort labs">
+    {options.map((o) => (
+      <button
+        key={o.value}
+        type="button"
+        role="radio"
+        aria-checked={value === o.value}
+        onClick={() => onChange(o.value)}
+        className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${value === o.value ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground"}`}
+      >
+        {o.label}
+      </button>
+    ))}
+  </div>
+);

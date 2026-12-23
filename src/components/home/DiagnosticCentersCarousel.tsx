@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { useFavoriteLabs } from "@/hooks/useFavoriteLabs";
 import { LabOpenBadge, LabRating } from "@/components/labs/lab-display";
+import { formatDistance } from "@/lib/lab-nearby";
 import { LabCover, labCoverVariants, type LabArt } from "@/components/labs/LabCover";
 
 interface DiagnosticCenter {
@@ -22,6 +23,8 @@ interface DiagnosticCenter {
   isActive?: boolean;
   /** Paused for 48 hours after 3 missed visits. */
   pausedUntil?: string | null;
+  /** Straight-line km from the patient's address pin; null when either has no pin. */
+  distanceKm?: number | null;
 }
 
 interface DiagnosticCentersCarouselProps {
@@ -106,6 +109,7 @@ const LabCard = memo(({ center, index, cover, favorite, onToggleFavorite }: {
           {/* Open/Closed, and the lab's stars on the right; name and city are on the banner */}
           <div className="flex items-center gap-2 text-[12px] font-medium text-slate-500">
             <LabOpenBadge vendorId={center.vendorId} isActive={center.isActive} pausedUntil={center.pausedUntil} />
+            {center.distanceKm != null && <span className="text-[11px] font-semibold text-slate-600">{formatDistance(center.distanceKm)}</span>}
             <span className="ml-auto">
               <LabRating rating={center.rating} reviews={center.reviews} createdAt={(center as any).created_at} showNew={false} />
             </span>

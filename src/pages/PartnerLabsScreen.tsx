@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
-import { fetchLabReliability, rankByReliability } from "@/lib/lab-reliability";
+import { fetchLabReliability, rankByReliability, type LabReliability } from "@/lib/lab-reliability";
+import { formatDistance, labDistanceKm, orderLabs, type LabSort } from "@/lib/lab-nearby";
+import { usePatientPoint } from "@/hooks/usePatientPoint";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -19,7 +21,7 @@ import { Bell, MapPinOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useSEO } from "@/hooks/useSEO";
-import { LabAvatar, LabOpenBadge, LabRating } from "@/components/labs/lab-display";
+import { LabAvatar, LabEarliestVisit, LabOpenBadge, LabRating, LabSortChips } from "@/components/labs/lab-display";
 
 interface DiagnosticCenter {
   id: string;
@@ -40,6 +42,9 @@ interface DiagnosticCenter {
   services: any;
   available_tests: any;
   is_active: boolean | null;
+  paused_until?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 const PartnerLabsScreen = () => {
@@ -50,8 +55,11 @@ const PartnerLabsScreen = () => {
   const [totalCities, setTotalCities] = useState(0);
   const [loading, setLoading] = useState(true);
   const [packageCounts, setPackageCounts] = useState<Record<string, number>>({});
+  const [sort, setSort] = useState<LabSort>("recommended");
+  const [reliability, setReliability] = useState<Map<string, LabReliability> | null>(null);
 
   const { pincode: userPincode } = useUserPincode();
+  const from = usePatientPoint(userPincode);
 
   useEffect(() => {
     const fetchDiagnosticCenters = async () => {
@@ -69,7 +77,9 @@ const PartnerLabsScreen = () => {
           setTotalCities(uniqueCities.size);
           // Filter to only labs serving the user's pincode (Zomato-style)
           // Labs with missed visits go lower; a paused lab last (it shows Closed).
-          const serviceable = rankByReliability((data || []).filter((c) => labServesPincode(c as any, userPincode)), await fetchLabReliability());
+          const missed = await fetchLabReliability();
+          setReliability(missed);
+          const serviceable = rankByReliability((data || []).filter((c) => labServesPincode(c as any, userPincode)), missed);
           setDiagnosticCenters(serviceable);
           const ids = serviceable.map((c: any) => c.id);
           if (ids.length) {
@@ -105,6 +115,16 @@ const PartnerLabsScreen = () => {
 
   const homeCollectionCount = diagnosticCenters.filter((c) => c.home_collection_available).length;
 
+  // Near labs first, like food apps; "Nearest" only once distances are known.
+  const hasDistances = !!from && diagnosticCenters.some((c) => labDistanceKm(c, from) !== null);
+  const activeSort: LabSort = sort === "nearest" && !hasDistances ? "recommended" : sort;
+  const orderedCenters = orderLabs(filteredCenters, { sort: activeSort, from, reliability });
+  const sortOptions: { value: LabSort; label: string }[] = [
+    { value: "recommended", label: "Recommended" },
+    ...(hasDistances ? [{ value: "nearest" as const, label: "Nearest" }] : []),
+    { value: "rating", label: "Top rated" },
+  ];
+
   return (
     <MobileLayout showNav={false}>
       <ScreenHeader title="Partner Labs" />
@@ -139,6 +159,8 @@ const PartnerLabsScreen = () => {
           </div>
         </div>
 
+        {!loading && diagnosticCenters.length > 1 && <LabSortChips value={activeSort} onChange={setSort} options={sortOptions} />}
+
         {/* Labs List */}
         {loading ? (
           <div className="flex items-center justify-center py-12">
@@ -146,7 +168,9 @@ const PartnerLabsScreen = () => {
           </div>
         ) : (
           <div className="space-y-3 pb-8 list-virtual-lg">
-            {filteredCenters.map((center, index) => (
+            {orderedCenters.map((center) => {
+              const km = labDistanceKm(center, from);
+              return (
               <motion.div
                 key={center.id}
                 initial={false}
@@ -191,11 +215,18 @@ const PartnerLabsScreen = () => {
                       )}
                     </div>
 
-                    {/* Location */}
+                    {/* Location: how far, when the patient's address and the lab both have a pin */}
                     <div className="flex items-center gap-1 mt-1.5 text-xs text-muted-foreground">
-                      <MapPin className="w-3 h-3" />
-                      <span className="truncate">{center.city}, {center.state}</span>
+                      <MapPin className="w-3 h-3 flex-shrink-0" />
+                      <span className="truncate">
+                        {km !== null ? (
+                          <><span className="font-semibold text-foreground">{formatDistance(km)}</span> · {center.city}</>
+                        ) : (
+                          <>{center.city}, {center.state}</>
+                        )}
+                      </span>
                     </div>
+                    <LabEarliestVisit className="mt-1" vendorId={center.vendor_id} isActive={center.is_active} pausedUntil={center.paused_until} />
 
 
 
@@ -215,7 +246,8 @@ const PartnerLabsScreen = () => {
                   <ChevronRight className="w-5 h-5 text-muted-foreground flex-shrink-0 self-center" />
                 </div>
               </motion.div>
-            ))}
+              );
+            })}
 
             {filteredCenters.length === 0 && !loading && (
               <div className="text-center py-12 px-4">
