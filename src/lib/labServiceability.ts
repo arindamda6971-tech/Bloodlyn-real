@@ -1,7 +1,5 @@
-import { labServesPincode } from "@/hooks/useUserPincode";
+import { labServesPincode, labTooFar } from "@/hooks/useUserPincode";
 import { isLabClosed } from "@/lib/lab-reliability";
-
-export const DEFAULT_LAB_SERVICE_RADIUS_KM = 25;
 
 type CoordinateLike = {
   latitude?: number | null;
@@ -15,6 +13,7 @@ type AddressLike = CoordinateLike & {
 type LabLike = CoordinateLike & {
   pincode?: string | null;
   service_pincodes?: unknown;
+  max_distance_km?: number | string | null;
   is_active?: boolean | null;
   paused_until?: string | null;
   bookings_on_hold?: boolean | null;
@@ -39,31 +38,10 @@ export const calculateDistanceKm = (
   return 2 * earthRadiusKm * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 };
 
-export const isWithinServiceRadius = (
-  lab: CoordinateLike | null | undefined,
-  address: CoordinateLike | null | undefined,
-  radiusKm = DEFAULT_LAB_SERVICE_RADIUS_KM
-) => {
-  if (
-    lab?.latitude == null ||
-    lab.longitude == null ||
-    address?.latitude == null ||
-    address.longitude == null
-  ) {
-    return true;
-  }
-
-  return calculateDistanceKm(
-    { latitude: lab.latitude, longitude: lab.longitude },
-    { latitude: address.latitude, longitude: address.longitude }
-  ) <= radiusKm;
-};
-
 export const evaluateLabServiceability = (
   lab: LabLike | null | undefined,
   address: AddressLike | null | undefined,
-  radiusKm = DEFAULT_LAB_SERVICE_RADIUS_KM
-) => {
+): { serviceable: boolean; reason: "missing-lab" | "inactive" | "pincode" | "distance" | null; tooFar?: { km: number; limitKm: number } } => {
   if (!lab) return { serviceable: false, reason: "missing-lab" };
   if (isLabClosed(lab)) return { serviceable: false, reason: "inactive" };
 
@@ -72,9 +50,9 @@ export const evaluateLabServiceability = (
     return { serviceable: false, reason: "pincode" };
   }
 
-  if (!isWithinServiceRadius(lab, address, radiusKm)) {
-    return { serviceable: false, reason: "distance" };
-  }
+  // The lab's own distance limit, from the address pin (the same rule create-order uses).
+  const tooFar = labTooFar(lab, address);
+  if (tooFar) return { serviceable: false, reason: "distance", tooFar };
 
   return { serviceable: true, reason: null };
 };

@@ -15,6 +15,7 @@ export const EXPECTED_BOOKING_CODES: ReadonlySet<string> = new Set([
   "item_unavailable",
   "lab_not_serviceable",
   "lab_paused",
+  "lab_too_far",
   "offer_unavailable",
   "prescription_required",
   "slot_capacity_reached",
@@ -26,6 +27,7 @@ export const EXPECTED_BOOKING_CODES: ReadonlySet<string> = new Set([
 export const SHOWN_BOOKING_CODES: ReadonlySet<string> = new Set([
   "item_unavailable",
   "lab_paused",
+  "lab_too_far",
   "slot_capacity_reached",
   "slot_too_soon",
 ]);

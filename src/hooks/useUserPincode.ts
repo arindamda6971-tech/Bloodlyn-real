@@ -72,4 +72,4 @@ export const useUserPincode = () => {
 };
 
 // One rule for the screens and create-order: the lab's own PIN plus its service PINs.
-export { labServesPincode } from "../../supabase/functions/_shared/service-area";
+export { labServesPincode, labReachesPoint, labTooFar, labTooFarMessage } from "../../supabase/functions/_shared/service-area";

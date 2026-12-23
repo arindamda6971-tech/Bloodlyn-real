@@ -10,7 +10,7 @@ import BookingStepper from "@/components/BookingStepper";
 import { useCart } from "@/contexts/CartContext";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { useUserPincode, labServesPincode } from "@/hooks/useUserPincode";
+import { useUserPincode, labServesPincode, labTooFarMessage } from "@/hooks/useUserPincode";
 import { evaluateLabServiceability } from "@/lib/labServiceability";
 import { isLabClosed } from "@/lib/lab-reliability";
 import { usePlatformFeeFlat } from "@/hooks/usePlatformFee";
@@ -334,7 +334,7 @@ const PaymentScreen = () => {
 
           supabase
             .from("diagnostic_centers")
-            .select("pincode, service_pincodes, is_active, paused_until, bookings_on_hold, latitude, longitude, vendor_id")
+            .select("*")
             .eq("id", labId)
             .maybeSingle(),
           paymentState?.addressId
@@ -371,8 +371,8 @@ const PaymentScreen = () => {
 
         if (!serviceability.serviceable) {
           toast.error(
-            serviceability.reason === "distance"
-              ? "This lab does not service your selected area."
+            serviceability.tooFar
+              ? labTooFarMessage(serviceability.tooFar)
               : "Selected lab is unavailable for this booking."
           );
           return;

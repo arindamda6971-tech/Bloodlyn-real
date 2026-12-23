@@ -15,7 +15,7 @@ import BookingStepper from "@/components/BookingStepper";
 import { useCart } from "@/contexts/CartContext";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { useUserPincode, labServesPincode } from "@/hooks/useUserPincode";
+import { useUserPincode, labServesPincode, labReachesPoint } from "@/hooks/useUserPincode";
 import {
   getLabSlotDates,
   FIXED_COLLECTION_SLOTS,
@@ -185,7 +185,7 @@ const LabSelectionScreen = () => {
         // Labs with missed visits go lower; a paused lab last (it shows Closed).
         const missed = await fetchLabReliability();
         setReliability(missed);
-        const pincodeFiltered = rankByReliability(data.filter((d) => labServesPincode(d as any, userPincode)), missed);
+        const pincodeFiltered = rankByReliability(data.filter((d) => labServesPincode(d as any, userPincode) && labReachesPoint(d, from)), missed);
 
         const cartTestNames = items.map(item => item.name.trim().toLowerCase());
 
@@ -267,7 +267,7 @@ const LabSelectionScreen = () => {
       }
     };
     fetchLabs();
-  }, [hasVendorLab, items, userPincode]);
+  }, [hasVendorLab, items, userPincode, from]);
 
   useEffect(() => {
     // Replace, not push: reached by Back after an order, a push would add a new

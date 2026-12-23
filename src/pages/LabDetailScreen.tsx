@@ -64,7 +64,8 @@ import { LabOpenBadge, LabRating } from "@/components/labs/lab-display";
 import { LabCover, type LabArt } from "@/components/labs/LabCover";
 import { offeredCollectionSlots, tidyLabAddress } from "@/lib/lab-hours";
 import { isLabClosed } from "@/lib/lab-reliability";
-import { labServesPincode, useUserPincode } from "@/hooks/useUserPincode";
+import { labServesPincode, labTooFar, useUserPincode } from "@/hooks/useUserPincode";
+import { usePatientPoint } from "@/hooks/usePatientPoint";
 import { activeLabOffers, describeLabOffer, type LabOffer } from "../../supabase/functions/_shared/lab-offers";
 
 type TabKey = "general" | "specialized" | "packages";
@@ -240,7 +241,7 @@ const LabDetailScreen = () => {
       try {
         const { data, error } = await supabase
           .from('diagnostic_centers')
-          .select('id, name, address, city, rating, reviews_count, opening_time, closing_time, home_collection_available, logo_url, phone, vendor_id, available_tests, pricing, is_active, paused_until, bookings_on_hold, offers_home_bp, offers_home_ecg, ecg_available, home_bp_price, ecg_price, pincode, service_pincodes')
+          .select('*')
           .eq('id', labId)
           .maybeSingle();
 
@@ -441,7 +442,11 @@ const LabDetailScreen = () => {
   // Like a restaurant that doesn't deliver to you: the page still opens (saved
   // labs, shared links), but nothing can be booked from outside its area.
   const { pincode: userPincode } = useUserPincode();
-  const isOutOfArea = !!labFromDb && !!userPincode && !labServesPincode(labFromDb, userPincode);
+  const patientAt = usePatientPoint(userPincode);
+  const isOutOfPin = !!labFromDb && !!userPincode && !labServesPincode(labFromDb, userPincode);
+  // Inside its PIN codes but beyond the lab's own distance limit, from the patient's address pin.
+  const tooFar = labFromDb && !isOutOfPin ? labTooFar(labFromDb, patientAt) : null;
+  const isOutOfArea = isOutOfPin || !!tooFar;
   const cannotBook = isClosed || isOutOfArea;
 
   const labTests = lab.tests || [];
@@ -798,8 +803,12 @@ const LabDetailScreen = () => {
             <div className="flex items-start gap-3">
               <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
               <div className="min-w-0">
-                <p className="text-sm font-bold text-foreground">No home collection at PIN {userPincode}</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">This lab doesn't send collectors to your area yet. Pick a lab that does.</p>
+                <p className="text-sm font-bold text-foreground">{tooFar ? "Too far for home collection" : `No home collection at PIN ${userPincode}`}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {tooFar
+                    ? `This lab collects only within ${tooFar.limitKm} km. Your address is about ${Math.round(tooFar.km * 10) / 10} km away. Pick a lab nearer to you.`
+                    : "This lab doesn't send collectors to your area yet. Pick a lab that does."}
+                </p>
               </div>
             </div>
             <Button size="sm" className="mt-3 w-full" onClick={() => navigate("/partner-labs")}>

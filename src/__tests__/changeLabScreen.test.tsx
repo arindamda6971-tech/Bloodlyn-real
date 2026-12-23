@@ -21,7 +21,7 @@ vi.mock("@/contexts/CartContext", () => ({
     replaceCart: h.replaceCart,
   }),
 }));
-vi.mock("@/hooks/useUserPincode", () => ({ useUserPincode: () => ({ pincode: "721424" }), labServesPincode: () => true }));
+vi.mock("@/hooks/useUserPincode", () => ({ useUserPincode: () => ({ pincode: "721424" }), labServesPincode: () => true, labReachesPoint: () => true }));
 vi.mock("@/integrations/supabase/client", () => {
   const from = (table: string) => {
     const q: Record<string, unknown> = {};

@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { z } from "https://esm.sh/zod@3.23.8";
 import { normalizeCollectionSlot, parseSlotCapacities } from "../_shared/slot-capacity.ts";
-import { labServesPincode } from "../_shared/service-area.ts";
+import { labServesPincode, labTooFar, labTooFarMessage } from "../_shared/service-area.ts";
 import { activeLabOffers, indiaToday, offerApplies, offerSavings } from "../_shared/lab-offers.ts";
 import { deliverToDoctor } from "../_shared/doctor-partner.ts";
 import { indianMobile } from "../_shared/phone.ts";
@@ -280,12 +280,15 @@ Deno.serve(async (req) => {
     // Fetch address for payload
     let formattedAddress = null;
     let addressPincode: string | null = null;
+    // The pin saved with this address (the lab sees it on the order), for the lab's distance limit.
+    let addressPoint: { latitude: unknown; longitude: unknown } | null = null;
     if (addressId) {
       const { data: addressRow } = await adminClient.from("addresses").select("*").eq("id", addressId).maybeSingle();
       if (addressRow) {
         formattedAddress = [addressRow.address_line1, addressRow.address_line2, addressRow.city, addressRow.state, addressRow.pincode].filter(Boolean).join(", ");
         const pin = String(addressRow.pincode ?? "").trim();
         addressPincode = /^\d{6}$/.test(pin) ? pin : null;
+        addressPoint = { latitude: addressRow.latitude, longitude: addressRow.longitude };
       }
     }
 
@@ -320,7 +323,7 @@ Deno.serve(async (req) => {
     if (areaLabId && addressPincode && isLabVisit) {
       const { data: areaLab, error: areaError } = await adminClient
         .from("diagnostic_centers")
-        .select("pincode, service_pincodes")
+        .select("*")
         .eq("id", areaLabId)
         .maybeSingle();
       if (areaError) {
@@ -331,6 +334,14 @@ Deno.serve(async (req) => {
             error: `This lab does not collect samples at PIN ${addressPincode}. Please choose another lab.`,
             code: "lab_not_serviceable",
           }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+      // The lab's own distance limit, from this address's pin (both pins needed, else PINs decide).
+      const tooFar = !areaError && areaLab ? labTooFar(areaLab, addressPoint) : null;
+      if (tooFar) {
+        return new Response(
+          JSON.stringify({ error: labTooFarMessage(tooFar), code: "lab_too_far" }),
           { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
       }

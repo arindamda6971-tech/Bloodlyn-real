@@ -28,7 +28,8 @@ import { TestFacts } from "@/components/tests/TestFacts";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useCart } from "@/contexts/CartContext";
-import { useUserPincode, labServesPincode } from "@/hooks/useUserPincode";
+import { useUserPincode, labServesPincode, labReachesPoint } from "@/hooks/useUserPincode";
+import { usePatientPoint } from "@/hooks/usePatientPoint";
 import { useBridgeTests } from "@/hooks/useBridgeTests";
 import { formatRupees, prettyGroupName } from "@/lib/health-packages";
 import { beforeYouBook, reportTimeValue, testFacts, type TestFactKey } from "@/lib/test-page";
@@ -89,6 +90,7 @@ const TestDetailScreen = () => {
   const { id } = useParams<{ id: string }>();
   const { addToCart, items, pendingItem, confirmReplace, cancelReplace, hasItem } = useCart();
   const { pincode } = useUserPincode();
+  const patientAt = usePatientPoint(pincode);
   const { data: bridgeData } = useBridgeTests();
 
   const bridgeTest = (location.state as any)?.bridgeTest;
@@ -178,7 +180,7 @@ const TestDetailScreen = () => {
 
       if (error || !data) throw error;
 
-      const pincodeFiltered = data.filter((d) => labServesPincode(d as any, pincode));
+      const pincodeFiltered = data.filter((d) => labServesPincode(d as any, pincode) && labReachesPoint(d, patientAt));
 
       const vendorIds = pincodeFiltered.filter(d => d.vendor_id).map(d => d.vendor_id!);
       const vendorProducts: Record<string, any[]> = {};

@@ -5,7 +5,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import LoadingSpinner from "@/components/ui/loading-spinner";
 import { LabAvatar, LabRating } from "@/components/labs/lab-display";
 import { supabase } from "@/integrations/supabase/client";
-import { labServesPincode, useUserPincode } from "@/hooks/useUserPincode";
+import { labServesPincode, labReachesPoint, useUserPincode } from "@/hooks/useUserPincode";
+import { usePatientPoint } from "@/hooks/usePatientPoint";
 import { formatRupees } from "@/lib/health-packages";
 import { testTitle, type PrescriptionTest } from "@/lib/prescription";
 import { simplifyTestName } from "@/utils/simplify-test-name";
@@ -26,6 +27,7 @@ interface Props {
 /** The labs near the patient that do the prescribed tests, each with its own prices. */
 export function PrescriptionLabSheet({ open, onOpenChange, tests, onChoose }: Props) {
   const { pincode } = useUserPincode();
+  const patientAt = usePatientPoint(pincode);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [options, setOptions] = useState<PrescriptionLabOption[]>([]);
@@ -41,7 +43,7 @@ export function PrescriptionLabSheet({ open, onOpenChange, tests, onChoose }: Pr
       try {
         const { data, error } = await supabase.from("diagnostic_centers").select("*").order("rating", { ascending: false });
         if (error) throw error;
-        const labs = (data ?? []).filter((d) => labServesPincode(d as never, pincode)) as PrescriptionLabRow[];
+        const labs = (data ?? []).filter((d) => labServesPincode(d as never, pincode) && labReachesPoint(d, patientAt)) as PrescriptionLabRow[];
 
         const vendorIds = labs.map((l) => l.vendor_id).filter((v): v is string => !!v);
         const productsByVendor: Record<string, PrescriptionLabProduct[]> = {};
@@ -67,7 +69,7 @@ export function PrescriptionLabSheet({ open, onOpenChange, tests, onChoose }: Pr
     return () => {
       cancelled = true;
     };
-  }, [open, pincode, testsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, pincode, testsKey, patientAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const count = tests.length;
 

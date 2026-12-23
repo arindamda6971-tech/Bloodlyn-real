@@ -11,7 +11,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { LabAvatar, LabOpenBadge, LabRating } from "@/components/labs/lab-display";
 import { useCart } from "@/contexts/CartContext";
 import { supabase } from "@/integrations/supabase/client";
-import { useUserPincode, labServesPincode } from "@/hooks/useUserPincode";
+import { useUserPincode, labServesPincode, labReachesPoint } from "@/hooks/useUserPincode";
+import { usePatientPoint } from "@/hooks/usePatientPoint";
 import { useSEO } from "@/hooks/useSEO";
 import { testNameParts } from "@/utils/simplify-test-name";
 import { labOffers, type LabOffer, type LabProduct, type SwitchLab } from "@/lib/lab-switch";
@@ -46,13 +47,14 @@ const ChangeLabScreen = () => {
   const subtotal = rebook ? rebook.subtotal : cart.subtotal;
   const cartHasOtherTests = !!rebook && items.length > 0;
   const { pincode } = useUserPincode();
+  const patientAt = usePatientPoint(pincode);
   const [moving, setMoving] = useState<string | null>(null);
 
   const tests = useMemo(() => rebook?.tests ?? items.filter((item) => !!item.labId), [rebook, items]);
   const testKey = tests.map((t) => t.name).join("|");
 
   const { data: offers, isLoading, isError, refetch } = useQuery({
-    queryKey: ["change-lab", testKey, pincode, currentLabId, rebook?.vendorId ?? null],
+    queryKey: ["change-lab", testKey, pincode, currentLabId, rebook?.vendorId ?? null, patientAt?.latitude ?? null, patientAt?.longitude ?? null],
     enabled: tests.length > 0,
     staleTime: 60_000,
     queryFn: async (): Promise<LabOffer[]> => {
@@ -63,7 +65,8 @@ const ChangeLabScreen = () => {
           !isLabClosed(lab) &&
           lab.id !== currentLabId &&
           !(rebook?.vendorId && lab.vendor_id === rebook.vendorId) &&
-          labServesPincode(lab as never, pincode),
+          labServesPincode(lab as never, pincode) &&
+          labReachesPoint(lab, patientAt),
       );
       const vendorIds = nearby.map((lab) => lab.vendor_id).filter((id): id is string => !!id);
       if (vendorIds.length === 0) return [];

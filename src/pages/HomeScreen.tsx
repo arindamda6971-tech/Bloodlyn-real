@@ -30,7 +30,7 @@ import HealthConcernsGrid from "@/components/home/HealthConcernsGrid";
 import HowItWorks from "@/components/home/HowItWorks";
 import OurServices from "@/components/home/OurServices";
 import TakeChargeBanner from "@/components/home/TakeChargeBanner";
-import { useUserPincode } from "@/hooks/useUserPincode";
+import { useUserPincode, labReachesPoint } from "@/hooks/useUserPincode";
 import { useDiagnosticCenters } from "@/hooks/useDiagnosticCenters";
 import { AdvancedSkeleton } from "@/components/ui/AdvancedSkeleton";
 import LocationChip from "@/components/home/LocationChip";
@@ -104,7 +104,7 @@ const HomeScreen = () => {
   const [currentTip] = useState(healthTips[Math.floor(Math.random() * healthTips.length)]);
   const diagnosticCenters = useMemo(() => {
     if (!centersData) return [];
-    return orderLabs(centersData, { sort: "recommended", from: patientAt, reliability }).slice(0, 8).map(center => ({
+    return orderLabs(centersData.filter((c) => labReachesPoint(c, patientAt)), { sort: "recommended", from: patientAt, reliability }).slice(0, 8).map(center => ({
       id: center.id,
       name: center.name,
       // Only real data: no default rating, review count or test count.

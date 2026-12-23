@@ -234,7 +234,7 @@ const PaymentProcessingScreen = () => {
         // vendor_not_approved, and a body can only be read once.
         const body = await readRefusal(fnError);
         answer = body;
-        if (body?.code === "lab_not_serviceable" || body?.code === "offer_unavailable" || body?.code === "lab_closed") throw new Error(String(body.error));
+        if (body?.code === "lab_not_serviceable" || body?.code === "lab_too_far" || body?.code === "offer_unavailable" || body?.code === "lab_closed") throw new Error(String(body.error));
         throw fnError;
       }
       if (fnData?.error) {

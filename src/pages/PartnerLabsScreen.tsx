@@ -16,7 +16,7 @@ import ScreenHeader from "@/components/layout/ScreenHeader";
 import MobileLayout from "@/components/layout/MobileLayout";
 import LoadingSpinner from "@/components/ui/loading-spinner";
 import { supabase } from "@/integrations/supabase/client";
-import { useUserPincode, labServesPincode } from "@/hooks/useUserPincode";
+import { useUserPincode, labServesPincode, labReachesPoint } from "@/hooks/useUserPincode";
 import { Bell, MapPinOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -81,7 +81,7 @@ const PartnerLabsScreen = () => {
           // Labs with missed visits go lower; a paused lab last (it shows Closed).
           const missed = await fetchLabReliability();
           setReliability(missed);
-          const serviceable = rankByReliability((data || []).filter((c) => labServesPincode(c as any, userPincode)), missed);
+          const serviceable = rankByReliability((data || []).filter((c) => labServesPincode(c as any, userPincode) && labReachesPoint(c, from)), missed);
           setDiagnosticCenters(serviceable);
           const ids = serviceable.map((c: any) => c.id);
           if (ids.length) {
@@ -97,7 +97,7 @@ const PartnerLabsScreen = () => {
     };
 
     fetchDiagnosticCenters();
-  }, [userPincode]);
+  }, [userPincode, from]);
 
   const filteredCenters = diagnosticCenters.filter((center) => {
     const matchesSearch =

@@ -19,7 +19,8 @@ import { readRefusal, reportBookingFailure, type BookingAnswer } from "@/lib/rep
 import { createBurstDebouncer } from "@/lib/realtimeBurst";
 import { useAfterTransition } from "@/hooks/useAfterTransition";
 import { useAuth } from "@/hooks/useAuth";
-import { labServesPincode } from "@/hooks/useUserPincode";
+import { labServesPincode, labReachesPoint } from "@/hooks/useUserPincode";
+import { usePatientPoint } from "@/hooks/usePatientPoint";
 import { useFamilyMembers, type FamilyMember } from "@/hooks/useFamilyMembers";
 import AddFamilyMemberDialog from "@/components/AddFamilyMemberDialog";
 import { ServiceIntro } from "@/components/services/ServiceIntro";
@@ -142,6 +143,7 @@ const ECGTestScreen = () => {
   const [selectedAddress, setSelectedAddress] = useState<Address | null>(null);
   const [savedAddresses, setSavedAddresses] = useState<Address[]>([]);
   const [pincode, setPincode] = useState("");
+  const patientAt = usePatientPoint(pincode || null);
   const [labs, setLabs] = useState<EcgLab[]>([]);
   const [labsLoading, setLabsLoading] = useState(false);
   const [selectedLab, setSelectedLab] = useState<EcgLab | null>(null);
@@ -325,7 +327,7 @@ const ECGTestScreen = () => {
         // Strict pincode gate — never fall back to an unfiltered list. A lab that isn't taking
         // bookings is left out: the server would refuse the visit at the last step.
         const dbLabs: EcgLab[] = (data || [])
-          .filter((l: any) => !isLabClosed(l) && (!pincode || labServesPincode(l, pincode)))
+          .filter((l: any) => !isLabClosed(l) && (!pincode || labServesPincode(l, pincode)) && labReachesPoint(l, patientAt))
           .map((l: any) => ({
             ...l,
             home_ecg_price: l.home_ecg_price || l.ecg_price || 599,
@@ -356,7 +358,7 @@ const ECGTestScreen = () => {
       reload.cancel();
       supabase.removeChannel(channel);
     };
-  }, [step, pincode]);
+  }, [step, pincode, patientAt]);
 
 
 
