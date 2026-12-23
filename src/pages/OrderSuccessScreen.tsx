@@ -267,7 +267,7 @@ const OrderSuccessScreen = () => {
                   <div className="min-w-0">
                     <p className="text-[14px] font-semibold text-foreground">{payLater ? "To pay at collection" : "Amount paid"}</p>
                     {payLater ? (
-                      <p className="text-[11px] text-muted-foreground">Pay at home after the sample is collected. Nothing was charged now.</p>
+                      <p className="text-[11px] text-muted-foreground">Pay at home after the sample is collected, by cash or the lab's QR code. Nothing was charged now.</p>
                     ) : bookingState.selectedPaymentName ? (
                       <p className="text-[11px] text-muted-foreground">{bookingState.selectedPaymentName}</p>
                     ) : null}

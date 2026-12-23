@@ -17,6 +17,7 @@ import StickySearch from "@/components/ui/StickySearch";
 import PremiumPageHeader from "@/components/layout/PremiumPageHeader";
 import { formatTestsLabel, splitTestNames } from "@/lib/format-tests";
 import { simplifyTestName } from "@/utils/simplify-test-name";
+import { paidHow } from "@/lib/payment-label";
 import { subscribeUserLive } from "@/lib/userLive";
 import { PrescriptionList } from "@/components/prescriptions/PrescriptionList";
 
@@ -450,7 +451,7 @@ const ReportsScreen = () => {
                                     <div className="flex items-center justify-between gap-3 py-2">
                                       <dt className="flex items-center gap-2 text-slate-500"><CreditCard className="h-3.5 w-3.5" /> Payment</dt>
                                       <dd className="truncate text-right font-semibold capitalize text-slate-800">
-                                        {order.payment_method.replace(/_/g, " ").replace(/\bupi\b/gi, "UPI")}
+                                        {paidHow(order.payment_method)}
                                       </dd>
                                     </div>
                                   )}

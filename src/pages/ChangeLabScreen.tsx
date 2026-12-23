@@ -175,7 +175,7 @@ const ChangeLabScreen = () => {
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                           <LabRating rating={offer.lab.rating} reviews={offer.lab.reviews_count} />
-                          <LabOpenBadge vendorId={offer.lab.vendor_id} isActive={offer.lab.is_active} pausedUntil={offer.lab.paused_until} />
+                          <LabOpenBadge vendorId={offer.lab.vendor_id} isActive={offer.lab.is_active} pausedUntil={offer.lab.paused_until} onHold={offer.lab.bookings_on_hold} />
                         </div>
                         {(offer.lab.city || offer.lab.address) && (
                           <p className="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground">

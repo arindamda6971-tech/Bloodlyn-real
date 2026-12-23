@@ -53,6 +53,7 @@ interface DiagnosticCenter {
   available_tests: any;
   is_active?: boolean | null;
   paused_until?: string | null;
+  bookings_on_hold?: boolean | null;
   latitude?: number | null;
   longitude?: number | null;
 }
@@ -447,7 +448,7 @@ const LabSelectionScreen = () => {
                           <LabRating rating={lab.rating} reviews={lab.reviews_count} />
                           {km !== null && <span className="font-medium">· {formatDistance(km)}</span>}
                         </div>
-                        <LabEarliestVisit className="mt-0.5" vendorId={lab.vendor_id} isActive={lab.is_active} pausedUntil={lab.paused_until} />
+                        <LabEarliestVisit className="mt-0.5" vendorId={lab.vendor_id} isActive={lab.is_active} pausedUntil={lab.paused_until} onHold={lab.bookings_on_hold} />
                         {lab.available_tests.some((t: any) => t.prescriptionRequired && items.some((item) => item.name.trim().toLowerCase() === String(t.test_name || "").trim().toLowerCase())) && (
                           <p className="mt-0.5 text-[11px] font-semibold text-destructive">Prescription required</p>
                         )}

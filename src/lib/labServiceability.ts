@@ -1,5 +1,5 @@
 import { labServesPincode } from "@/hooks/useUserPincode";
-import { isLabPaused } from "@/lib/lab-reliability";
+import { isLabClosed } from "@/lib/lab-reliability";
 
 export const DEFAULT_LAB_SERVICE_RADIUS_KM = 25;
 
@@ -17,6 +17,7 @@ type LabLike = CoordinateLike & {
   service_pincodes?: unknown;
   is_active?: boolean | null;
   paused_until?: string | null;
+  bookings_on_hold?: boolean | null;
 };
 
 const toRadians = (value: number) => (value * Math.PI) / 180;
@@ -64,7 +65,7 @@ export const evaluateLabServiceability = (
   radiusKm = DEFAULT_LAB_SERVICE_RADIUS_KM
 ) => {
   if (!lab) return { serviceable: false, reason: "missing-lab" };
-  if (lab.is_active === false || isLabPaused(lab)) return { serviceable: false, reason: "inactive" };
+  if (isLabClosed(lab)) return { serviceable: false, reason: "inactive" };
 
   const addressPincode = address?.pincode?.trim() || null;
   if (addressPincode && !labServesPincode(lab, addressPincode)) {

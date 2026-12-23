@@ -5,6 +5,7 @@ import { PredictiveLink } from "@/components/ui/PredictiveLink";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { useFavoriteLabs } from "@/hooks/useFavoriteLabs";
+import { isLabClosed } from "@/lib/lab-reliability";
 import { LabOpenBadge, LabRating } from "@/components/labs/lab-display";
 import { formatDistance } from "@/lib/lab-nearby";
 import { LabCover, labCoverVariants, type LabArt } from "@/components/labs/LabCover";
@@ -25,6 +26,8 @@ interface DiagnosticCenter {
   pausedUntil?: string | null;
   /** Straight-line km from the patient's address pin; null when either has no pin. */
   distanceKm?: number | null;
+  /** Its BloodLyn wallet is under the minimum. */
+  onHold?: boolean | null;
 }
 
 interface DiagnosticCentersCarouselProps {
@@ -40,7 +43,7 @@ const LabCard = memo(({ center, index, cover, favorite, onToggleFavorite }: {
   favorite: boolean;
   onToggleFavorite: (labId: string) => void;
 }) => {
-  const isClosed = center.isActive === false;
+  const isClosed = isLabClosed({ is_active: center.isActive, paused_until: center.pausedUntil, bookings_on_hold: center.onHold });
 
   return (
     <PredictiveLink
@@ -108,7 +111,7 @@ const LabCard = memo(({ center, index, cover, favorite, onToggleFavorite }: {
         <div className="p-4 flex flex-col gap-2 bg-white">
           {/* Open/Closed, and the lab's stars on the right; name and city are on the banner */}
           <div className="flex items-center gap-2 text-[12px] font-medium text-slate-500">
-            <LabOpenBadge vendorId={center.vendorId} isActive={center.isActive} pausedUntil={center.pausedUntil} />
+            <LabOpenBadge vendorId={center.vendorId} isActive={center.isActive} pausedUntil={center.pausedUntil} onHold={center.onHold} />
             {center.distanceKm != null && <span className="text-[11px] font-semibold text-slate-600">{formatDistance(center.distanceKm)}</span>}
             <span className="ml-auto">
               <LabRating rating={center.rating} reviews={center.reviews} createdAt={(center as any).created_at} showNew={false} />

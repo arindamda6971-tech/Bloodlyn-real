@@ -340,6 +340,7 @@ export type Database = {
         Row: {
           address: string
           available_tests: Json | null
+          bookings_on_hold: boolean
           city: string
           closing_time: string | null
           created_at: string
@@ -376,6 +377,7 @@ export type Database = {
         Insert: {
           address: string
           available_tests?: Json | null
+          bookings_on_hold?: boolean
           city: string
           closing_time?: string | null
           created_at?: string
@@ -411,6 +413,7 @@ export type Database = {
         Update: {
           address?: string
           available_tests?: Json | null
+          bookings_on_hold?: boolean
           city?: string
           closing_time?: string | null
           created_at?: string
@@ -763,6 +766,8 @@ export type Database = {
           order_number: string | null
           partner_assigned_at: string | null
           payment_method: string | null
+          payment_recorded_at: string | null
+          payment_recorded_by: string | null
           payment_status: string | null
           phlebotomist_id: string | null
           platform_fee: number | null
@@ -825,6 +830,8 @@ export type Database = {
           order_number?: string | null
           partner_assigned_at?: string | null
           payment_method?: string | null
+          payment_recorded_at?: string | null
+          payment_recorded_by?: string | null
           payment_status?: string | null
           phlebotomist_id?: string | null
           platform_fee?: number | null
@@ -885,6 +892,8 @@ export type Database = {
           order_number?: string | null
           partner_assigned_at?: string | null
           payment_method?: string | null
+          payment_recorded_at?: string | null
+          payment_recorded_by?: string | null
           payment_status?: string | null
           phlebotomist_id?: string | null
           platform_fee?: number | null

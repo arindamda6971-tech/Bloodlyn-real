@@ -24,6 +24,7 @@ type LabLike = {
   vendor_id?: string | null;
   is_active?: boolean | null;
   paused_until?: string | null;
+  bookings_on_hold?: boolean | null;
 };
 
 /** A real map pin, or null (missing, not a number, or the 0,0 that means "never set"). */

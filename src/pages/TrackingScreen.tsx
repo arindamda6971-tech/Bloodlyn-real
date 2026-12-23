@@ -51,6 +51,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { simplifyTestName } from "@/utils/simplify-test-name";
 import { isDoctorOrder } from "@/lib/doctor-orders";
 import { isPaidStatus } from "../../supabase/functions/_shared/payment-status";
+import { paidHow } from "@/lib/payment-label";
 
 const workflowSteps = [
   { key: "accepted", label: "Order accepted", icon: CheckCircle },
@@ -328,15 +329,7 @@ const TrackingScreen = () => {
               ? { title: "Order accepted", detail: `The lab is assigning a ${partnerWord}.` }
               : { title: "Waiting for the lab", detail: "The lab will accept your order shortly." };
 
-  const paymentLabel = (() => {
-    const m = order.payment_method?.toLowerCase();
-    if (!m) return null;
-    if (m === 'cod') return isVitalsOrder ? 'Pay after the visit' : 'Pay after blood collection';
-    if (m === 'upi') return 'UPI';
-    if (m === 'card') return 'Credit / Debit Card';
-    if (m === 'online') return 'Pay Online';
-    return order.payment_method!.replace(/_/g, ' ');
-  })();
+  const paymentLabel = paidHow(order.payment_method, isVitalsOrder);
   const discount = Number(order.discount) || 0;
   const otherCharges = Number(order.total) - Number(order.subtotal) + discount;
   const showBreakdown = Number(order.subtotal) > 0 && otherCharges >= 0;

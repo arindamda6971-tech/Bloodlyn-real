@@ -1,22 +1,14 @@
 /**
  * An order's payment state, in one place for the order functions and the app.
  *
- * BloodLyn has no cash: patients pay online after the sample is collected (or after the
- * consultation or the visit). So a new booking is "pending" (payment due) and becomes
- * "paid" only when the payment is confirmed.
+ * The patient pays the lab at home, right after the sample is collected (or at the BP / ECG
+ * visit): in cash, or online on the lab's own UPI QR. BloodLyn takes no payment itself. So a
+ * new booking is "pending" (payment due) and becomes "paid" when the lab's sample collector,
+ * or the lab, records how it was paid (record_order_payment in the database, which also keeps
+ * payment_method as "cash" or "online"). Doctor consultations are paid through their own steps.
  */
 export const PAYMENT_DUE = "pending";
 export const PAYMENT_PAID = "paid";
-
-/**
- * TESTING PHASE ONLY. No payment gateway is connected yet, so a patient answering "Yes"
- * to "Is your blood collected?" counts as the online payment: the order turns "paid" and
- * the lab gets it for its report, and the whole flow can be tested.
- *
- * When Razorpay goes live, set this to false and let the gateway's confirmed payment set
- * PAYMENT_PAID instead.
- */
-export const COLLECTION_CONFIRMATION_COUNTS_AS_PAYMENT = true;
 
 /**
  * Words that mean the payment is confirmed. "completed" is deliberately not one: every
@@ -38,16 +30,14 @@ export function isVitalsOnlyName(testName: unknown): boolean {
   return items.length > 0 && items.every((item) => VITAL.test(item));
 }
 
-/**
- * Testing phase: whether the patient's "Yes, my blood is collected" pays for this order.
- * Only a blood test that isn't paid yet; consultations and BP / ECG visits are paid
- * through their own steps.
- */
-export function collectionConfirmationPays(order: { test_name?: string | null; payment_status?: string | null }): boolean {
-  return (
-    COLLECTION_CONFIRMATION_COUNTS_AS_PAYMENT &&
-    !isConsultationName(order.test_name) &&
-    !isVitalsOnlyName(order.test_name) &&
-    !isPaidStatus(order.payment_status)
-  );
+type Payment = { payment_status?: string | null; payment_method?: string | null };
+
+/** How the patient paid the lab at home, once it's recorded; null for anything else. */
+export function homePaymentMethod(order: Payment): "cash" | "online" | null {
+  const method = String(order.payment_method ?? "").trim().toLowerCase();
+  return isPaidStatus(order.payment_status) && (method === "cash" || method === "online") ? method : null;
 }
+
+/** A lab's booking whose payment at home isn't recorded yet. */
+export const needsHomePayment = (order: Payment & { test_name?: string | null; status?: string | null }): boolean =>
+  !isConsultationName(order.test_name) && !isPaidStatus(order.payment_status) && String(order.status ?? "").toLowerCase() !== "cancelled";

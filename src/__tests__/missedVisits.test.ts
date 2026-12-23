@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { canReportMissedVisit, missedVisitReportOpensAt } from "@/lib/lab-slots";
+import { paidHow } from "@/lib/payment-label";
 import { isLabClosed, isLabPaused, rankByReliability } from "@/lib/lab-reliability";
 import { missedVisitComment, missedVisitReasons, OTHER_REASON } from "@/components/orders/CollectionConfirmPrompt";
 
@@ -37,6 +38,9 @@ describe("missed visits", () => {
     expect(isLabPaused({ paused_until: "2026-12-08T10:00:00Z" }, now)).toBe(false);
     expect(isLabClosed({ is_active: false }, now)).toBe(true);
     expect(isLabClosed({ is_active: true, paused_until: null }, now)).toBe(false);
+    // Its wallet is under the minimum: no new bookings until the lab adds money.
+    expect(isLabClosed({ is_active: true, paused_until: null, bookings_on_hold: true }, now)).toBe(true);
+    expect(isLabClosed({ is_active: true, paused_until: null, bookings_on_hold: false }, now)).toBe(false);
   });
 
   it("puts labs with missed visits lower and paused labs last, keeping the rest in order", () => {
@@ -53,5 +57,15 @@ describe("missed visits", () => {
       ["vd", { missedVisits: 1, pausedUntil: null }],
     ]);
     expect(rankByReliability(labs, reliability, now).map((l) => l.id)).toEqual(["b", "e", "d", "a", "c"]);
+  });
+});
+
+describe("how a booking was paid", () => {
+  it("says what the collector recorded, and that nothing is due before collection", () => {
+    expect(paidHow("cod")).toBe("Pay after blood collection");
+    expect(paidHow("cod", true)).toBe("Pay after the visit");
+    expect(paidHow("cash")).toBe("Paid by cash");
+    expect(paidHow("Online")).toBe("Paid online to the lab");
+    expect(paidHow(null)).toBeNull();
   });
 });

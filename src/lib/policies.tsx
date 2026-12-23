@@ -81,7 +81,7 @@ export const POLICY_CATEGORIES: PolicyCategory[] = [
           "Prices, preparation (such as fasting) and report times are set by each lab and shown before you book.",
         ]},
         { h: "Payment", p: [
-          "At present nothing is charged online. You pay the amount shown at checkout at your home after the sample is collected.",
+          "At present nothing is charged online. You pay the lab the amount shown at checkout, at your home after the sample is collected: by cash, or by scanning the lab's QR code.",
         ]},
         { h: "Fair use", p: [
           "Do not misuse the app: no false bookings, no abuse of sample collectors, lab or support staff, and no attempt to access other people's data or interfere with the service. We may suspend accounts that break these terms.",
@@ -172,12 +172,12 @@ export const POLICY_CATEGORIES: PolicyCategory[] = [
     title: "PAYMENTS & REFUNDS",
     policies: [
       page("payment-policy", "Payment Policy", "How you pay for bookings", CreditCard, [
-        { h: "Pay at collection", p: ["Nothing is charged online at present. You pay the amount shown at checkout at your home after the sample is collected."] },
+        { h: "Pay at collection", p: ["Nothing is charged online at present. You pay the lab the amount shown at checkout, at your home after the sample is collected: by cash, or by scanning the lab's QR code."] },
         { h: "What the price includes", p: ["The price shown at checkout includes the lab's test price, any home collection fee and the platform fee. There are no hidden charges."] },
       ], true),
       page("refund-policy", "Refund & Cancellation Policy", "Cancellations and refunds", RefreshCw, [
         { h: "Cancellations", p: ["You can cancel until the lab assigns a sample collector. Since nothing is paid in advance, nothing is charged."] },
-        { h: "Refunds", p: ["If you paid at collection and the test could not be done (for example the lab couldn't process your sample and no repeat was possible), contact Help & Support and we will help you get your money back from the lab."] },
+        { h: "Refunds", p: ["If you paid at collection and the test could not be done (for example the lab couldn't process your sample and no repeat was possible), contact Help & Support and we will help you get your money back from the lab, which received it."] },
       ], true),
       page("offers-policy", "Offers Policy", "How lab offers work", Tag, [
         { h: "Lab offers", p: ["Some labs run offers. The offer's conditions (such as a minimum order) are shown in the app, and the discount is checked and applied at checkout."] },

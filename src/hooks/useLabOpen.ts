@@ -7,7 +7,8 @@ const LAB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /**
  * Whether the cart's lab is taking bookings: a lab switched off in Admin
  * (`diagnostic_centers.is_active = false`), or paused for 48 hours after 3 missed visits
- * (`paused_until`), shows "Closed" and can't be booked.
+ * (`paused_until`), or with its wallet under the minimum (`bookings_on_hold`), shows
+ * "Closed" and can't be booked.
  *
  * Asked again every time the cart opens and when the app comes back to the front,
  * because a lab can close while its tests sit in the cart. create-order refuses a
@@ -22,9 +23,9 @@ export function useLabOpen(labId: string | null | undefined) {
     refetchOnMount: "always",
     refetchOnWindowFocus: true,
     queryFn: async () => {
-      const { data, error } = await supabase.from("diagnostic_centers").select("name, is_active, paused_until").eq("id", labId!).maybeSingle();
+      const { data, error } = await supabase.from("diagnostic_centers").select("name, is_active, paused_until, bookings_on_hold").eq("id", labId!).maybeSingle();
       if (error) throw error;
-      return data as { name: string | null; is_active: boolean | null; paused_until: string | null } | null;
+      return data as { name: string | null; is_active: boolean | null; paused_until: string | null; bookings_on_hold: boolean | null } | null;
     },
   });
   return {

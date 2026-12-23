@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useUserPincode, labServesPincode } from "@/hooks/useUserPincode";
 import { evaluateLabServiceability } from "@/lib/labServiceability";
+import { isLabClosed } from "@/lib/lab-reliability";
 import { usePlatformFeeFlat } from "@/hooks/usePlatformFee";
 import { getStoredPrescription } from "@/lib/order-prescription";
 import { useAuth } from "@/hooks/useAuth";
@@ -333,7 +334,7 @@ const PaymentScreen = () => {
 
           supabase
             .from("diagnostic_centers")
-            .select("pincode, service_pincodes, is_active, latitude, longitude, vendor_id")
+            .select("pincode, service_pincodes, is_active, paused_until, bookings_on_hold, latitude, longitude, vendor_id")
             .eq("id", labId)
             .maybeSingle(),
           paymentState?.addressId
@@ -352,7 +353,7 @@ const PaymentScreen = () => {
           return;
         }
 
-        if (lab.is_active === false) {
+        if (isLabClosed(lab)) {
           toast.error("Selected lab is currently closed. Please choose another lab.");
           return;
         }
@@ -821,7 +822,7 @@ const PaymentScreen = () => {
           )}
           {selectedPaymentMethod.id === "cod" && (
             <p className="text-center text-[13px] leading-relaxed text-muted-foreground">
-              You pay <span className="font-bold text-foreground">{formatRupees(total)}</span> at your home after the sample is collected. Nothing is charged now.
+              You pay <span className="font-bold text-foreground">{formatRupees(total)}</span> at your home after the sample is collected, by cash or the lab's QR code. Nothing is charged now.
             </p>
           )}
           <Button

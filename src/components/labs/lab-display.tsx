@@ -1,5 +1,6 @@
 import { CalendarClock, Star } from "lucide-react";
 import { useLabSlots } from "@/hooks/useLabSlots";
+import { isLabClosed } from "@/lib/lab-reliability";
 import { isLabOpenOnDayOffset } from "@/lib/lab-slots";
 import { earliestVisit, earliestVisitLabel, type LabSort } from "@/lib/lab-nearby";
 
@@ -66,9 +67,10 @@ export const LabRating = ({ rating, reviews, createdAt, showNew = true }: { rati
  * and rule the booking flow uses, so the badge never disagrees with booking.
  * A lab switched off by the admin is closed; nothing shows while loading.
  */
-export const LabOpenBadge = ({ vendorId, isActive, pausedUntil }: { vendorId?: string | null; isActive?: boolean | null; pausedUntil?: string | null }) => {
-  // Paused for 48 hours after 3 missed visits: Closed like a lab switched off in Admin.
-  const closed = isActive === false || (!!pausedUntil && Date.parse(pausedUntil) > Date.now());
+export const LabOpenBadge = ({ vendorId, isActive, pausedUntil, onHold }: { vendorId?: string | null; isActive?: boolean | null; pausedUntil?: string | null; onHold?: boolean | null }) => {
+  // Paused for 48 hours after 3 missed visits, or its wallet is under the minimum: Closed
+  // like a lab switched off in Admin.
+  const closed = isLabClosed({ is_active: isActive, paused_until: pausedUntil, bookings_on_hold: onHold });
   const { data, isLoading } = useLabSlots(closed ? null : vendorId);
   let open: boolean | null = null;
   if (closed) open = false;
@@ -92,8 +94,8 @@ export const LabOpenBadge = ({ vendorId, isActive, pausedUntil }: { vendorId?: s
  * rules. Reads the same schedule as LabOpenBadge (same query), so it costs no extra call.
  * Nothing shows while it loads, for a closed lab, or when nothing is free in three days.
  */
-export const LabEarliestVisit = ({ vendorId, isActive, pausedUntil, className = "" }: { vendorId?: string | null; isActive?: boolean | null; pausedUntil?: string | null; className?: string }) => {
-  const closed = isActive === false || (!!pausedUntil && Date.parse(pausedUntil) > Date.now());
+export const LabEarliestVisit = ({ vendorId, isActive, pausedUntil, onHold, className = "" }: { vendorId?: string | null; isActive?: boolean | null; pausedUntil?: string | null; onHold?: boolean | null; className?: string }) => {
+  const closed = isLabClosed({ is_active: isActive, paused_until: pausedUntil, bookings_on_hold: onHold });
   const { data } = useLabSlots(closed ? null : vendorId);
   const visit = closed ? null : earliestVisit(data);
   if (!visit) return null;

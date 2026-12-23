@@ -8,17 +8,16 @@
 // tracking tile in BloodLyn Real. This function:
 //   1. validates the caller's JWT and that the order belongs to them
 //   2. for "collected": marks the order sample_collected (no PIN: the
-//      partner PIN step was removed in Aug 2026). In the testing phase the
-//      patient's "Yes" also counts as the online payment, so the order turns
-//      paid (see _shared/payment-status.ts; it ends when Razorpay goes live)
+//      partner PIN step was removed in Aug 2026). The payment stays due until the
+//      lab's sample collector, or the lab, records it (_shared/payment-status.ts)
 //   3. for "not_collected": only allowed after the booked slot has ended, and
 //      marks the order collection_pending
-//   The Partner Portal picks the new status and payment up from its order sync.
+//   The Partner Portal picks the new status up from its order sync.
 //
 // Collection-window parsing supports both current two-hour slots and legacy
 // three-window orders so existing bookings keep their original timing.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { PAYMENT_PAID, collectionConfirmationPays, isConsultationName } from "../_shared/payment-status.ts";
+import { isConsultationName } from "../_shared/payment-status.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -134,26 +133,12 @@ Deno.serve(async (req) => {
       "report_delivered",
       "completed",
     ].includes(order.status ?? "");
-    // Testing phase: the patient's "Yes" is the payment for a blood test (see
-    // _shared/payment-status.ts). BP and ECG visits are confirmed elsewhere.
-    const paysNow = action === "collected" && collectionConfirmationPays(order);
 
     if (alreadyDone && action === "collected") {
-      if (paysNow) {
-        const { error: payError } = await admin
-          .from("orders")
-          .update({ payment_status: PAYMENT_PAID, updated_at: new Date().toISOString() })
-          .eq("id", order.id)
-          .eq("user_id", userId);
-        if (payError) {
-          console.error("payment update failed", payError);
-          return json({ error: "Could not update your order" }, 500);
-        }
-      }
       return json({
         success: true,
         status: order.status,
-        payment_status: paysNow ? PAYMENT_PAID : order.payment_status,
+        payment_status: order.payment_status,
         message: "Already marked collected",
       });
     }
@@ -181,11 +166,9 @@ Deno.serve(async (req) => {
 
     // ---- Update our own order status (source of truth for the customer app) ----
     const newStatus = action === "collected" ? "sample_collected" : "collection_pending";
-    const update: Record<string, unknown> = { status: newStatus, updated_at: new Date().toISOString() };
-    if (paysNow) update.payment_status = PAYMENT_PAID;
     const { error: updateError } = await admin
       .from("orders")
-      .update(update)
+      .update({ status: newStatus, updated_at: new Date().toISOString() })
       .eq("id", order.id)
       .eq("user_id", userId);
 
@@ -197,7 +180,7 @@ Deno.serve(async (req) => {
     return json({
       success: true,
       status: newStatus,
-      payment_status: paysNow ? PAYMENT_PAID : order.payment_status,
+      payment_status: order.payment_status,
       partner_synced: false,
     });
   } catch (error) {

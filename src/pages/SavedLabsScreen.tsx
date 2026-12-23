@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import LoadingSpinner from "@/components/ui/loading-spinner";
 import { useFavoriteLabs } from "@/hooks/useFavoriteLabs";
 import { useSEO } from "@/hooks/useSEO";
+import { isLabClosed } from "@/lib/lab-reliability";
 import { supabase } from "@/integrations/supabase/client";
 
 const SavedLabsScreen = () => {
@@ -23,7 +24,7 @@ const SavedLabsScreen = () => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("diagnostic_centers")
-        .select("id, name, address, city, state, rating, reviews_count, logo_url, is_active")
+        .select("id, name, address, city, state, rating, reviews_count, logo_url, is_active, paused_until, bookings_on_hold")
         .in("id", favoriteLabIds);
       if (error) throw error;
       const rank = new Map(favoriteLabIds.map((id, index) => [id, index]));
@@ -62,7 +63,7 @@ const SavedLabsScreen = () => {
         ) : (
           <div className="space-y-3 pb-8">
             {labs.map((lab) => (
-              <article key={lab.id} className={`rounded-2xl border border-border bg-card p-4 shadow-sm ${lab.is_active === false ? "opacity-70 grayscale" : ""}`}>
+              <article key={lab.id} className={`rounded-2xl border border-border bg-card p-4 shadow-sm ${isLabClosed(lab) ? "opacity-70 grayscale" : ""}`}>
                 <div className="flex gap-3">
                   <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary/10">
                     {lab.logo_url ? (

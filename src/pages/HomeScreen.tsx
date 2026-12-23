@@ -116,6 +116,7 @@ const HomeScreen = () => {
       homeCollection: !!center.home_collection_available,
       isActive: center.is_active ?? undefined,
       pausedUntil: (center as { paused_until?: string | null }).paused_until ?? null,
+      onHold: (center as { bookings_on_hold?: boolean | null }).bookings_on_hold ?? null,
       vendorId: center.vendor_id ?? null,
       logo: center.logo_url || undefined,
       distanceKm: labDistanceKm(center, patientAt),

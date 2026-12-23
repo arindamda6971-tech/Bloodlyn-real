@@ -16,7 +16,7 @@ import {
   type LabCallRow,
 } from "../_shared/collection-call.ts";
 import { checkCode, isCodeShape, slotHasEnded } from "../_shared/collection-code.ts";
-import { PAYMENT_PAID, collectionConfirmationPays, isConsultationName, isVitalsOnlyName } from "../_shared/payment-status.ts";
+import { homePaymentMethod, isConsultationName, isVitalsOnlyName, needsHomePayment } from "../_shared/payment-status.ts";
 import { alertUser, collectionCallAlert, collectionMissedAlert, labCallAlert, labMissedAlert, parseServiceAccount, wait } from "../_shared/push-alerts.ts";
 
 /**
@@ -44,6 +44,14 @@ import { alertUser, collectionCallAlert, collectionMissedAlert, labCallAlert, la
  * Collected: { action: "confirm_collected", token, code } — the partner enters the
  * patient's 4-digit collection code (_shared/collection-code.ts), which marks the
  * booking collected in place of the patient's "Yes".
+ *
+ * Paid at home: { action: "payment", token } → { amount, qr, method, paid, vitals }:
+ * what the patient pays the lab, a photo of the lab's own UPI QR (a data: image, null when
+ * the lab hasn't added one), and how it was paid if that's known.
+ * With { method: "cash" | "online" } it's recorded (record_order_payment in the database
+ * decides: after the collection, or during a BP / ECG visit, which has no code; the
+ * collector records it once and only the lab can correct it). BloodLyn takes no payment
+ * itself. "view" says `payment_due` on a collected booking whose payment isn't recorded.
  *
  * Lab → patient (the lab dashboard, through the Partner project's lab-call, which has
  * checked the lab is signed in and the order is theirs; PARTNER_WEBHOOK_SECRET in
@@ -96,6 +104,23 @@ async function ringPatientPhone(admin: SupabaseClient, userId: string, orderId: 
   // Answered, declined or ended in the meantime: the alert stays as it is.
   if (!call || call.answered_at || !["ringing", "missed"].includes(String(call.status))) return;
   await alertUser(admin, userId, byLab ? labMissedAlert(orderId) : collectionMissedAlert(orderId), account);
+}
+
+/** What the patient pays the lab at home, with the lab's own UPI QR photo (when it has added one). */
+async function homePayment(
+  admin: SupabaseClient,
+  order: { vendor_id?: string | null; total?: number | string | null; payment_status?: string | null; payment_method?: string | null },
+) {
+  const { data: wallet, error } = order.vendor_id
+    ? await admin.from("lab_wallets").select("payment_qr").eq("vendor_id", order.vendor_id).maybeSingle()
+    : { data: null, error: null };
+  if (error) throw error;
+  return {
+    amount: Number(order.total ?? 0) || 0,
+    qr: (wallet?.payment_qr as string | null) ?? null,
+    method: homePaymentMethod(order),
+    paid: !needsHomePayment(order),
+  };
 }
 
 /** A Realtime message to the partner's open app or page ("a patient is calling"). */
@@ -372,15 +397,21 @@ Deno.serve(async (req) => {
     if (!link) return json({ error: "This link isn't valid." }, 404);
     const { data: order } = await admin
       .from("orders")
-      .select("id, user_id, status, is_escalated, late_until")
+      .select("id, user_id, vendor_id, status, is_escalated, late_until, test_name, total, payment_status, payment_method, sample_collected_at")
       .eq("id", link.order_id)
       .maybeSingle();
     const state = linkState(link, order, now);
     const details = cleanCollectionDetails(link.details);
+    const linkInTime = !link.revoked_at && Date.parse(link.expires_at) > now.getTime();
+    const vitals = isVitalsOnlyName(order?.test_name);
 
     if (action === "view") {
-      // A link that's done its job shows only who to contact, not the patient's details.
-      if (state !== "active") return json({ state, lab_name: details.lab_name, lab_phone: details.lab_phone });
+      // A link that's done its job shows only who to contact, not the patient's details,
+      // and asks how the patient paid if the page was closed before that was answered.
+      if (state !== "active") {
+        const paymentDue = linkInTime && !!order?.sample_collected_at && !order.is_escalated && needsHomePayment(order);
+        return json({ state, lab_name: details.lab_name, lab_phone: details.lab_phone, payment_due: paymentDue });
+      }
       // A patient calling him right now.
       const { data: ringing } = await admin
         .from("collection_calls")
@@ -397,7 +428,31 @@ Deno.serve(async (req) => {
         ring_seconds: RING_SECONDS,
         incoming: live ? { callId: live.id, created_at: live.created_at, caller_name: live.caller_name } : null,
         late_until: order?.late_until ?? null,
+        // A BP / ECG visit has no code: it ends with the payment.
+        vitals,
+        paid_by: order ? homePaymentMethod(order) : null,
       });
+    }
+
+    // What the patient pays at home, and how it was paid.
+    if (action === "payment") {
+      if (!order?.vendor_id || !linkInTime) return json({ error: "This link has stopped working.", state }, 409);
+      const method = body?.method;
+      if (method === undefined) return json({ ...(await homePayment(admin, order)), vitals });
+      if (method !== "cash" && method !== "online") return json({ error: "Choose cash or online" }, 400);
+      const { error } = await admin.rpc("record_order_payment", {
+        _order_id: order.id,
+        _vendor_id: order.vendor_id,
+        _method: method,
+        _by: "collector",
+      });
+      if (error) {
+        const code = (error as { code?: string }).code;
+        if (code === "22023") return json({ error: error.message }, 409);
+        if (code === "P0002") return json({ error: "Order not found" }, 404);
+        throw error;
+      }
+      return json({ ok: true, method });
     }
 
     // He tapped Start in his app: the patient app tells the patient to be ready (once).
@@ -466,7 +521,7 @@ Deno.serve(async (req) => {
       if (state !== "active") return json({ error: "This collection is already closed." }, 409);
       const { data: full } = await admin
         .from("orders")
-        .select("id, status, payment_status, test_name, scheduled_date, scheduled_time_slot")
+        .select("id, vendor_id, status, total, payment_status, payment_method, test_name, scheduled_date, scheduled_time_slot")
         .eq("id", link.order_id)
         .maybeSingle();
       if (!full) return json({ error: "Order not found" }, 404);
@@ -494,18 +549,22 @@ Deno.serve(async (req) => {
         .is("used_at", null)
         .select("order_id");
       if (!used?.length) return json({ error: "This collection is already confirmed." }, 409);
-      // Same as the patient's "Yes" used to do (confirm-collection): collected, and in the
-      // testing phase that's also the payment for a blood test.
-      const update: Record<string, unknown> = { status: "sample_collected", updated_at: now.toISOString() };
-      if (collectionConfirmationPays(full)) update.payment_status = PAYMENT_PAID;
-      const { error: updateError } = await admin.from("orders").update(update).eq("id", link.order_id);
+      const { error: updateError } = await admin
+        .from("orders")
+        .update({ status: "sample_collected", updated_at: now.toISOString() })
+        .eq("id", link.order_id);
       if (updateError) {
         console.error("collected update failed", updateError);
         // Let him try again: the code isn't spent until the order is marked.
         await admin.from("collection_codes").update({ used_at: null, used_late: null }).eq("order_id", link.order_id);
         return json({ error: "Couldn't mark it collected. Please try again." }, 500);
       }
-      return json({ ok: true, status: "sample_collected", late });
+      // Next his app asks how the patient paid. A failed read only means it asks for it again.
+      const payment = await homePayment(admin, full).catch((err) => {
+        console.error("payment details failed", err);
+        return null;
+      });
+      return json({ ok: true, status: "sample_collected", late, payment });
     }
 
     if (!["status", "end", "partner_answer", "partner_decline"].includes(action)) return json({ error: "Unknown action" }, 400);

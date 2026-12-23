@@ -32,6 +32,7 @@ import CollectionSlotPicker from "@/components/booking/CollectionSlotPicker";
 import { TermsConsent } from "@/components/TermsConsent";
 import { usePlatformFeeFlat } from "@/hooks/usePlatformFee";
 import { getServicePincode } from "@/lib/service-pincode";
+import { isLabClosed } from "@/lib/lab-reliability";
 const confettiColors = [
   "hsl(var(--primary))",
   "hsl(340 82% 52%)",
@@ -309,7 +310,6 @@ const ECGTestScreen = () => {
         let query = supabase
           .from("diagnostic_centers")
           .select("*")
-          // Temporarily removed to fix local preview: .eq("is_active", true)
           .eq("offers_home_ecg", true);
 
         const { data, error } = await query.order("rating", { ascending: false });
@@ -322,9 +322,10 @@ const ECGTestScreen = () => {
           return;
         }
 
-        // Strict pincode gate — never fall back to an unfiltered list.
+        // Strict pincode gate — never fall back to an unfiltered list. A lab that isn't taking
+        // bookings is left out: the server would refuse the visit at the last step.
         const dbLabs: EcgLab[] = (data || [])
-          .filter((l: any) => !pincode || labServesPincode(l, pincode))
+          .filter((l: any) => !isLabClosed(l) && (!pincode || labServesPincode(l, pincode)))
           .map((l: any) => ({
             ...l,
             home_ecg_price: l.home_ecg_price || l.ecg_price || 599,

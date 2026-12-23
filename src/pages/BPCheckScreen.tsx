@@ -31,6 +31,7 @@ import { useLabOpenDays } from "@/hooks/useLabOpenDays";
 import CollectionSlotPicker from "@/components/booking/CollectionSlotPicker";
 import { usePlatformFeeFlat } from "@/hooks/usePlatformFee";
 import { getServicePincode } from "@/lib/service-pincode";
+import { isLabClosed } from "@/lib/lab-reliability";
 const confettiColors = [
   "hsl(var(--primary))",
   "hsl(var(--success))",
@@ -338,7 +339,6 @@ const BPCheckScreen = () => {
         let query = supabase
           .from("diagnostic_centers")
           .select("*")
-          // Temporarily removed to fix local preview: .eq("is_active", true)
           .eq("offers_home_bp", true);
 
         const { data, error } = await query.order("rating", { ascending: false });
@@ -351,9 +351,10 @@ const BPCheckScreen = () => {
           return;
         }
 
-        // Strict pincode gate — never fall back to an unfiltered list.
+        // Strict pincode gate — never fall back to an unfiltered list. A lab that isn't taking
+        // bookings is left out: the server would refuse the visit at the last step.
         const dbLabs: BpLab[] = (data || [])
-          .filter((l: any) => !pincode || labServesPincode(l, pincode))
+          .filter((l: any) => !isLabClosed(l) && (!pincode || labServesPincode(l, pincode)))
           .map((l: any) => ({
             ...l,
             home_bp_price: l.home_bp_price || 249,

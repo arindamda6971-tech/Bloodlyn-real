@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useSEO } from "@/hooks/useSEO";
 import { LabAvatar, LabEarliestVisit, LabOpenBadge, LabRating, LabSortChips } from "@/components/labs/lab-display";
+import { isLabClosed } from "@/lib/lab-reliability";
 
 interface DiagnosticCenter {
   id: string;
@@ -45,6 +46,7 @@ interface DiagnosticCenter {
   paused_until?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  bookings_on_hold?: boolean | null;
 }
 
 const PartnerLabsScreen = () => {
@@ -176,7 +178,7 @@ const PartnerLabsScreen = () => {
                 initial={false}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0}}
-                className={`soft-card p-4 cursor-pointer relative overflow-hidden ${center.is_active === false ? 'grayscale opacity-75' : ''}`}
+                className={`soft-card p-4 cursor-pointer relative overflow-hidden ${isLabClosed(center) ? 'grayscale opacity-75' : ''}`}
                 onClick={() => navigate(`/lab/${center.id}`)}
               >
                 <div className="flex gap-3">
@@ -226,14 +228,14 @@ const PartnerLabsScreen = () => {
                         )}
                       </span>
                     </div>
-                    <LabEarliestVisit className="mt-1" vendorId={center.vendor_id} isActive={center.is_active} pausedUntil={center.paused_until} />
+                    <LabEarliestVisit className="mt-1" vendorId={center.vendor_id} isActive={center.is_active} pausedUntil={center.paused_until} onHold={center.bookings_on_hold} />
 
 
 
                     {/* Only claims the data backs: BloodLyn verification. Accreditations
                         such as NABL need a verified field before they can be shown. */}
                     <div className="flex items-center gap-1.5 mt-2 empty:hidden">
-                      <LabOpenBadge vendorId={center.vendor_id} isActive={center.is_active} />
+                      <LabOpenBadge vendorId={center.vendor_id} isActive={center.is_active} pausedUntil={center.paused_until} onHold={center.bookings_on_hold} />
                       {center.is_verified && (
                         <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
                           Verified

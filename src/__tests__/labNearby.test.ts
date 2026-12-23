@@ -60,6 +60,9 @@ describe("ordering labs", () => {
     const paused = lab("paused", { latitude: 22.554, longitude: 88.353, paused_until: "2099-01-01T00:00:00Z" });
     const reliability = new Map([["v-near", { missedVisits: 2, pausedUntil: null }]]);
     expect(ids(orderLabs([closed, paused, near, far], { sort: "recommended", from: HOME, reliability }))).toEqual(["far", "near", "closed", "paused"]);
+    // A lab whose BloodLyn wallet is under the minimum counts as closed too.
+    const onHold = lab("onHold", { latitude: 22.554, longitude: 88.353, bookings_on_hold: true });
+    expect(ids(orderLabs([onHold, near, far], { sort: "nearest", from: HOME }))).toEqual(["near", "far", "onHold"]);
   });
 
   it("sorts by nearest, top rated and lowest price on request", () => {

@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { isLabClosed } from "@/lib/lab-reliability";
 import { labServesPincode } from "../../supabase/functions/_shared/service-area";
 
 /**
@@ -102,7 +103,8 @@ export function toHealthPackage(row: any): HealthPackage {
           vendorId: lab.vendor_id ?? null,
           rating: num(lab.rating),
           reviews: num(lab.reviews_count),
-          isActive: typeof lab.is_active === "boolean" ? lab.is_active : null,
+          // Also closed while paused for missed visits, or its wallet is under the minimum.
+          isActive: isLabClosed(lab) ? false : typeof lab.is_active === "boolean" ? lab.is_active : null,
           pincode: typeof lab.pincode === "string" ? lab.pincode : null,
           servicePincodes: Array.isArray(lab.service_pincodes) ? lab.service_pincodes.map((p: unknown) => String(p).trim()) : [],
         }

@@ -295,17 +295,18 @@ Deno.serve(async (req) => {
     const areaLabId = labId || cartItems.find((item) => item.labId)?.labId || null;
     const isLabVisit = cartItems.some((item) => !item.id.startsWith("doc-") && !item.id.startsWith("physio-"));
 
-    // A lab switched off in Admin ("Closed") takes no bookings. The cart stops checkout
-    // first; this is the rule itself, so an older or modified app can't book it.
+    // A lab switched off in Admin ("Closed"), or whose bookings are on hold (its BloodLyn
+    // wallet is under the minimum), takes no bookings. The cart stops checkout first; this
+    // is the rule itself, so an older or modified app can't book it.
     if (areaLabId && isLabVisit && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(areaLabId)) {
       const { data: openLab, error: openError } = await adminClient
         .from("diagnostic_centers")
-        .select("name, is_active")
+        .select("name, is_active, bookings_on_hold")
         .eq("id", areaLabId)
         .maybeSingle();
       if (openError) {
         console.warn("Lab status lookup failed, allowing order:", openError.message);
-      } else if (openLab && openLab.is_active === false) {
+      } else if (openLab && (openLab.is_active === false || openLab.bookings_on_hold === true)) {
         return new Response(
           JSON.stringify({
             error: `${openLab.name || "This lab"} isn't taking bookings right now. Please choose another lab.`,
@@ -664,9 +665,8 @@ Deno.serve(async (req) => {
     const serverTotal = charges.total;
     console.log(`Collection fee: ₹${collectionFee}; flat platform fee: ₹${platformFee}; total ₹${serverTotal}`);
 
-    // Nothing is paid at booking: the patient pays online after collection (or after the
-    // consultation). Only a confirmed payment may set "paid"; for now the testing-phase
-    // rule in _shared/payment-status.ts stands in for the gateway.
+    // Nothing is paid at booking: the patient pays the lab at home after the collection (or
+    // the doctor after the consultation), and it's recorded then (_shared/payment-status.ts).
     const paymentStatus = PAYMENT_DUE;
     const orderStatus = "confirmed";
 

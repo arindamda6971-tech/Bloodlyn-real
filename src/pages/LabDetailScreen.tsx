@@ -63,6 +63,7 @@ import { testNameParts, testSample } from "@/utils/simplify-test-name";
 import { LabOpenBadge, LabRating } from "@/components/labs/lab-display";
 import { LabCover, type LabArt } from "@/components/labs/LabCover";
 import { offeredCollectionSlots, tidyLabAddress } from "@/lib/lab-hours";
+import { isLabClosed } from "@/lib/lab-reliability";
 import { labServesPincode, useUserPincode } from "@/hooks/useUserPincode";
 import { activeLabOffers, describeLabOffer, type LabOffer } from "../../supabase/functions/_shared/lab-offers";
 
@@ -94,6 +95,8 @@ interface DiagnosticCenter {
   available_tests: string[] | null;
   pricing: Record<string, number> | null;
   is_active: boolean | null;
+  paused_until?: string | null;
+  bookings_on_hold?: boolean | null;
   closed_days?: string[] | null;
   pincode?: string | null;
   service_pincodes?: string[] | null;
@@ -237,7 +240,7 @@ const LabDetailScreen = () => {
       try {
         const { data, error } = await supabase
           .from('diagnostic_centers')
-          .select('id, name, address, city, rating, reviews_count, opening_time, closing_time, home_collection_available, logo_url, phone, vendor_id, available_tests, pricing, is_active, offers_home_bp, offers_home_ecg, ecg_available, home_bp_price, ecg_price, pincode, service_pincodes')
+          .select('id, name, address, city, rating, reviews_count, opening_time, closing_time, home_collection_available, logo_url, phone, vendor_id, available_tests, pricing, is_active, paused_until, bookings_on_hold, offers_home_bp, offers_home_ecg, ecg_available, home_bp_price, ecg_price, pincode, service_pincodes')
           .eq('id', labId)
           .maybeSingle();
 
@@ -421,7 +424,7 @@ const LabDetailScreen = () => {
         phone: labFromDb.phone,
         logoUrl: labFromDb.logo_url,
         vendorId: labFromDb.vendor_id,
-        isActive: labFromDb.is_active !== false,
+        isActive: !isLabClosed(labFromDb),
         closedDays: labFromDb.closed_days || ["Sun"],
       };
     }
@@ -680,7 +683,7 @@ const LabDetailScreen = () => {
         </div>
 
         <div className="px-4 mt-3 flex items-center gap-2 flex-wrap">
-          <LabOpenBadge vendorId={labFromDb?.vendor_id} isActive={labFromDb?.is_active} pausedUntil={(labFromDb as { paused_until?: string | null } | null)?.paused_until} />
+          <LabOpenBadge vendorId={labFromDb?.vendor_id} isActive={labFromDb?.is_active} pausedUntil={labFromDb?.paused_until} onHold={labFromDb?.bookings_on_hold} />
         </div>
 
         {/* Services: one slim row, only when the lab offers more than blood tests */}

@@ -37,6 +37,7 @@ export interface SwitchLab {
   vendor_id: string | null;
   is_active?: boolean | null;
   paused_until?: string | null;
+  bookings_on_hold?: boolean | null;
   city?: string | null;
   address?: string | null;
   rating?: number | null;

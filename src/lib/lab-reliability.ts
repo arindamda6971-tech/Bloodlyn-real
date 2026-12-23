@@ -4,7 +4,9 @@ import { supabase } from "@/integrations/supabase/client";
  * Missed visits (a sample collector who didn't come on time) push a lab down the lists,
  * and 3 within 7 days pause its new bookings for 48 hours (the database sets
  * diagnostic_centers.paused_until and refuses bookings meanwhile). An Admin suspension
- * (is_active = false) is separate.
+ * (is_active = false) is separate, and so is a lab whose BloodLyn wallet is under its
+ * minimum (bookings_on_hold, set by the database until the lab adds money). Patients only
+ * ever see "Closed", never why.
  */
 
 export interface LabReliability {
@@ -12,15 +14,15 @@ export interface LabReliability {
   pausedUntil: string | null;
 }
 
-type LabLike = { is_active?: boolean | null; paused_until?: string | null };
+type LabLike = { is_active?: boolean | null; paused_until?: string | null; bookings_on_hold?: boolean | null };
 
 /** Paused for missed visits right now. */
 export const isLabPaused = (lab: LabLike | null | undefined, now = Date.now()): boolean =>
   !!lab?.paused_until && Date.parse(lab.paused_until) > now;
 
-/** Closed: switched off in Admin, or paused for missed visits. */
+/** Closed: switched off in Admin, paused for missed visits, or its wallet is under the minimum. */
 export const isLabClosed = (lab: LabLike | null | undefined, now = Date.now()): boolean =>
-  lab?.is_active === false || isLabPaused(lab, now);
+  lab?.is_active === false || lab?.bookings_on_hold === true || isLabPaused(lab, now);
 
 const CACHE_MS = 5 * 60 * 1000;
 let cache: { at: number; data: Map<string, LabReliability> } | null = null;
