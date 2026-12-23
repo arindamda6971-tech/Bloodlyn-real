@@ -196,24 +196,18 @@ const PartnerLabsScreen = () => {
                       )}
                     </div>
 
-                    {/* Rating */}
-                    <div className="flex items-center gap-2 mt-1">
+                    {/* Rating, tests, packages: a dot only between two of them, so a lab with no stars yet doesn't start with one */}
+                    <div className="flex items-center gap-2 mt-1 empty:hidden [&>*+*]:before:mr-2 [&>*+*]:before:font-normal [&>*+*]:before:text-muted-foreground [&>*+*]:before:content-['•']">
                       <LabRating rating={center.rating} reviews={center.reviews_count} createdAt={(center as any).created_at} />
                       {getTestCount(center) > 0 && (
-                        <>
-                          <span className="text-xs text-muted-foreground">•</span>
-                          <span className="text-xs text-primary font-medium">
-                            {getTestCount(center)} {getTestCount(center) === 1 ? "test" : "tests"}
-                          </span>
-                        </>
+                        <span className="text-xs text-primary font-medium">
+                          {getTestCount(center)} {getTestCount(center) === 1 ? "test" : "tests"}
+                        </span>
                       )}
                       {(packageCounts[center.id] || 0) > 0 && (
-                        <>
-                          <span className="text-xs text-muted-foreground">•</span>
-                          <span className="text-xs text-primary font-medium">
-                            {packageCounts[center.id]} {packageCounts[center.id] === 1 ? "package" : "packages"}
-                          </span>
-                        </>
+                        <span className="text-xs text-primary font-medium">
+                          {packageCounts[center.id]} {packageCounts[center.id] === 1 ? "package" : "packages"}
+                        </span>
                       )}
                     </div>
 

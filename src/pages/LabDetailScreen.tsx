@@ -872,7 +872,7 @@ const LabDetailScreen = () => {
             className="flex items-center justify-between"
           >
             <p className="text-xs font-extrabold text-muted-foreground tracking-tight">
-              {filteredTests.length} {activeTab === "packages" ? "packages" : "tests"} available
+              {filteredTests.length} {activeTab === "packages" ? "package" : "test"}{filteredTests.length === 1 ? "" : "s"} available
             </p>
             {availableCategories.length > 1 && tabCounts[activeTab] > 8 && (
               <select
