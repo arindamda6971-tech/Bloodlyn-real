@@ -9,6 +9,16 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Building2, Clock, AlertCircle, Loader2, Check } from "lucide-react";
 import { LabEarliestVisit, LabRating, LabSortChips } from "@/components/labs/lab-display";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { fastingAdvice, fastingNeeds, needsNightFast, suitsFasting } from "@/lib/fasting";
 import MobileLayout from "@/components/layout/MobileLayout";
 import ScreenHeader from "@/components/layout/ScreenHeader";
 import BookingStepper from "@/components/BookingStepper";
@@ -161,6 +171,13 @@ const LabSelectionScreen = () => {
   const selectedSlotCapacity = labSlots?.availabilityByDate?.[dates[selectedDate].fullDate] ?? {};
   const getSlotAvailability = (slot: FixedCollectionSlot) =>
     isFixedSlotBookable(slot, selectedDate) && selectedSlotCapacity[slot.id]?.remaining !== 0;
+
+  // A test that needs a night on an empty stomach, at a visit after noon: say so on the time and ask
+  // once more before going on, or the sample is no use and the patient must fast again.
+  const cartNeedsFasting = needsNightFast(items);
+  const pickedSlot = allSlotItems.find((slot) => slot.id === selectedTime);
+  const lateForFasting = cartNeedsFasting && !!pickedSlot && !suitsFasting(pickedSlot);
+  const [askAboutFasting, setAskAboutFasting] = useState(false);
 
 
 
@@ -322,13 +339,17 @@ const LabSelectionScreen = () => {
     return null;
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = ({ fastingOk = false }: { fastingOk?: boolean } = {}) => {
     if (!hasVendorLab && (!selectedLabId || !selectedLabName)) {
       toast.error("Please select a lab"); return;
     }
     if (selectedTime === null) { toast.error("Please select a time slot"); return; }
     if (prescriptionTests.length > 0 && !prescription) {
       toast.error("A prescription is required", { description: `This lab needs one for ${prescriptionTests.join(", ")}.` });
+      return;
+    }
+    if (lateForFasting && !fastingOk) {
+      setAskAboutFasting(true);
       return;
     }
 
@@ -604,7 +625,7 @@ const LabSelectionScreen = () => {
                   <div className={`rounded-2xl border p-3.5 transition-all ${anyAvailable ? "bg-card border-slate-200/70" : "bg-muted/20 border-transparent opacity-60"}`}>
                     <div className="flex items-center gap-2 mb-3">
                       <span className="text-sm font-bold text-slate-800">Second Half</span>
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-orange-500 border border-orange-200/60">No fasting available</span>
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-orange-500 border border-orange-200/60">{cartNeedsFasting ? "Not for fasting tests" : "No fasting available"}</span>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       {secondHalfSlots.map((slot) => {
@@ -641,6 +662,15 @@ const LabSelectionScreen = () => {
                 ) : null;
               })()}
 
+              {lateForFasting && (
+                <div role="alert" className="flex gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
+                  <p className="text-xs leading-snug text-amber-800">
+                    <b>{fastingNeeds(items)}.</b> Pick a morning time, so you can fast through the night.
+                  </p>
+                </div>
+              )}
+
               {allSlotItems.every((slot) => !getSlotAvailability(slot)) && (
                 <p className="text-xs text-muted-foreground pt-1">
                   No slots left today. Slots close 30 minutes before they start. Please book for tomorrow.
@@ -672,13 +702,37 @@ const LabSelectionScreen = () => {
             className="w-full"
             size="lg"
             disabled={(!hasVendorLab && !selectedLabId) || selectedTime === null}
-            onClick={handleConfirm}
+            onClick={() => handleConfirm()}
           >
             Confirm
           </Button>
         </motion.div>
 
       </div>
+
+      <AlertDialog open={askAboutFasting} onOpenChange={setAskAboutFasting}>
+        <AlertDialogContent className="max-w-[340px] rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Can you fast until then?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {fastingAdvice(items)} Your visit is {pickedSlot?.time}. If you eat before it, the
+              sample may have to be taken again.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="gap-2">
+            <Button
+              type="button"
+              onClick={() => {
+                setAskAboutFasting(false);
+                setSelectedTime(null);
+              }}
+            >
+              Pick a morning time
+            </Button>
+            <AlertDialogCancel onClick={() => handleConfirm({ fastingOk: true })}>I can fast, keep this time</AlertDialogCancel>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </MobileLayout>
   );
 };

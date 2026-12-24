@@ -138,6 +138,14 @@ describe("a lab changes a test's days after it's in the cart", () => {
     expect(applyLiveRules(items, rulesFromProducts([rule()]))).toBe(items);
   });
 
+  it("takes the lab's word, once, that a cholesterol test needs no fasting", () => {
+    const items = [{ name: "Lipid Profile", availabilityType: "GENERAL" }];
+    const rules = rulesFromProducts([rule({ name: "Lipid Profile", product_name: "Lipid Profile" })]);
+    const told = applyLiveRules(items, rules);
+    expect(told[0]).toMatchObject({ fastingRequired: false });
+    expect(applyLiveRules(told, rules)).toBe(told);
+  });
+
   it("leaves tests the lab has no rule for, and packages, alone", () => {
     const items = [stale, { ...stale, name: "Package", kind: "package" }];
     expect(applyLiveRules(items, rulesFromProducts([rule({ name: "Other", product_name: "Other" })]))).toBe(items);

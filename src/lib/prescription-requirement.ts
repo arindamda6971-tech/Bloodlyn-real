@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { needsFasting } from "@/lib/fasting";
 import { normalizeAvailabilityType, type TestAvailabilityType } from "@/lib/test-availability";
 
 /**
@@ -107,7 +108,9 @@ export function applyLiveRules<T extends PrescriptionCheckItem & LiveTestDetails
   const next = items.map((item) => {
     const rule = item.kind === "package" ? undefined : rules[normalize(item.name)];
     if (!rule) return item;
-    const detailsMatch = DETAIL_KEYS.every((key) => (item[key] || undefined) === (rule[key] || undefined));
+    // A cholesterol test is taken to need fasting until the lab's "no" is known: that "no" is news.
+    const fastingSettled = !rule.fastingRequired && item.fastingRequired == null && needsFasting(item) && !needsFasting({ ...item, fastingRequired: false });
+    const detailsMatch = !fastingSettled && DETAIL_KEYS.every((key) => (item[key] || undefined) === (rule[key] || undefined));
     if (detailsMatch && normalizeAvailabilityType(item.availabilityType) === rule.availabilityType && sameDays(item.availableDays, rule.availableDays)) {
       return item;
     }

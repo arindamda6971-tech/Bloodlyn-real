@@ -43,6 +43,7 @@ import { collectionAddressProblem } from "@/lib/addressCheck";
 import { addMoreTestsPath } from "@/lib/cart-cleanup";
 import { useLabOpen } from "@/hooks/useLabOpen";
 import { getPreciseLocation, hasExactLocation, LocationError } from "@/lib/precise-location";
+import { fastingAdvice, fastingTests, needsNightFast } from "@/lib/fasting";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -373,10 +374,7 @@ const CartScreen = () => {
     }
   };
 
-  const requiresFasting = items.some(i => {
-    const name = i.name.toLowerCase();
-    return name.includes("fasting") || name.includes("sugar") || name.includes("lipid") || name.includes("cholesterol") || name.includes("fbs");
-  });
+  const requiresFasting = fastingTests(items).length > 0;
 
   
   const formatAddress = (addr: SavedAddress) => {
@@ -586,7 +584,8 @@ const CartScreen = () => {
             <div>
               <h4 className="text-sm font-bold text-amber-800 dark:text-amber-300">Fasting required</h4>
               <p className="text-xs text-amber-700/90 dark:text-amber-400/80 mt-0.5 leading-snug">
-                One or more tests need 10-12 hours of fasting. Drink only water before sample collection.
+                {fastingAdvice(items)}
+                {needsNightFast(items) && " Pick a morning time."}
               </p>
             </div>
           </div>

@@ -43,6 +43,7 @@ import {
   savings,
   type IncludedTest,
 } from "@/lib/health-packages";
+import { packageFasting } from "@/lib/fasting";
 
 /** Up to this many tests are shown as one checklist; more are grouped. */
 const FLAT_LIST_MAX = 8;
@@ -146,6 +147,7 @@ const PackageDetailScreen = () => {
       labName: lab.name,
       vendorId: lab.vendorId || undefined,
       kind: "package",
+      ...packageFasting(pkg.fastingHours),
     });
     if (ok) navigate("/cart");
   };

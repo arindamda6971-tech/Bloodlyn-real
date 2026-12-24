@@ -59,6 +59,7 @@ import { useFavoriteLabs } from "@/hooks/useFavoriteLabs";
 import { normalizeAvailabilityType } from "@/lib/test-availability";
 import { TestFacts } from "@/components/tests/TestFacts";
 import { commonTestsFirst } from "@/lib/test-order";
+import { packageFasting } from "@/lib/fasting";
 import { testNameParts, testSample } from "@/utils/simplify-test-name";
 import { LabOpenBadge, LabRating } from "@/components/labs/lab-display";
 import { LabCover, type LabArt } from "@/components/labs/LabCover";
@@ -333,7 +334,7 @@ const LabDetailScreen = () => {
     const loadPackages = async () => {
       const { data, error } = await supabase
         .from('test_packages')
-        .select('id, name, description, price, original_price, discount_percent, tests_count, is_popular, is_active, diagnostic_center_id')
+        .select('id, name, description, price, original_price, discount_percent, tests_count, is_popular, is_active, diagnostic_center_id, fasting_hours')
         .eq('diagnostic_center_id', centerId)
         .eq('is_active', true)
         .order('created_at', { ascending: false });
@@ -352,6 +353,7 @@ const LabDetailScreen = () => {
           description: pkg.description || undefined,
           testsCount: pkg.tests_count || undefined,
           discountPercent: pkg.discount_percent || undefined,
+          ...packageFasting(pkg.fasting_hours),
         }))
       );
       
@@ -368,6 +370,7 @@ const LabDetailScreen = () => {
             description: pkg.description || undefined,
             testsCount: pkg.tests_count || undefined,
             discountPercent: pkg.discount_percent || undefined,
+            ...packageFasting(pkg.fasting_hours),
           }));
         }
       }
