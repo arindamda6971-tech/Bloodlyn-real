@@ -59,3 +59,19 @@ describe("shouldNotifyStatus", () => {
     expect(shouldNotifyStatus("o2", "partner_assigned")).toBe(true);
   });
 });
+
+describe("what isn't said", () => {
+  it("a BP or ECG visit has no collection code to keep handy", () => {
+    const start = { on_the_way_at: new Date().toISOString(), status: "partner_assigned", delivery_partner_name: "Priya Sen" };
+    expect(onTheWayNotification({ ...start, test_name: "CBC" })?.message).toMatch(/Keep your collection code handy\.$/);
+    expect(onTheWayNotification({ ...start, test_name: "Home BP Check | CBC" })?.message).toMatch(/code handy/);
+    expect(onTheWayNotification({ ...start, test_name: "Home BP Check|ECG" })?.message).toBe("Please be ready: Priya Sen will reach you soon.");
+  });
+
+  it("an old booking BloodLyn closed doesn't ring as a cancelled one", () => {
+    const closed = { status: "cancelled", cancellation_reason: "Closed by BloodLyn: the visit date passed (was accepted)" };
+    expect(orderStatusNotification({ ...closed, test_name: "CBC" })).toBeNull();
+    expect(orderStatusNotification({ ...closed, test_name: "Video Call with Dr. Rao (Asha)" })).toBeNull();
+    expect(orderStatusNotification({ status: "cancelled", cancellation_reason: "Machine down", test_name: "CBC" })).not.toBeNull();
+  });
+});

@@ -6,7 +6,7 @@
  */
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import { consultTimeNotification, type OrderNotificationContent } from "@/lib/order-notifications";
+import { ON_THE_WAY_FRESH_MS, consultTimeNotification, type OrderNotificationContent } from "@/lib/order-notifications";
 import { inboxWords } from "../../supabase/functions/_shared/patient-alert-words";
 
 export interface InboxRow {
@@ -65,9 +65,16 @@ export function inboxNotification(row: InboxRow): OrderNotificationContent | nul
 export function inboxAlertKey(row: InboxRow): { orderId: string; key: string } {
   const orderId = row.order_id ?? row.id;
   if (row.kind !== "status" || !row.status) return { orderId, key: `inbox:${row.id}` };
+  // Kept per visit, not per order: "<visit>:on_the_way:<date>:<time>" (onTheWayKey).
+  const onTheWay = row.status === "on_the_way" ? row.dedupe_key?.indexOf(":on_the_way:") ?? -1 : -1;
+  if (onTheWay > 0) return { orderId: row.dedupe_key.slice(0, onTheWay), key: row.dedupe_key.slice(onTheWay + 1) };
   const prefix = `${orderId}:${row.status}:`;
   return { orderId, key: row.dedupe_key?.startsWith(prefix) ? row.dedupe_key.slice(orderId.length + 1) : row.status };
 }
+
+/** Whether an alert is still new enough to ring; an older one just waits in the bell. */
+export const inboxAlertIsFresh = (row: Pick<InboxRow, "status" | "created_at">, now = Date.now()) =>
+  now - Date.parse(row.created_at) < (row.status === "on_the_way" ? ON_THE_WAY_FRESH_MS : 24 * 3600_000);
 
 /** Marks alerts read on the server too, so it holds on another phone or after reinstalling. */
 export async function markInboxRead(ids: string[]): Promise<void> {

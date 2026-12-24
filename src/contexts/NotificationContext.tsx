@@ -3,12 +3,13 @@ import { subscribeUserLive } from "@/lib/userLive";
 import { useAuth } from "@/hooks/useAuth";
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { showPhoneAlert } from '@/lib/phone-alert';
-import { onTheWayNotification, orderStatusNotification, runningLateNotification, shouldNotifyStatus } from "@/lib/order-notifications";
+import { onTheWayKey, onTheWayNotification, orderStatusNotification, runningLateNotification, shouldNotifyStatus } from "@/lib/order-notifications";
 import { Capacitor } from '@capacitor/core';
 import { inboxAlertOnPhone, phoneShowsBookingUpdates } from "@/lib/push-device";
 import { ANNOUNCEMENTS_CACHE_MS, fetchAnnouncements, recordAnnouncements } from "@/lib/app-announcements";
 import {
   fetchInbox,
+  inboxAlertIsFresh,
   inboxAlertKey,
   inboxClearedAt,
   inboxNotification,
@@ -91,10 +92,16 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       } else if (payload.eventType === "UPDATE") {
         // Realtime sends only the new row (no previous status), so notify once
         // per order per status — other edits to the row don't repeat it.
-        const order = payload.new as { id: string; order_number: string; status: string; late_until?: string | null; on_the_way_at?: string | null; delivery_partner_name?: string | null; lab_name?: string | null; is_escalated?: boolean | null };
+        const order = payload.new as { id: string; order_number: string; status: string; late_until?: string | null; on_the_way_at?: string | null; visit_group_id?: string | null; scheduled_date?: string | null; scheduled_time_slot?: string | null; delivery_partner_name?: string | null; lab_name?: string | null; is_escalated?: boolean | null };
         const onTheWay = onTheWayNotification(order);
-        if (onTheWay && shouldNotifyStatus(order.id, "on_the_way")) {
-          addNotification({ ...onTheWay, type: "order", data: { orderId: order.id, orderNumber: order.order_number } });
+        const visit = onTheWayKey(order);
+        // In the background, Firebase shows this one too (see below).
+        if (onTheWay && !phoneShowsBookingUpdates() && shouldNotifyStatus(visit.orderId, visit.key)) {
+          addNotification({
+            ...onTheWay,
+            type: "order",
+            data: { orderId: order.id, orderNumber: order.order_number, inboxKey: `${visit.orderId}:${visit.key}` },
+          });
         }
         const late = runningLateNotification(order);
         if (late && shouldNotifyStatus(order.id, `late:${order.late_until}`)) {
@@ -239,7 +246,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       // Firebase showed it while the app was closed: remember it, don't show it again.
       if (onPhone === "shown") shouldNotifyStatus(orderId, key);
       // Older than a day: just in the bell, no ring.
-      else if (onPhone === "ring" && !row.read_at && shouldNotifyStatus(orderId, key) && Date.now() - Date.parse(row.created_at) < 24 * 3600_000) fresh.push(item);
+      else if (onPhone === "ring" && !row.read_at && shouldNotifyStatus(orderId, key) && inboxAlertIsFresh(row)) fresh.push(item);
     }
 
     // Read here already (the live copy was tapped): tell the server.

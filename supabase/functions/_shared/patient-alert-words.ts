@@ -8,6 +8,15 @@
 /** The patient cancelled it themself (cancel-order writes this reason). */
 export const cancelledByPatient = (reason: string | null | undefined) => /^cancelled by patient/i.test(reason?.trim() ?? "");
 
+/** BloodLyn closed an old booking whose visit date had passed: nothing to alert the patient about. */
+const closedByBloodLyn = (reason: string) => /^closed by bloodlyn/i.test(reason);
+
+/** A BP or ECG visit with no blood test in it has no collection code (same rule as is_vitals_order). */
+const isVitalsVisit = (testName: string | null | undefined) => {
+  const items = (testName ?? "").split("|").map((item) => item.trim()).filter(Boolean);
+  return items.length > 0 && items.every((item) => /home\s*bp|bp\s*check|blood\s*pressure|ecg|electrocardiogram/i.test(item));
+};
+
 /**
  * Doctor consultations are stored as orders too. Their test_name is written by the
  * consult flow as "<Video Call | Audio Call | Physical Appointment> with <doctor> (<patient>)".
@@ -95,7 +104,7 @@ function consultationNotification(order: OrderRow, doctorName: string): OrderNot
   if (order.status === "completed") return { title: "Consultation completed", message: `Your consultation with ${doctor} is complete.` };
   if (order.status === "cancelled") {
     const reason = (order.cancellation_reason || order.cancel_reason || "").trim();
-    if (cancelledByPatient(reason)) return null;
+    if (cancelledByPatient(reason) || closedByBloodLyn(reason)) return null;
     return { title: "Consultation cancelled", message: `${doctor} couldn't take your consultation. You can book another doctor.` };
   }
   return null;
@@ -126,6 +135,12 @@ export function orderStatusNotification(order: OrderRow): OrderNotificationConte
           ? `${name} will now collect your sample instead. Tap to track.`
           : "A different sample collector will now collect your sample. Tap to track.",
       };
+    // Not an order status: the collector tapped Start (record_order_events).
+    case "on_the_way":
+      return {
+        title: `${collectorOrDefault(order)} is on the way 🚗`,
+        message: `Please be ready: ${name ?? "your sample collector"} will reach you soon.${isVitalsVisit(order.test_name) ? "" : " Keep your collection code handy."}`,
+      };
     case "collection_pending":
       return { title: "Sample collection scheduled", message: `${collectorOrDefault(order)} is getting ready to collect your sample. Tap to track.` };
     case "sample_collected":
@@ -140,7 +155,7 @@ export function orderStatusNotification(order: OrderRow): OrderNotificationConte
     case "cancelled": {
       const reason = (order.cancellation_reason || order.cancel_reason || "").trim();
       // The patient cancelled it, or reported a missed home visit; the app already confirmed that.
-      if (cancelledByPatient(reason) || order.is_escalated) return null;
+      if (cancelledByPatient(reason) || closedByBloodLyn(reason) || order.is_escalated) return null;
       return labCancelledMessage(order);
     }
     default:

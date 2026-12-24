@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
-import { inboxAlertKey, inboxNotification, type InboxRow } from "./patient-inbox";
-import { orderStatusNotification } from "./order-notifications";
+import { inboxAlertIsFresh, inboxAlertKey, inboxNotification, type InboxRow } from "./patient-inbox";
+import { onTheWayKey, onTheWayNotification, orderStatusNotification } from "./order-notifications";
 
 const row = (over: Partial<InboxRow>): InboxRow => ({
   id: "r1",
@@ -49,6 +49,33 @@ describe("inbox alerts in the patient's words", () => {
       orderId: "o1",
       key: "partner_assigned:2026-12-16:Afternoon (2 PM - 4 PM)",
     });
+  });
+});
+
+describe("the collector is on the way", () => {
+  const onTheWay = row({ status: "on_the_way", order_id: "o2", data: { collector: "aniket karan" }, dedupe_key: "v1:on_the_way:2026-12-16:Morning (8 AM - 10 AM)" });
+  const order = { id: "o2", visit_group_id: "v1", scheduled_date: "2026-12-16", scheduled_time_slot: "Morning (8 AM - 10 AM)" };
+
+  it("says the same in the bell, on a closed phone and in the open app", () => {
+    const words = { title: "Aniket Karan is on the way 🚗", message: "Please be ready: Aniket Karan will reach you soon. Keep your collection code handy." };
+    expect(inboxNotification(onTheWay)).toEqual(words);
+    expect(onTheWayNotification({ on_the_way_at: new Date().toISOString(), status: "partner_assigned", delivery_partner_name: "aniket karan" })).toEqual(words);
+  });
+
+  it("rings once for the visit, whichever hears of it first", () => {
+    expect(inboxAlertKey(onTheWay)).toEqual(onTheWayKey(order));
+    // The second family member's order of the same visit.
+    expect(onTheWayKey({ ...order, id: "o3" })).toEqual(onTheWayKey(order));
+    // The visit moved: it's news again.
+    expect(onTheWayKey({ ...order, scheduled_date: "2026-12-17" })).not.toEqual(onTheWayKey(order));
+    expect(inboxAlertKey(row({ status: "on_the_way", dedupe_key: "o1:on_the_way::" }))).toEqual(onTheWayKey({ id: "o1" }));
+  });
+
+  it("doesn't ring hours later, when the visit is over", () => {
+    const now = Date.parse("2026-12-16T09:00:00Z");
+    expect(inboxAlertIsFresh({ status: "on_the_way", created_at: "2026-12-16T07:00:00Z" }, now)).toBe(true);
+    expect(inboxAlertIsFresh({ status: "on_the_way", created_at: "2026-12-16T05:00:00Z" }, now)).toBe(false);
+    expect(inboxAlertIsFresh({ status: "accepted", created_at: "2026-12-16T05:00:00Z" }, now)).toBe(true);
   });
 });
 

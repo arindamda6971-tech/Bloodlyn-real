@@ -12,6 +12,8 @@ import type { PhonePush } from "./consult-push.ts";
 export const INBOX_PUSH_MAX_AGE_MS = 60 * 60_000;
 /** How long Firebase may hold it for a phone that's off or offline. */
 export const INBOX_PUSH_TTL_SECONDS = 24 * 3600;
+/** "On the way" is wrong once the collector has come and gone. */
+export const ON_THE_WAY_TTL_SECONDS = 2 * 3600;
 
 export interface InboxPushRow {
   id: string;
@@ -43,7 +45,7 @@ export function inboxPhonePush(row: InboxPushRow, now = Date.now()): PhonePush |
     body: words.message,
     route: doctor ? `/appointment/${row.order_id}` : `/tracking/${row.order_id}`,
     orderId: row.order_id,
-    ttlSeconds: INBOX_PUSH_TTL_SECONDS,
+    ttlSeconds: row.status === "on_the_way" ? ON_THE_WAY_TTL_SECONDS : INBOX_PUSH_TTL_SECONDS,
   };
 }
 

@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { nextAttemptAt, nextWatchdogCheck, releaseDeadline, watchFilter, watchdogActions, type WatchedOrder } from "../_shared/booking-watchdog.ts";
+import { answerClockStart, nextAttemptAt, nextWatchdogCheck, releaseDeadline, watchFilter, watchdogActions, type WatchedOrder } from "../_shared/booking-watchdog.ts";
 import { NO_SHOW_ORDER_COLUMNS, deliverNoShow, type NoShowOrder } from "../_shared/no-show-delivery.ts";
 import { PARTNER_URL } from "../_shared/partner-schedule.ts";
 
@@ -163,7 +163,9 @@ async function deliverLabAlerts(admin: SupabaseClient, now: number, s: Summary) 
         return;
       }
       const attempts = alert.attempts + 1;
-      const next = nextAttemptAt(attempts, Date.parse(alert.created_at), Date.now());
+      const retryAt = nextAttemptAt(attempts, Date.parse(alert.created_at), Date.now());
+      // A late report can wait for 7 AM; it never rings the lab at night.
+      const next = retryAt !== null && alert.kind === "late_report" ? answerClockStart(retryAt) : retryAt;
       await admin.from("lab_alert_outbox").update(
         next === null
           ? { attempts, last_error: problem, failed_at: stamp }

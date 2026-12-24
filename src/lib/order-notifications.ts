@@ -13,6 +13,7 @@ import {
   collectorName,
   collectorOrDefault,
   consultInfo,
+  orderStatusNotification,
   type OrderNotificationContent,
 } from "../../supabase/functions/_shared/patient-alert-words";
 import { consultWhen } from "@/lib/consult-time";
@@ -78,19 +79,28 @@ export function runningLateNotification(order: { late_until?: string | null; sta
 /** Collected, cancelled or later: "on the way" is old news. */
 const PAST_ON_THE_WAY = ["sample_collected", "collection_complete", "sample_received", "lab_processing", "report_ready", "report_delivered", "completed", "checked", "cancelled"];
 
+/** A start from longer ago than this isn't worth ringing for. */
+export const ON_THE_WAY_FRESH_MS = 3 * 3_600_000;
+
 /**
  * The collector tapped Start in their app: tell the patient once to be ready. Null when
- * there's nothing to say. The caller remembers it per order (`on_the_way`).
+ * there's nothing to say. The caller remembers it by `onTheWayKey`.
  */
-export function onTheWayNotification(order: { on_the_way_at?: string | null; status?: string | null; is_escalated?: boolean | null; delivery_partner_name?: string | null }): OrderNotificationContent | null {
+export function onTheWayNotification(order: { on_the_way_at?: string | null; status?: string | null; is_escalated?: boolean | null; delivery_partner_name?: string | null; test_name?: string | null }): OrderNotificationContent | null {
   if (!order.on_the_way_at || order.is_escalated || PAST_ON_THE_WAY.includes(String(order.status ?? "").toLowerCase())) return null;
   // A start from hours ago (the app was closed) isn't worth an alert any more.
-  if (Date.now() - Date.parse(order.on_the_way_at) > 3 * 3_600_000) return null;
-  return {
-    title: `${collectorOrDefault(order)} is on the way 🚗`,
-    message: `Please be ready: ${collectorName(order) ?? "your sample collector"} will reach you soon. Keep your collection code handy.`,
-  };
+  if (Date.now() - Date.parse(order.on_the_way_at) > ON_THE_WAY_FRESH_MS) return null;
+  return orderStatusNotification({ status: "on_the_way", delivery_partner_name: order.delivery_partner_name, test_name: order.test_name });
 }
+
+/**
+ * What the app remembers "on the way" by: once per visit (one order per family member) and
+ * visit time, the same as the server's dedupe key (record_order_events).
+ */
+export const onTheWayKey = (order: { id: string; visit_group_id?: string | null; scheduled_date?: string | null; scheduled_time_slot?: string | null }) => ({
+  orderId: order.visit_group_id ?? order.id,
+  key: `on_the_way:${order.scheduled_date ?? ""}:${order.scheduled_time_slot ?? ""}`,
+});
 
 /** The doctor set (or changed) the consultation's time. */
 export function consultTimeNotification(d: { test_name?: string | null; order_number?: string | null; consult_at?: string | null }, now = Date.now()): OrderNotificationContent | null {
