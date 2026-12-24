@@ -2,11 +2,13 @@ import { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, Search, ChevronRight, Upload, CheckCircle2, Ticket, History, Loader2 } from "lucide-react";
 import { createPortal } from "react-dom";
+import LoadFailed from "@/components/LoadFailed";
 import MobileLayout from "@/components/layout/MobileLayout";
 import { useNavigate } from "react-router-dom";
 import { useSEO } from "@/hooks/useSEO";
 import { SUPPORT_CATEGORIES } from "@/lib/supportData";
 import { useOrders } from "@/hooks/useOrders";
+import { readFailed } from "@/lib/load-failed";
 import { supportOrderChoices, supportOrderLines, type SupportOrderChoice } from "@/lib/support-orders";
 import { useAuth } from "@/hooks/useAuth";
 import { useSubmitTicket, useMyTickets } from "@/hooks/useBridgeTickets";
@@ -42,7 +44,9 @@ const SupportScreen = () => {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<SupportOrderChoice | null>(null);
   // The patient's own bookings (already loaded for My Bookings, so no extra call).
-  const { data: myOrders, isLoading: ordersLoading } = useOrders();
+  const ordersQuery = useOrders();
+  const { data: myOrders, isLoading: ordersLoading } = ordersQuery;
+  const ordersFailed = !myOrders?.length && readFailed(ordersQuery);
   const orderChoices = useMemo(() => supportOrderChoices(myOrders), [myOrders]);
   
   // For nested issue selection, we keep a stack of current nodes
@@ -305,7 +309,10 @@ const SupportScreen = () => {
         {ordersLoading && orderChoices.length === 0 && (
           <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 animate-spin text-slate-400" /></div>
         )}
-        {!ordersLoading && orderChoices.length === 0 && (
+        {ordersFailed && (
+          <LoadFailed title="Couldn't load your bookings" onRetry={() => ordersQuery.refetch()} busy={ordersQuery.isFetching} className="bg-card" />
+        )}
+        {!ordersLoading && !ordersFailed && orderChoices.length === 0 && (
           <p className="text-sm text-slate-500 text-center bg-white rounded-3xl p-6 border border-slate-100">You have no bookings yet.</p>
         )}
         {orderChoices.map(order => (
@@ -339,7 +346,7 @@ const SupportScreen = () => {
           onClick={() => handleOrderSelect(null)}
           className="w-full text-center py-4 text-sm font-bold text-slate-500 active:scale-95 transition-transform"
         >
-          {orderChoices.length === 0 ? "My issue isn't about a booking" : "My booking is not listed here"}
+          {orderChoices.length === 0 && !ordersFailed ? "My issue isn't about a booking" : "My booking is not listed here"}
         </button>
       </div>
     </motion.div>

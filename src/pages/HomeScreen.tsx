@@ -20,6 +20,7 @@ import {
   Award,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import LoadFailed from "@/components/LoadFailed";
 import MobileLayout from "@/components/layout/MobileLayout";
 import { supabase } from "@/integrations/supabase/client";
 import { useNotifications } from "@/contexts/NotificationContext";
@@ -32,6 +33,7 @@ import OurServices from "@/components/home/OurServices";
 import TakeChargeBanner from "@/components/home/TakeChargeBanner";
 import { useUserPincode, labReachesPoint } from "@/hooks/useUserPincode";
 import { useDiagnosticCenters } from "@/hooks/useDiagnosticCenters";
+import { readFailed } from "@/lib/load-failed";
 import { AdvancedSkeleton } from "@/components/ui/AdvancedSkeleton";
 import LocationChip from "@/components/home/LocationChip";
 import { useSEO } from "@/hooks/useSEO";
@@ -95,7 +97,8 @@ const HomeScreen = () => {
   }, [openSearch]);
 
   const { pincode: userPincode } = useUserPincode();
-  const { data: centersData, isLoading: centersLoading } = useDiagnosticCenters(userPincode);
+  const centersQuery = useDiagnosticCenters(userPincode);
+  const { data: centersData, isLoading: centersLoading } = centersQuery;
   // Near labs first (like food apps), from the patient's saved address pin.
   const patientAt = usePatientPoint(userPincode);
   // Missed visits push a lab down; read at most every 5 minutes.
@@ -193,10 +196,12 @@ const HomeScreen = () => {
           <div className="px-4 mt-6">
             <AdvancedSkeleton type="lab-card" count={2} />
           </div>
-        ) : diagnosticCenters.length > 0 && (
+        ) : diagnosticCenters.length > 0 ? (
           <div className="home-render-section mt-6" style={{ contain: "content" }}>
             <DiagnosticCentersCarousel centers={diagnosticCenters} total={centersData?.length} />
           </div>
+        ) : !centersData?.length && readFailed(centersQuery) && (
+          <LoadFailed title="Couldn't load partner labs" onRetry={() => centersQuery.refetch()} busy={centersQuery.isFetching} className="mx-4 mt-6" />
         )}
 
         {/* Our services — light tiles with soft-3D illustrations */}

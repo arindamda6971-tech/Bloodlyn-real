@@ -1,5 +1,6 @@
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   User,
   ChevronRight,
@@ -25,6 +26,32 @@ import { useFamilyMembers } from "@/hooks/useFamilyMembers";
 import { isCompleteCollectionAddress } from "@/lib/service-pincode";
 
 import { useFavoriteLabs } from "@/hooks/useFavoriteLabs";
+import { readFailed } from "@/lib/load-failed";
+
+/** How many of the patient's orders there are, or only those in these statuses. */
+const useOrderCount = (name: string, statuses?: string[]) => {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ["order-count", user?.id, name],
+    enabled: !!user?.id,
+    queryFn: async () => {
+      // An expired session hides every order, which would count as 0 (see useOrders).
+      const { data: live } = await supabase.auth.getSession();
+      if (!live.session) throw new Error("Your session has expired. Please sign in again.");
+      const mine = supabase.from("orders").select("*", { count: "exact", head: true }).eq("user_id", user!.id);
+      const { count, error } = await (statuses ? mine.in("status", statuses) : mine);
+      // No number came back: that isn't 0.
+      if (error || count === null) throw new Error(error?.message || "The count didn't come back");
+      return count;
+    },
+    // One read each time Profile opens, as before; back online, only what failed is read again.
+    refetchOnMount: "always",
+    refetchOnReconnect: (query) => query.state.status === "error",
+  });
+};
+
+/** A dash until a number is known: 0 would say "you have none". */
+const tileNumber = (count: number | undefined, failed: boolean) => (count === undefined || (count === 0 && failed) ? "–" : count);
 
 const ProfileScreen = () => {
   useSEO({ title: "My Profile | BloodLyn", description: "Manage your BloodLyn profile." });
@@ -33,11 +60,20 @@ const ProfileScreen = () => {
   
   const [profileName, setProfileName] = useState<string | null>(null);
   const [profileContact, setProfileContact] = useState<string | null>(null);
-  const { members: familyMembers } = useFamilyMembers();
+  const { members: familyMembers, loading: familyLoading, failed: familyFailed, reload: reloadFamily } = useFamilyMembers();
+  const bookings = useOrderCount("bookings");
+  const reports = useOrderCount("reports", ["report_ready", "report_delivered", "completed"]);
+  const { favoriteCount, isLoading: savedLoading, failed: savedFailed, reload: reloadSaved } = useFavoriteLabs();
 
-  const [reportsCount, setReportsCount] = useState(0);
-  const [bookingsCount, setBookingsCount] = useState(0);
-  const { favoriteCount } = useFavoriteLabs();
+  // This tab stays open in the background, so coming back to it asks again for the numbers
+  // that failed, and only those.
+  const visit = useLocation();
+  useEffect(() => {
+    for (const query of [bookings, reports]) if (readFailed(query) && !query.isFetching) void query.refetch();
+    if (familyFailed) reloadFamily();
+    if (savedFailed) void reloadSaved();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visit]);
 
   useEffect(() => {
     const loadProfileData = async () => {
@@ -54,21 +90,6 @@ const ProfileScreen = () => {
         if (profileData.full_name) setProfileName(profileData.full_name);
         setProfileContact(profileData.phone || profileData.email || null);
       }
-
-
-      const { count: actualReportsCount } = await supabase
-        .from("orders")
-        .select("*", { count: "exact", head: true })
-        .eq("user_id", session.user.id)
-        .in("status", ["report_ready", "report_delivered", "completed"]);
-
-      const { count: actualBookingsCount } = await supabase
-        .from("orders")
-        .select("*", { count: "exact", head: true })
-        .eq("user_id", session.user.id);
-
-      setReportsCount(actualReportsCount || 0);
-      setBookingsCount(actualBookingsCount || 0);
     };
     loadProfileData();
   }, []);
@@ -109,10 +130,10 @@ const ProfileScreen = () => {
         {/* 4-Item Quick Stats Grid */}
         <div className="grid grid-cols-4 gap-2 sm:gap-3 mb-6">
           {[
-            { icon: CalendarDays, count: bookingsCount, label: "Bookings", path: "/bookings", iconColor: "text-blue-500", iconBg: "bg-blue-50" },
-            { icon: FileText, count: reportsCount, label: "Reports", path: "/reports", iconColor: "text-emerald-500", iconBg: "bg-emerald-50" },
-            { icon: Users, count: familyMembers.length, label: "Family", path: "/family-members", iconColor: "text-orange-500", iconBg: "bg-orange-50" },
-            { icon: Heart, count: favoriteCount, label: "Saved", path: "/saved-labs", iconColor: "text-rose-500", iconBg: "bg-rose-50" },
+            { icon: CalendarDays, count: tileNumber(bookings.data, readFailed(bookings)), label: "Bookings", path: "/bookings", iconColor: "text-blue-500", iconBg: "bg-blue-50" },
+            { icon: FileText, count: tileNumber(reports.data, readFailed(reports)), label: "Reports", path: "/reports", iconColor: "text-emerald-500", iconBg: "bg-emerald-50" },
+            { icon: Users, count: tileNumber(familyLoading && !familyMembers.length ? undefined : familyMembers.length, familyFailed), label: "Family", path: "/family-members", iconColor: "text-orange-500", iconBg: "bg-orange-50" },
+            { icon: Heart, count: tileNumber(savedLoading ? undefined : favoriteCount, savedFailed), label: "Saved", path: "/saved-labs", iconColor: "text-rose-500", iconBg: "bg-rose-50" },
           ].map((item, idx) => (
             <button key={idx} onClick={() => navigate(item.path)} className="bg-white rounded-2xl p-2 sm:p-3 flex flex-col items-center justify-center shadow-sm active:scale-95 transition-transform border border-slate-100 min-w-0">
               <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full ${item.iconBg} flex items-center justify-center mb-1.5 sm:mb-2`}>

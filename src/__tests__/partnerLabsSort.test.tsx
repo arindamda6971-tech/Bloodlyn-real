@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@/test-utils";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 // The sort icon at the end of the Partner Labs search bar.

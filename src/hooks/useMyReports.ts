@@ -50,10 +50,12 @@ export function useMyReports(enabled = true) {
         throw error;
       }
 
-      const { data: familyMembers } = await supabase
+      const { data: familyMembers, error: membersError } = await supabase
         .from("family_members")
         .select("id, full_name")
         .eq("user_id", user.id);
+      // Without the names, a family member's report could show under the patient's own name.
+      if (membersError) throw membersError;
 
       const membersMap = new Map((familyMembers || []).map(m => [m.id, m.full_name]));
 

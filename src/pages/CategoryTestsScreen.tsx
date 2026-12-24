@@ -7,6 +7,8 @@ import ScreenHeader from "@/components/layout/ScreenHeader";
 import BannerGraphic from "@/components/BannerGraphic";
 import { Button } from "@/components/ui/button";
 import { useCategoryTests, type BridgeTest } from "@/hooks/useBridgeTests";
+import LoadFailed from "@/components/LoadFailed";
+import { readFailed } from "@/lib/load-failed";
 import { useSearchDelay, useSmartTestSearch } from "@/hooks/useSmartTestSearch";
 import { useCart } from "@/contexts/CartContext";
 import { useDebounce } from "@/hooks/useDebounce";
@@ -76,22 +78,22 @@ const CategoryTestsScreen = () => {
 
   // Browsing: the category loads 50 tests at a time as the user scrolls, so it
   // opens quickly and still reaches every test (the bridge sends ≤500 per call).
+  const browseQuery = useCategoryTests(categorySlug);
   const {
     data: pagedData,
     isLoading: isBrowseLoading,
-    error,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
     isFetchNextPageError,
-  } = useCategoryTests(categorySlug);
+  } = browseQuery;
   const { addToCart, pendingItem, confirmReplace, cancelReplace, items, hasItem } = useCart();
   const loadMoreRef = useRef<HTMLDivElement>(null);
 
   // Searching: ask the server within this category, so tests on pages not yet
   // loaded are found too.
   const searching = debouncedSearchQuery.trim().length > 0;
-  const { results: searchResults, isSearching } = useSmartTestSearch(debouncedSearchQuery, {
+  const { results: searchResults, isSearching, isError: searchFailed, retry: retrySearch } = useSmartTestSearch(debouncedSearchQuery, {
     category: categorySlug,
     limit: 50,
     enabled: searching,
@@ -120,6 +122,8 @@ const CategoryTestsScreen = () => {
   const isLoading = searching
     ? tests.length === 0 && (isSearching || searchQuery.trim() !== debouncedSearchQuery.trim())
     : isBrowseLoading;
+  // Nothing to show because the read failed: not the same as having no tests.
+  const failed = tests.length === 0 && (searching ? searchFailed : readFailed(browseQuery));
 
   const isInCart = (testId: string, testName: string) => hasItem(testId, testName);
 
@@ -192,10 +196,12 @@ const CategoryTestsScreen = () => {
             <Skeleton className="h-3 w-20 rounded-full" />
             <TestItemSkeletons count={8} />
           </div>
-        ) : !searching && error ? (
-          <div className="text-center py-12">
-            <p className="text-muted-foreground">Failed to load tests</p>
-          </div>
+        ) : failed ? (
+          <LoadFailed
+            title={searching ? "Couldn't search tests" : "Couldn't load these tests"}
+            onRetry={() => (searching ? retrySearch() : void browseQuery.refetch())}
+            busy={searching ? isSearching : browseQuery.isFetching}
+          />
         ) : tests.length === 0 ? (
           <div className="text-center py-12">
             <FlaskConical className="w-12 h-12 text-muted-foreground mx-auto mb-3" />

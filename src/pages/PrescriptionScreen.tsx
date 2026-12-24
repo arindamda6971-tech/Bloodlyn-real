@@ -17,6 +17,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useOrderDetails } from "@/hooks/useOrderDetails";
+import { isRowMissing, readFailed } from "@/lib/load-failed";
+import LoadFailed from "@/components/LoadFailed";
 import { useDoctor } from "@/hooks/useDoctors";
 import { useCart } from "@/contexts/CartContext";
 import { useSEO } from "@/hooks/useSEO";
@@ -53,7 +55,8 @@ const PrescriptionScreen = () => {
   useSEO({ title: "Prescription | BloodLyn", description: "Your doctor's prescription." });
   const { orderId } = useParams();
   const navigate = useNavigate();
-  const { data, isLoading, isError } = useOrderDetails(orderId);
+  const orderQuery = useOrderDetails(orderId);
+  const { data, isLoading, error: orderError } = orderQuery;
   const { items, replaceCart } = useCart();
   const [labSheetOpen, setLabSheetOpen] = useState(false);
   /** The lab the patient picked, waiting for them to agree to replace their cart. */
@@ -78,7 +81,17 @@ const PrescriptionScreen = () => {
     );
   }
 
-  if (isError || !order || !rx) {
+  // The read failed: that isn't "your doctor hasn't sent one".
+  if (!order && readFailed(orderQuery)) {
+    return (
+      <MobileLayout showNav={false}>
+        <ScreenHeader title="Prescription" />
+        <LoadFailed title="Couldn't load your prescription" onRetry={() => orderQuery.refetch()} className="mx-4 mt-3" />
+      </MobileLayout>
+    );
+  }
+
+  if (!order || !rx || isRowMissing(orderError)) {
     return (
       <MobileLayout showNav={false}>
         <ScreenHeader title="Prescription" />

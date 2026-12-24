@@ -52,14 +52,23 @@ export function useFamilyMembers() {
   const { supabaseUserId } = useAuth();
   const [members, setMembers] = useState<FamilyMember[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  // A failed read keeps the members already on screen, so another account's go first.
+  useEffect(() => {
+    setMembers((prev) => (prev.length ? [] : prev));
+  }, [supabaseUserId]);
 
   // Fetch from Supabase and migrate legacy localStorage data
   useEffect(() => {
     if (!supabaseUserId) {
-      setMembers([]);
+      setLoadFailed(false);
       setLoading(false);
       return;
     }
+    // A read that finishes after the account changed is thrown away.
+    let current = true;
 
     const fetchAndMigrate = async () => {
       setLoading(true);
@@ -97,19 +106,25 @@ export function useFamilyMembers() {
           .select("*")
           .order("created_at", { ascending: true });
 
-        if (error) {
-          console.error("Error fetching family members:", error.message);
-          setMembers([]);
-        } else {
-          setMembers((data || []).map(mapRowToMember));
-        }
+        if (!current) return;
+        if (error) console.error("Error fetching family members:", error.message);
+        else setMembers((data || []).map(mapRowToMember));
+        setLoadFailed(!!error);
+      } catch (err) {
+        console.error("Error fetching family members:", err);
+        if (current) setLoadFailed(true);
       } finally {
-        setLoading(false);
+        if (current) setLoading(false);
       }
     };
 
     fetchAndMigrate();
-  }, [supabaseUserId]);
+    return () => {
+      current = false;
+    };
+  }, [supabaseUserId, attempt]);
+
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
 
   const addMember = useCallback(
     async (member: Omit<FamilyMember, "id">) => {
@@ -194,5 +209,14 @@ export function useFamilyMembers() {
     []
   );
 
-  return { members, addMember, removeMember, updateMember, loading };
+  return {
+    members,
+    addMember,
+    removeMember,
+    updateMember,
+    loading,
+    /** There is nobody to show only because the list couldn't be read. */
+    failed: loadFailed && members.length === 0,
+    reload,
+  };
 }

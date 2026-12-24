@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { splitTestNames } from "@/lib/format-tests";
 import { useAuth } from "@/hooks/useAuth";
+import { RowMissingError } from "@/lib/load-failed";
 
 export interface OrderData {
   id: string;
@@ -73,6 +74,10 @@ export interface OrderItem {
   quantity: number | null;
 }
 
+// What the database answers when it worked but there is no such order: no row, or a
+// link whose id isn't an order id at all.
+const NO_SUCH_ORDER = ["PGRST116", "22P02"];
+
 export const useOrderDetails = (orderId?: string) => {
   const { user } = useAuth();
 
@@ -80,6 +85,9 @@ export const useOrderDetails = (orderId?: string) => {
     queryKey: ["order", orderId, user?.id],
     queryFn: async () => {
       if (!orderId || !user?.id) throw new Error("Missing parameters");
+      // An expired session hides the row too, which isn't "no such order" (see useOrders).
+      const { data: live } = await supabase.auth.getSession();
+      if (!live.session) throw new Error("Your session has expired. Please sign in again.");
 
       const [orderRes, itemsRes] = await Promise.all([
         supabase
@@ -91,8 +99,12 @@ export const useOrderDetails = (orderId?: string) => {
         supabase.from("order_items").select("*").eq("order_id", orderId),
       ]);
 
+      // Only an answer from the database can say there is no such order.
+      if (orderRes.error && !NO_SUCH_ORDER.includes(orderRes.error.code)) {
+        throw new Error(orderRes.error.message);
+      }
       if (orderRes.error || !orderRes.data) {
-        throw new Error("Order not found");
+        throw new RowMissingError("Order not found");
       }
       
       if (itemsRes.error) {

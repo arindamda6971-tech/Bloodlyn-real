@@ -42,6 +42,8 @@ import { DoctorAvatar } from "@/components/doctors/DoctorAvatar";
 import { joinConsultation } from "@/lib/join-consultation";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrderDetails } from "@/hooks/useOrderDetails";
+import { isRowMissing, readFailed } from "@/lib/load-failed";
+import LoadFailed from "@/components/LoadFailed";
 import { appointmentBill } from "@/lib/appointment-bill";
 import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
 import { useSEO } from "@/hooks/useSEO";
@@ -109,7 +111,8 @@ const AppointmentDetailScreen = () => {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { data, isLoading, isError } = useOrderDetails(id);
+  const orderQuery = useOrderDetails(id);
+  const { data, isLoading, error: orderError } = orderQuery;
   useRealtimeOrders();
   // Where the patient stands in an online session today, read every minute (lib/session-queue).
   const queue = useSessionQueue(data?.order).data ?? null;
@@ -153,7 +156,15 @@ const AppointmentDetailScreen = () => {
 
   const order = data?.order;
   const info = order ? consultInfo(order) : null;
-  if (isError || !order || !info) {
+  if (!order && readFailed(orderQuery)) {
+    return (
+      <MobileLayout showNav={false}>
+        <ScreenHeader title="Appointment" />
+        <LoadFailed title="Couldn't load this appointment" onRetry={() => orderQuery.refetch()} className="mx-4 mt-3" />
+      </MobileLayout>
+    );
+  }
+  if (!order || !info || isRowMissing(orderError)) {
     return (
       <MobileLayout showNav={false}>
         <ScreenHeader title="Appointment" />

@@ -4,9 +4,11 @@ import { format } from "date-fns";
 import { ChevronRight, FileText, FlaskConical, Pill, Stethoscope } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import LoadFailed from "@/components/LoadFailed";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { consultInfo } from "@/lib/doctor-orders";
+import { readFailed } from "@/lib/load-failed";
 import { prescriptionOf } from "@/lib/prescription";
 
 interface PrescriptionOrder {
@@ -22,7 +24,7 @@ interface PrescriptionOrder {
 export function PrescriptionList() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const { data: orders = [], isLoading, isError } = useQuery({
+  const query = useQuery({
     queryKey: ["prescriptions", user?.id],
     enabled: !!user,
     queryFn: async () => {
@@ -42,6 +44,7 @@ export function PrescriptionList() {
     },
   });
 
+  const { data: orders = [], isLoading } = query;
   if (isLoading) {
     return (
       <div className="space-y-3">
@@ -55,19 +58,21 @@ export function PrescriptionList() {
     return rx ? [{ order: o, rx }] : [];
   });
 
-  if (isError || items.length === 0) {
+  if (orders.length === 0 && readFailed(query)) {
+    return <LoadFailed title="Couldn't load your prescriptions" onRetry={() => query.refetch()} busy={query.isFetching} />;
+  }
+
+  if (items.length === 0) {
     return (
       <div className="px-4 py-14 text-center">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-600">
           <FileText className="h-7 w-7" />
         </div>
-        <p className="mt-3 font-bold text-foreground">{isError ? "Couldn't load your prescriptions" : "No prescriptions yet"}</p>
+        <p className="mt-3 font-bold text-foreground">No prescriptions yet</p>
         <p className="mt-1 text-sm text-muted-foreground">
-          {isError ? "Please try again in a moment." : "After an online consultation, your doctor's prescription appears here."}
+          After an online consultation, your doctor's prescription appears here.
         </p>
-        {!isError && (
-          <Button className="mt-4 rounded-xl" onClick={() => navigate("/doctor-consult")}>Consult a doctor</Button>
-        )}
+        <Button className="mt-4 rounded-xl" onClick={() => navigate("/doctor-consult")}>Consult a doctor</Button>
       </div>
     );
   }

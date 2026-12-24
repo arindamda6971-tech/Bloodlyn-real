@@ -21,6 +21,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import LoadFailed from "@/components/LoadFailed";
 import MobileLayout from "@/components/layout/MobileLayout";
 import StickySearch from "@/components/ui/StickySearch";
 import PremiumPageHeader from "@/components/layout/PremiumPageHeader";
@@ -30,6 +31,7 @@ import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
 import { format } from "date-fns";
 import { useSEO } from "@/hooks/useSEO";
 import { formatTestsLabel, splitTestNames } from "@/lib/format-tests";
+import { readFailed } from "@/lib/load-failed";
 import { cancelledByLab, missedHomeVisit, rebookState } from "@/lib/rebook";
 import OrderStatusTimeline from "@/components/orders/OrderStatusTimeline";
 import { useOrders, Order } from "@/hooks/useOrders";
@@ -64,7 +66,10 @@ const CONSULT_STATUS_LABEL = {
 const BookingsScreen = () => {
   useSEO({ title: "My Orders | BloodLyn", description: "Track your diagnostic test orders, sample collection status and view past bookings." });
   const navigate = useNavigate();
-  const { data: orders = [], isLoading: loading } = useOrders();
+  const ordersQuery = useOrders();
+  const { data: orders = [], isLoading: loading } = ordersQuery;
+  // Nothing to show because the read failed: not the same as having booked nothing.
+  const failed = orders.length === 0 && readFailed(ordersQuery);
   const [searchQuery, setSearchQuery] = useState("");
   const debouncedSearchQuery = useDebounce(searchQuery, 300);
   const [activeFilter, setActiveFilter] = useState<string>("all");
@@ -432,7 +437,7 @@ const BookingsScreen = () => {
                     <Icon className="w-3.5 h-3.5" />
                     {t.label}
                     <span className={`text-[10px] font-bold px-1.5 rounded-full ${active ? "bg-primary/10 text-primary" : "bg-border/60 text-muted-foreground"}`}>
-                      {serviceCounts[t.key]}
+                      {loading || failed ? "–" : serviceCounts[t.key]}
                     </span>
                   </button>
                 );
@@ -485,6 +490,8 @@ const BookingsScreen = () => {
             <div className="space-y-3 list-virtual-lg">
               {filteredOrders.map((order, idx) => renderOrderCard(order, idx))}
             </div>
+          ) : failed ? (
+            <LoadFailed title="Couldn't load your orders" onRetry={() => ordersQuery.refetch()} busy={ordersQuery.isFetching} />
           ) : serviceTab === "doctor" && serviceCounts.doctor === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 text-center">
               <div className="w-20 h-20 rounded-[2rem] bg-emerald-500/10 flex items-center justify-center mb-6">

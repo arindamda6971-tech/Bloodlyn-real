@@ -7,7 +7,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { downloadReport } from "@/lib/download-report";
 import { useMyReports, type ReportOrder } from "@/hooks/useMyReports";
 import { groupByMonth, hasReport, inRange, periodRange, reportDate, type ReportPeriod } from "@/lib/report-list";
+import { readFailed } from "@/lib/load-failed";
 
+import LoadFailed from "@/components/LoadFailed";
 import MobileLayout from "@/components/layout/MobileLayout";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -139,11 +141,14 @@ const ReportsScreen = () => {
   );
 
   const queryClient = useQueryClient();
-  const { data: orders = [], isLoading, isFetching } = useMyReports();
+  const reportsQuery = useMyReports();
+  const { data: orders = [], isLoading, isFetching } = reportsQuery;
 
   // Opening the page with a saved list is the normal case; it still re-reads. Until
   // that answers, an empty list is "still looking", not "you have none".
   const loading = isLoading || (orders.length === 0 && isFetching);
+  // And when that read fails, an empty list is "we couldn't look".
+  const failed = orders.length === 0 && readFailed(reportsQuery);
 
   useEffect(() => {
     if (!user) return;
@@ -268,6 +273,8 @@ const ReportsScreen = () => {
               </div>
             ))}
           </div>
+        ) : failed ? (
+          <LoadFailed title="Couldn't load your reports" onRetry={() => reportsQuery.refetch()} />
         ) : (
           <>
             {reports.length > 0 && (

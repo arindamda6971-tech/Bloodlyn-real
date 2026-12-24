@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { readFailed } from "@/lib/load-failed";
 import { toast } from "sonner";
 
 const favoriteLabsKey = (userId?: string) => ["favorite-labs", userId ?? "signed-out"] as const;
@@ -71,6 +72,9 @@ export const useFavoriteLabs = () => {
     favoriteLabIds,
     favoriteCount: favoriteLabIds.length,
     isLoading: favoritesQuery.isLoading,
+    /** There are no saved labs to show only because they couldn't be read. */
+    failed: favoriteLabIds.length === 0 && readFailed(favoritesQuery),
+    reload: favoritesQuery.refetch,
     /** True once the user's saved labs have loaded. */
     isReady: Boolean(user?.id) && favoritesQuery.isSuccess,
     isFavorite: (labId: string) => favoriteLabIds.includes(labId),

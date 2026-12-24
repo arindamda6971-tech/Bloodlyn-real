@@ -15,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import LoadFailed from "@/components/LoadFailed";
 import MobileLayout from "@/components/layout/MobileLayout";
 import ScreenHeader from "@/components/layout/ScreenHeader";
 import { toast } from "sonner";
@@ -44,6 +45,7 @@ const SavedAddressesScreen = () => {
   const { supabaseUserId } = useAuth();
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [editing, setEditing] = useState<Address | null>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -69,6 +71,12 @@ const SavedAddressesScreen = () => {
       return;
     }
 
+    // Keep what was read before (this person's only) and say the read failed.
+    const keepEarlier = () => {
+      setAddresses((prev) => prev.filter((address) => address.user_id === supabaseUserId));
+      setLoadFailed(true);
+    };
+
     try {
       setLoading(true);
       const { data, error } = await supabase
@@ -80,13 +88,14 @@ const SavedAddressesScreen = () => {
 
       if (error) {
         console.error("Error fetching addresses:", error);
-        setAddresses([]);
+        keepEarlier();
       } else {
         setAddresses((data || []).filter(isCompleteCollectionAddress));
+        setLoadFailed(false);
       }
     } catch (err) {
       console.error("Exception fetching addresses:", err);
-      setAddresses([]);
+      keepEarlier();
     } finally {
       setLoading(false);
     }
@@ -457,6 +466,8 @@ const SavedAddressesScreen = () => {
                   </div>
                 ))}
               </div>
+            ) : addresses.length === 0 && loadFailed ? (
+              <LoadFailed title="Couldn't load your addresses" onRetry={fetchAddresses} className="mt-3 bg-card" />
             ) : addresses.length === 0 ? (
               <div className="flex flex-col items-center py-12 text-center">
                 <div className="flex h-20 w-20 items-center justify-center rounded-full bg-accent text-primary"><MapPin className="h-10 w-10" /></div>

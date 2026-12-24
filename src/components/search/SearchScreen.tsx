@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, Loader2, Search, Sparkles, X } from "lucide-react";
 import { useDebounce } from "@/hooks/useDebounce";
+import LoadFailed from "@/components/LoadFailed";
 import { useSearchDelay, useSmartTestSearch } from "@/hooks/useSmartTestSearch";
 import type { BridgeTest } from "@/hooks/useBridgeTests";
 import { highlightTerms, searchHint } from "@/utils/search-intelligence";
@@ -92,7 +93,7 @@ export const SearchScreen = ({ open, query, onQueryChange, onClose, onOpenTest, 
   }, []);
 
   const debouncedQuery = useDebounce(query, useSearchDelay());
-  const { results, understanding, isSearching } = useSmartTestSearch(debouncedQuery, { limit: 30, enabled: open });
+  const { results, understanding, isSearching, isError, retry } = useSmartTestSearch(debouncedQuery, { limit: 30, enabled: open });
   const hint = searchHint(understanding);
   const highlightWords = useMemo(() => highlightTerms(understanding), [understanding]);
   const pending = isSearching || query.trim() !== debouncedQuery.trim();
@@ -171,6 +172,8 @@ export const SearchScreen = ({ open, query, onQueryChange, onClose, onOpenTest, 
                 <Loader2 className="w-4 h-4 animate-spin" />
                 Searching tests…
               </div>
+            ) : isError ? (
+              <LoadFailed title="Couldn't search tests" onRetry={retry} className="border-0 bg-transparent p-8" />
             ) : (
               <div className="p-8 text-center flex flex-col items-center gap-3">
                 <div className="w-12 h-12 rounded-full bg-muted/30 flex items-center justify-center">

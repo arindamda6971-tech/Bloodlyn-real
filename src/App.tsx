@@ -494,6 +494,8 @@ const App = () => {
               if (name === "lab-visit-request") return false;
               // A Map can't be saved to the phone (it comes back as {}), so keep it in memory only.
               if (name === "lab-reliability") return false;
+              // Home's own list of the same labs is saved already; the phone has little room for two.
+              if (name === "partner-labs") return false;
               if (query.state.data instanceof Map || query.state.data instanceof Set) return false;
               const data = query.state.data;
               return !(Array.isArray(data) && data.length === 0 && query.queryKey.length > 1);

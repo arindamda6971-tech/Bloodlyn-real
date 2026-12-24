@@ -53,72 +53,14 @@ export const useOrders = () => {
       const { data: live } = await supabase.auth.getSession();
       if (!live.session) throw new Error("Your session has expired. Please sign in again.");
 
-      let dbOrders: Order[] = [];
-      try {
-        const { data } = await supabase
-          .from("orders")
-          .select("*")
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: false });
-        if (data && Array.isArray(data)) dbOrders = data as Order[];
-      } catch (e) {
-        console.warn("Error fetching DB orders:", e);
-      }
-
-      let bloodLynOrders: Order[] = [];
-      try {
-        const { data } = await (supabase as any)
-          .from("blood_lyn_orders")
-          .select("*")
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: false });
-        if (data && Array.isArray(data)) {
-          bloodLynOrders = data.map((b: any) => ({
-            id: b.id,
-            order_number: b.order_number || b.external_order_id || `#${b.id.slice(0, 8)}`,
-            status: b.status,
-            total: b.total_amount || 0,
-            created_at: b.created_at,
-            test_name: b.test_name || "Diagnostic Test",
-            lab_name: b.lab_name || "BloodLyn Partner Lab",
-            scheduled_date: b.scheduled_date || null,
-            scheduled_time_slot: b.scheduled_time_slot || null,
-            patient_name: b.patient_name || b.customer_name || "Patient",
-            delivery_partner_name: b.delivery_partner_name || null,
-            delivery_partner_phone: b.delivery_partner_phone || null,
-            report_url: b.report_url || null,
-          }));
-        }
-      } catch (e) {
-        console.warn("Error fetching blood_lyn_orders:", e);
-      }
-
-      const storedOrders: Order[] = [];
-      // Disabled local storage fallback to prevent ghost orders across accounts
-      // since the Edge Function now reliably stores orders in the database.
-
-      const mergedMap = new Map<string, Order>();
-      for (const o of dbOrders) {
-        if (o && o.id) mergedMap.set(String(o.id), o);
-      }
-      for (const o of bloodLynOrders) {
-        if (o && o.id) {
-          const existing = mergedMap.get(String(o.id));
-          mergedMap.set(String(o.id), existing ? { ...existing, ...o } : o);
-        }
-      }
-      // Locally cached orders are optimistic only and are user-editable, so the
-      // database row always wins on any field it already provides.
-      for (const o of storedOrders) {
-        if (o && o.id) {
-          const existing = mergedMap.get(String(o.id));
-          mergedMap.set(String(o.id), existing ? { ...o, ...existing } : o);
-        }
-      }
-
-      const combined = Array.from(mergedMap.values());
-      combined.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
-      return combined;
+      const { data, error } = await supabase
+        .from("orders")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
+      // Same reason: a failed read must not be believed as "no bookings".
+      if (error) throw new Error(error.message);
+      return (data ?? []) as Order[];
     },
     staleTime: 1000 * 3, // 3s stale time for responsive sync
   });

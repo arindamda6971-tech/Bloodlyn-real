@@ -1,16 +1,20 @@
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Ticket, Search, AlertCircle } from "lucide-react";
 import { motion } from "framer-motion";
+import LoadFailed from "@/components/LoadFailed";
 import MobileLayout from "@/components/layout/MobileLayout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMyTickets } from "@/hooks/useBridgeTickets";
 import { useSEO } from "@/hooks/useSEO";
+import { readFailed } from "@/lib/load-failed";
 
 const TicketHistoryScreen = () => {
   useSEO({ title: "Ticket History | BloodLyn Support", description: "View your past and active support tickets" });
   const navigate = useNavigate();
-  const { data, isLoading } = useMyTickets();
+  const ticketsQuery = useMyTickets();
+  const { data, isLoading } = ticketsQuery;
   const tickets = Array.isArray(data) ? data : data?.tickets || [];
+  const failed = tickets.length === 0 && readFailed(ticketsQuery);
 
   return (
     <MobileLayout className="bg-slate-50 min-h-screen pb-10" showNav={false}>
@@ -25,7 +29,7 @@ const TicketHistoryScreen = () => {
           </button>
           <div>
             <h1 className="text-lg font-black text-slate-900 tracking-tight">Support History</h1>
-            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">{tickets.length} Tickets</p>
+            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">{isLoading || failed ? "–" : tickets.length} Tickets</p>
           </div>
         </div>
       </div>
@@ -44,6 +48,8 @@ const TicketHistoryScreen = () => {
               </div>
             ))}
           </div>
+        ) : failed ? (
+          <LoadFailed title="Couldn't load your support tickets" onRetry={() => ticketsQuery.refetch()} busy={ticketsQuery.isFetching} className="bg-card" />
         ) : tickets.length === 0 ? (
           <motion.div 
             initial={{ opacity: 0, transform: "translateY(10px)" }}

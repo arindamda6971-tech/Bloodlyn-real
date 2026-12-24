@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Building2, Heart, MapPin } from "lucide-react";
 import { LabRating } from "@/components/labs/lab-display";
 import { useNavigate } from "react-router-dom";
+import LoadFailed from "@/components/LoadFailed";
 import MobileLayout from "@/components/layout/MobileLayout";
 import ScreenHeader from "@/components/layout/ScreenHeader";
 import { Button } from "@/components/ui/button";
@@ -9,14 +10,15 @@ import LoadingSpinner from "@/components/ui/loading-spinner";
 import { useFavoriteLabs } from "@/hooks/useFavoriteLabs";
 import { useSEO } from "@/hooks/useSEO";
 import { isLabClosed } from "@/lib/lab-reliability";
+import { readFailed } from "@/lib/load-failed";
 import { supabase } from "@/integrations/supabase/client";
 
 const SavedLabsScreen = () => {
   useSEO({ title: "Saved Labs | BloodLyn", description: "View and manage your saved BloodLyn partner labs." });
   const navigate = useNavigate();
-  const { favoriteLabIds, isLoading: favoritesLoading, toggleFavorite } = useFavoriteLabs();
+  const { favoriteLabIds, isLoading: favoritesLoading, failed: favoritesFailed, reload: reloadFavorites, toggleFavorite } = useFavoriteLabs();
 
-  const { data: labDetails = [], isLoading: labsLoading } = useQuery({
+  const labsQuery = useQuery({
     queryKey: ["saved-lab-details", favoriteLabIds],
     enabled: favoriteLabIds.length > 0,
     // Keep showing the list while it refetches after a removal, instead of a full-screen spinner.
@@ -32,9 +34,12 @@ const SavedLabsScreen = () => {
     },
   });
 
+  const { data: labDetails = [], isLoading: labsLoading } = labsQuery;
   // A removed lab disappears at once (the saved list updates before the refetch).
   const labs = favoriteLabIds.length ? labDetails.filter((lab) => favoriteLabIds.includes(lab.id)) : [];
   const loading = favoritesLoading || (favoriteLabIds.length > 0 && labsLoading);
+  // Either read can fail: which labs are saved, or those labs' details.
+  const detailsFailed = favoriteLabIds.length > 0 && labs.length === 0 && readFailed(labsQuery);
 
   return (
     <MobileLayout showNav={false} className="min-h-screen bg-background">
@@ -49,6 +54,8 @@ const SavedLabsScreen = () => {
           <div className="flex justify-center py-16" aria-label="Loading saved labs">
             <LoadingSpinner size="lg" />
           </div>
+        ) : favoritesFailed || detailsFailed ? (
+          <LoadFailed title="Couldn't load your saved labs" onRetry={() => (favoritesFailed ? reloadFavorites() : labsQuery.refetch())} />
         ) : labs.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-border bg-card px-6 py-12 text-center">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-destructive/10">

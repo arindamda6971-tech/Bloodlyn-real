@@ -3,6 +3,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { bridgeTestsQueryKey, fetchBridgeTests, type BridgeTest } from "@/hooks/useBridgeTests";
 import { CATALOGUE_MAX_AGE_MS, CATALOGUE_QUERY_KEY, fetchCatalogue, searchCatalogue } from "@/lib/test-catalogue";
 import { rankTests, understandQuery, type QueryUnderstanding } from "@/utils/search-intelligence";
+import { readFailed } from "@/lib/load-failed";
 
 // Enough to reach the common test inside broad server matches ("glucose" has ~30).
 const PER_TERM_LIMIT = 40;
@@ -28,7 +29,10 @@ interface SmartTestSearch {
   understanding: QueryUnderstanding;
   /** True while any of the query's searches is still loading (results may already be partial). */
   isSearching: boolean;
+  /** Some of the searches got no answer, so finding nothing doesn't mean there is nothing. */
   isError: boolean;
+  /** Runs the searches that failed again. */
+  retry: () => void;
 }
 
 /**
@@ -84,6 +88,7 @@ export function useSmartTestSearch(
     results,
     understanding,
     isSearching: !onDevice && queries.some((q) => q.isFetching),
-    isError: !onDevice && queries.length > 0 && queries.every((q) => q.isError),
+    isError: !onDevice && queries.some((q) => readFailed(q)),
+    retry: () => queries.forEach((q) => { if (readFailed(q)) void q.refetch(); }),
   };
 }

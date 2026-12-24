@@ -4,6 +4,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { UserPlus, Pencil, Trash2, Phone, Users, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import LoadingSpinner from "@/components/ui/loading-spinner";
+import LoadFailed from "@/components/LoadFailed";
 import MobileLayout from "@/components/layout/MobileLayout";
 import ScreenHeader from "@/components/layout/ScreenHeader";
 import { useFamilyMembers, type FamilyMember } from "@/hooks/useFamilyMembers";
@@ -20,7 +22,7 @@ import {
 
 const FamilyMembersScreen = () => {
   const navigate = useNavigate();
-  const { members, removeMember } = useFamilyMembers();
+  const { members, removeMember, loading, failed, reload } = useFamilyMembers();
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const handleDelete = async () => {
@@ -51,7 +53,13 @@ const FamilyMembersScreen = () => {
       />
 
       <div className="px-4 pb-32">
-        {members.length === 0 ? (
+        {members.length === 0 && loading ? (
+          <div className="flex justify-center py-16" role="status" aria-label="Loading family members">
+            <LoadingSpinner size="lg" />
+          </div>
+        ) : failed ? (
+          <LoadFailed title="Couldn't load your family members" onRetry={reload} className="mt-3 bg-card" />
+        ) : members.length === 0 ? (
           <motion.div
             initial={false}
             animate={{ opacity: 1, y: 0 }}

@@ -47,6 +47,8 @@ import OrderRatingCard from "@/components/orders/OrderRatingCard";
 import { isFinishedForRating } from "@/lib/order-ratings";
 
 import { useOrderDetails, OrderData, OrderItem } from "@/hooks/useOrderDetails";
+import { isRowMissing, readFailed } from "@/lib/load-failed";
+import LoadFailed from "@/components/LoadFailed";
 import { useQueryClient } from "@tanstack/react-query";
 import { simplifyTestName } from "@/utils/simplify-test-name";
 import { isDoctorOrder } from "@/lib/doctor-orders";
@@ -128,7 +130,8 @@ const TrackingScreen = () => {
   const [cancelOpen, setCancelOpen] = useState(false);
   const { supabaseUserId } = useAuth();
 
-  const { data, isLoading: loading, error } = useOrderDetails(paramOrderId);
+  const orderQuery = useOrderDetails(paramOrderId);
+  const { data, isLoading: loading, error } = orderQuery;
   const order = data?.order;
   const orderItems = data?.items || [];
   const testNames = data?.testNames || [];
@@ -190,7 +193,17 @@ const TrackingScreen = () => {
     );
   }
 
-  if (error || !order) {
+  // The read failed and there is no earlier copy: that isn't "no such order".
+  if (!order && readFailed(orderQuery)) {
+    return (
+      <MobileLayout showNav={false}>
+        <ScreenHeader title="Order Details" />
+        <LoadFailed title="Couldn't load this order" onRetry={() => orderQuery.refetch()} className="mx-4 mt-3" />
+      </MobileLayout>
+    );
+  }
+
+  if (!order || isRowMissing(error)) {
     return (
       <MobileLayout showNav={false}>
         <ScreenHeader title="Order Details" />
@@ -198,7 +211,7 @@ const TrackingScreen = () => {
           <div className="w-16 h-16 rounded-full bg-destructive/15 flex items-center justify-center mb-4">
             <Clock className="w-8 h-8 text-destructive" />
           </div>
-          <h2 className="text-lg font-semibold text-foreground mb-2">{error instanceof Error ? error.message : "Order not found"}</h2>
+          <h2 className="text-lg font-semibold text-foreground mb-2">Order not found</h2>
           <Button variant="soft" onClick={() => navigate("/bookings")} className="mt-4">
             Back to My Orders
           </Button>

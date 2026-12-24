@@ -1,15 +1,18 @@
 import { useParams, useNavigate } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, Clock, PlayCircle, Inbox } from "lucide-react";
 import MobileLayout from "@/components/layout/MobileLayout";
+import LoadFailed from "@/components/LoadFailed";
 import { useTicketDetails } from "@/hooks/useBridgeTickets";
 import { useSEO } from "@/hooks/useSEO";
+import { readFailed } from "@/lib/load-failed";
 import NotFound from "./NotFound";
 
 const TicketDetailScreen = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   
-  const { data, isLoading, isError } = useTicketDetails(id || null);
+  const ticketQuery = useTicketDetails(id || null);
+  const { data, isLoading } = ticketQuery;
   
   const ticket = data?.ticket || data;
   const replies = data?.replies || ticket?.replies || [];
@@ -27,7 +30,23 @@ const TicketDetailScreen = () => {
     );
   }
 
-  if (isError || !ticket) {
+  // The read failed: that isn't "no such ticket".
+  const failed = !ticket && readFailed(ticketQuery);
+
+  if (failed) {
+    return (
+      <MobileLayout className="bg-slate-50 min-h-screen pb-10" showNav={false}>
+        <div className="px-4 pt-20">
+          <LoadFailed title="Couldn't load this ticket" onRetry={() => ticketQuery.refetch()} busy={ticketQuery.isFetching} className="bg-card" />
+          <button onClick={() => navigate('/support')} className="mt-4 w-full py-3 text-sm font-bold text-slate-600">
+            Back to Support
+          </button>
+        </div>
+      </MobileLayout>
+    );
+  }
+
+  if (!ticket) {
     return (
       <MobileLayout className="bg-slate-50 min-h-screen pb-10" showNav={false}>
         <div className="flex flex-col items-center justify-center pt-20 px-4 text-center">

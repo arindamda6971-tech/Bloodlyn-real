@@ -7,6 +7,7 @@ import { PackageCard } from "@/components/packages/PackageCard";
 import { PackageCategoryChips } from "@/components/packages/PackageCategoryChips";
 import { useSEO } from "@/hooks/useSEO";
 import { useActivePackages } from "@/hooks/useActivePackages";
+import { readFailed } from "@/lib/load-failed";
 import {
   categoriesWithPackages,
   sortPackages,
@@ -28,7 +29,8 @@ const PackagesScreen = () => {
   const [sort, setSort] = useState<PackageSort>("popular");
   const category = params.get("category");
 
-  const { data: packages = [], isLoading, isError, isFetching, refetch } = useActivePackages();
+  const packagesQuery = useActivePackages();
+  const { data: packages = [], isLoading, isFetching, refetch } = packagesQuery;
 
   const chips = useMemo(() => categoriesWithPackages(packages), [packages]);
   const counts = useMemo(() => {
@@ -72,7 +74,7 @@ const PackagesScreen = () => {
         <div className="px-4 space-y-3">
           {isLoading ? (
             [0, 1, 2].map((i) => <div key={i} className="h-[230px] rounded-3xl bg-muted/40 animate-pulse" />)
-          ) : isError && packages.length === 0 ? (
+          ) : packages.length === 0 && readFailed(packagesQuery) ? (
             <div className="rounded-3xl border border-border/60 bg-muted/20 p-6 text-center">
               <p className="text-sm font-extrabold text-foreground">Couldn't load health packages</p>
               <p className="mt-1 text-xs text-muted-foreground">Check your connection and try again.</p>

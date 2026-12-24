@@ -2,12 +2,14 @@ import { memo, useMemo, useState, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Beaker } from "lucide-react";
+import LoadFailed from "@/components/LoadFailed";
 import MobileLayout from "@/components/layout/MobileLayout";
 import StickySearch from "@/components/ui/StickySearch";
 import PremiumPageHeader from "@/components/layout/PremiumPageHeader";
 import { categoryTestsQueryOptions, useBridgeTests } from "@/hooks/useBridgeTests";
 import { SearchScreen, useSearchMode } from "@/components/search/SearchScreen";
 import { useSEO } from "@/hooks/useSEO";
+import { readFailed } from "@/lib/load-failed";
 import { Skeleton } from "@/components/ui/skeleton";
 import { HealthConcernIcon, type ConcernIconName } from "@/components/home/HealthConcernIcons";
 import { useEffect } from "react";
@@ -121,7 +123,8 @@ const CategoriesScreen = () => {
     queryClient.prefetchInfiniteQuery(categoryTestsQueryOptions(slug));
   }, [queryClient]);
 
-  const { data: categoryData, isLoading: isCategoriesLoading } = useBridgeTests({});
+  const categoriesQuery = useBridgeTests({});
+  const { data: categoryData, isLoading: isCategoriesLoading } = categoriesQuery;
 
   const showLoading = useDelayedLoading(isCategoriesLoading);
 
@@ -181,6 +184,10 @@ const CategoriesScreen = () => {
                   </div>
                 ))}
               </div>
+            ) : filteredCategories.length === 0 && isCategoriesLoading ? (
+              null // Still loading; the grey boxes come in a moment.
+            ) : filteredCategories.length === 0 && readFailed(categoriesQuery) ? (
+              <LoadFailed title="Couldn't load test categories" onRetry={() => categoriesQuery.refetch()} busy={categoriesQuery.isFetching} />
             ) : filteredCategories.length === 0 ? (
               <div className="text-center py-12">
                 <p className="text-muted-foreground font-medium">No categories found</p>

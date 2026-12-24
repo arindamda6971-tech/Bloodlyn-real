@@ -1,5 +1,7 @@
-import { useState, useEffect } from "react";
-import { fetchLabReliability, rankByReliability, type LabReliability } from "@/lib/lab-reliability";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchLabReliability, rankByReliability } from "@/lib/lab-reliability";
+import { readFailed } from "@/lib/load-failed";
 import { formatDistance, labDistanceKm, orderLabs } from "@/lib/lab-nearby";
 import { LabSortMenu, type LabListSort } from "@/components/labs/LabSortMenu";
 import { usePatientPoint } from "@/hooks/usePatientPoint";
@@ -13,6 +15,7 @@ import {
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import LoadFailed from "@/components/LoadFailed";
 import ScreenHeader from "@/components/layout/ScreenHeader";
 import MobileLayout from "@/components/layout/MobileLayout";
 import LoadingSpinner from "@/components/ui/loading-spinner";
@@ -54,10 +57,6 @@ const PartnerLabsScreen = () => {
   useSEO({ title: "Partner Diagnostic Centers | BloodLyn", description: "Discover partner diagnostic centers near you, with home sample collection and real patient ratings." });
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState("");
-  const [diagnosticCenters, setDiagnosticCenters] = useState<DiagnosticCenter[]>([]);
-  const [totalCities, setTotalCities] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [packageCounts, setPackageCounts] = useState<Record<string, number>>({});
   // Kept in the address, so opening a lab and coming back doesn't lose the chosen order.
   const [params, setParams] = useSearchParams();
   const picked = params.get("sort");
@@ -69,46 +68,47 @@ const PartnerLabsScreen = () => {
       else now.set("sort", next);
       return now;
     }, { replace: true });
-  const [reliability, setReliability] = useState<Map<string, LabReliability> | null>(null);
 
   const { pincode: userPincode } = useUserPincode();
   const from = usePatientPoint(userPincode);
 
-  useEffect(() => {
-    const fetchDiagnosticCenters = async () => {
-      try {
-        setLoading(true);
-        const { data, error } = await supabase
-          .from("diagnostic_centers")
-          .select("*")
-          .order("rating", { ascending: false });
+  const queryClient = useQueryClient();
+  const labsQuery = useQuery({
+    queryKey: ["partner-labs", userPincode],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("diagnostic_centers")
+        .select("*")
+        .order("rating", { ascending: false });
+      if (error) throw new Error(error.message);
 
-        if (error) {
-          console.error("Error fetching diagnostic centers:", error);
-        } else {
-          const uniqueCities = new Set((data || []).map((c: any) => c.city?.trim().toLowerCase()).filter(Boolean));
-          setTotalCities(uniqueCities.size);
-          // Filter to only labs serving the user's pincode (Zomato-style)
-          // Labs with missed visits go lower; a paused lab last (it shows Closed).
-          const missed = await fetchLabReliability();
-          setReliability(missed);
-          const serviceable = rankByReliability((data || []).filter((c) => labServesPincode(c as any, userPincode) && labReachesPoint(c, from)), missed);
-          setDiagnosticCenters(serviceable);
-          const ids = serviceable.map((c: any) => c.id);
-          if (ids.length) {
-            const { data: pk } = await supabase.from("test_packages").select("diagnostic_center_id").eq("is_active", true).in("diagnostic_center_id", ids);
-            const counts: Record<string, number> = {};
-            (pk || []).forEach((r: any) => { counts[r.diagnostic_center_id] = (counts[r.diagnostic_center_id] || 0) + 1; });
-            setPackageCounts(counts);
-          }
-        }
-      } finally {
-        setLoading(false);
+      const rows = (data || []) as DiagnosticCenter[];
+      const uniqueCities = new Set(rows.map((c) => c.city?.trim().toLowerCase()).filter(Boolean));
+      // Filter to only labs serving the user's pincode (Zomato-style)
+      const labs = rows.filter((c) => labServesPincode(c as any, userPincode));
+      const missed = await fetchLabReliability();
+      const packageCounts: Record<string, number> = {};
+      if (labs.length) {
+        const { data: pk } = await supabase.from("test_packages").select("diagnostic_center_id").eq("is_active", true).in("diagnostic_center_id", labs.map((c) => c.id));
+        (pk || []).forEach((r: any) => { packageCounts[r.diagnostic_center_id] = (packageCounts[r.diagnostic_center_id] || 0) + 1; });
       }
-    };
-
-    fetchDiagnosticCenters();
-  }, [userPincode, from]);
+      return { labs, cities: uniqueCities.size, missed, packageCounts };
+    },
+    // One read each time the page opens, as before; back online, only a failed one is read again.
+    refetchOnMount: "always",
+    refetchOnReconnect: (query) => query.state.status === "error",
+  });
+  const loading = labsQuery.isLoading;
+  const packageCounts = labsQuery.data?.packageCounts ?? {};
+  const reliability = labsQuery.data?.missed ?? null;
+  // Home keeps the same labs for this PIN: when this read fails, they beat an empty page.
+  const homeLabs = !labsQuery.data && readFailed(labsQuery)
+    ? queryClient.getQueryData<DiagnosticCenter[]>(["diagnostic-centers", userPincode])
+    : undefined;
+  const knownLabs = labsQuery.data?.labs ?? (homeLabs?.length ? homeLabs : undefined);
+  const failed = !knownLabs?.length && readFailed(labsQuery);
+  // Labs with missed visits go lower; a paused lab last (it shows Closed).
+  const diagnosticCenters = rankByReliability((knownLabs ?? []).filter((c) => labReachesPoint(c, from)), reliability);
 
   const filteredCenters = diagnosticCenters.filter((center) => {
     const matchesSearch =
@@ -153,17 +153,17 @@ const PartnerLabsScreen = () => {
         {/* Stats */}
         <div className="flex items-center gap-4 p-3 rounded-xl bg-primary/5 border border-primary/10">
           <div className="flex-1 text-center">
-            <p className="text-xl font-bold text-primary">{diagnosticCenters.length}</p>
+            <p className="text-xl font-bold text-primary">{knownLabs && !failed ? diagnosticCenters.length : "–"}</p>
             <p className="text-xs text-muted-foreground">Partner Labs</p>
           </div>
           <div className="w-px h-10 bg-border" />
           <div className="flex-1 text-center">
-            <p className="text-xl font-bold text-primary">{totalCities}</p>
+            <p className="text-xl font-bold text-primary">{labsQuery.data && !failed ? labsQuery.data.cities : "–"}</p>
             <p className="text-xs text-muted-foreground">Cities</p>
           </div>
           <div className="w-px h-10 bg-border" />
           <div className="flex-1 text-center">
-            <p className="text-xl font-bold text-primary">{homeCollectionCount}</p>
+            <p className="text-xl font-bold text-primary">{knownLabs && !failed ? homeCollectionCount : "–"}</p>
             <p className="text-xs text-muted-foreground">Home Collection</p>
           </div>
         </div>
@@ -173,6 +173,8 @@ const PartnerLabsScreen = () => {
           <div className="flex items-center justify-center py-12">
             <LoadingSpinner size="lg" />
           </div>
+        ) : failed ? (
+          <LoadFailed title="Couldn't load partner labs" onRetry={() => labsQuery.refetch()} busy={labsQuery.isFetching} />
         ) : (
           <div className="space-y-3 pb-8 list-virtual-lg">
             {activeSort !== "recommended" && orderedCenters.length > 1 && (

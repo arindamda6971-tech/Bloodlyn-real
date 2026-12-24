@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useNavigate, useParams } from "react-router-dom";
 import { Download, FileWarning, Info, Loader2, Minus, Plus, RotateCcw, Share2, WifiOff } from "lucide-react";
 import { toast } from "sonner";
+import LoadFailed from "@/components/LoadFailed";
 import ScreenHeader from "@/components/layout/ScreenHeader";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,6 +18,7 @@ import {
   shareReportFile,
   type ReportKind,
 } from "@/lib/report-viewer";
+import { isRowMissing, readFailed } from "@/lib/load-failed";
 import { reportError } from "@/lib/reportError";
 import { formatTestsLabel } from "@/lib/format-tests";
 
@@ -160,7 +162,8 @@ function Notice({ icon, title, text, children }: { icon: ReactNode; title: strin
 const ReportViewerScreen = () => {
   const { orderId } = useParams<{ orderId: string }>();
   const navigate = useNavigate();
-  const { data, isLoading, isError } = useOrderDetails(orderId);
+  const orderQuery = useOrderDetails(orderId);
+  const { data, isLoading, error } = orderQuery;
   const order = data?.order;
   const reportUrl = order?.report_url ?? null;
   const doctor = order ? isDoctorOrder(order) : false;
@@ -283,7 +286,14 @@ const ReportViewerScreen = () => {
         <p className="text-[13px] font-medium">Opening your {what}...</p>
       </div>
     );
-  } else if (isError || !order) {
+  } else if (!order && readFailed(orderQuery)) {
+    // The read failed: we don't know yet whether the report is there.
+    body = (
+      <div className="flex flex-1 flex-col justify-center px-4">
+        <LoadFailed title={`Couldn't load your ${what}`} onRetry={() => orderQuery.refetch()} className="bg-card" />
+      </div>
+    );
+  } else if (!order || isRowMissing(error)) {
     body = <Notice icon={<FileWarning className="h-6 w-6" />} title={`Couldn't find this ${what}`} text="It may belong to another account. Go back and open it again from your bookings." />;
   } else if (!reportUrl) {
     body = <Notice icon={<FileWarning className="h-6 w-6" />} title={`The ${what} isn't ready yet`} text="We'll tell you as soon as it's ready." />;
