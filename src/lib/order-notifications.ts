@@ -13,10 +13,11 @@ import {
   collectorName,
   collectorOrDefault,
   consultInfo,
+  doctorWithTitle,
   orderStatusNotification,
   type OrderNotificationContent,
 } from "../../supabase/functions/_shared/patient-alert-words";
-import { consultWhen } from "@/lib/consult-time";
+import { consultWhen, istTimeLabel } from "@/lib/consult-time";
 
 // The words the server's phone alerts use too: one copy, in supabase/functions/_shared.
 export {
@@ -102,13 +103,27 @@ export const onTheWayKey = (order: { id: string; visit_group_id?: string | null;
   key: `on_the_way:${order.scheduled_date ?? ""}:${order.scheduled_time_slot ?? ""}`,
 });
 
+/** The doctor's name for a sentence, "Dr Sen". */
+const doctorOf = (d: { test_name?: string | null; order_number?: string | null }) => {
+  const name = consultInfo(d)?.doctorName;
+  return name ? doctorWithTitle(name) : "Your doctor";
+};
+
+/** The doctor called the patient in an online session. Says when, so it still holds later in the bell. */
+export function consultTurnNotification(d: { test_name?: string | null; order_number?: string | null; consult_at?: string | null }): OrderNotificationContent {
+  const at = d.consult_at ? Date.parse(d.consult_at) : NaN;
+  return {
+    title: "It's your turn",
+    message: `${doctorOf(d)} called you${Number.isFinite(at) ? ` at ${istTimeLabel(at)}` : ""}. Tap to join on Google Meet.`,
+  };
+}
+
 /** The doctor set (or changed) the consultation's time. */
 export function consultTimeNotification(d: { test_name?: string | null; order_number?: string | null; consult_at?: string | null }, now = Date.now()): OrderNotificationContent | null {
   const at = d.consult_at ? Date.parse(d.consult_at) : NaN;
   if (!Number.isFinite(at)) return null;
-  const doctor = consultInfo(d)?.doctorName || "Your doctor";
   return {
     title: "Your consultation time is set",
-    message: `${doctor} will see you ${consultWhen(at, now)} on Google Meet. Join from your booking 10 minutes before.`,
+    message: `${doctorOf(d)} will see you ${consultWhen(at, now)} on Google Meet. Join from your booking 10 minutes before.`,
   };
 }

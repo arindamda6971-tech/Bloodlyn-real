@@ -6,8 +6,8 @@
  */
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import { ON_THE_WAY_FRESH_MS, consultTimeNotification, type OrderNotificationContent } from "@/lib/order-notifications";
-import { inboxWords } from "../../supabase/functions/_shared/patient-alert-words";
+import { ON_THE_WAY_FRESH_MS, consultTimeNotification, consultTurnNotification, type OrderNotificationContent } from "@/lib/order-notifications";
+import { consultInfo, inboxWords } from "../../supabase/functions/_shared/patient-alert-words";
 
 export interface InboxRow {
   id: string;
@@ -52,10 +52,15 @@ export async function fetchInbox(userId: string): Promise<InboxRow[]> {
 export function inboxNotification(row: InboxRow): OrderNotificationContent | null {
   if (row.kind === "consult_time") {
     const d = row.data ?? {};
-    return consultTimeNotification({ test_name: text(d.test_name), order_number: text(d.order_number), consult_at: text(d.consult_at) });
+    const consult = { test_name: text(d.test_name), order_number: text(d.order_number), consult_at: text(d.consult_at) };
+    return row.status === "your_turn" ? consultTurnNotification(consult) : consultTimeNotification(consult);
   }
   return inboxWords(row);
 }
+
+/** The alert is about a doctor booking: it opens the appointment page. */
+export const inboxIsDoctor = (row: Pick<InboxRow, "data">): boolean =>
+  consultInfo({ test_name: text(row.data?.test_name), order_number: text(row.data?.order_number) }) !== null;
 
 /**
  * The key the app uses to alert once on this phone, shared with the live order updates:
@@ -72,9 +77,14 @@ export function inboxAlertKey(row: InboxRow): { orderId: string; key: string } {
   return { orderId, key: row.dedupe_key?.startsWith(prefix) ? row.dedupe_key.slice(orderId.length + 1) : row.status };
 }
 
+/** The doctor has moved on by then (the phone alert's time limit too: _shared/consult-push.ts). */
+const YOUR_TURN_FRESH_MS = 15 * 60_000;
+const freshFor = (status: string | null) =>
+  status === "on_the_way" ? ON_THE_WAY_FRESH_MS : status === "your_turn" ? YOUR_TURN_FRESH_MS : 24 * 3600_000;
+
 /** Whether an alert is still new enough to ring; an older one just waits in the bell. */
 export const inboxAlertIsFresh = (row: Pick<InboxRow, "status" | "created_at">, now = Date.now()) =>
-  now - Date.parse(row.created_at) < (row.status === "on_the_way" ? ON_THE_WAY_FRESH_MS : 24 * 3600_000);
+  now - Date.parse(row.created_at) < freshFor(row.status);
 
 /** Marks alerts read on the server too, so it holds on another phone or after reinstalling. */
 export async function markInboxRead(ids: string[]): Promise<void> {

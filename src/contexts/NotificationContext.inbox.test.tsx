@@ -202,6 +202,43 @@ describe("the patient's inbox", () => {
     expect(ctx.notifications).toEqual([]);
   });
 
+  const consult = { id: ORDER, order_number: "HS1001", test_name: "Video Call with Dr Sen (Rina)", status: "confirmed" };
+  const live = (eventType: string, over: Record<string, unknown> = {}) => act(async () => h.live!({ eventType, new: { ...consult, ...over } }));
+
+  it("tells of a doctor booking from the server only, never as an order sent to a lab", async () => {
+    open();
+    await live("INSERT");
+    await live("UPDATE", { consult_token: 3 });
+    expect(ctx.notifications).toEqual([]);
+    expect(h.alert).not.toHaveBeenCalled();
+    h.rows = [row({
+      status: "booked",
+      dedupe_key: `${ORDER}:booked`,
+      data: { ...consult, scheduled_date: null, scheduled_time_slot: "8:00 AM - 8:00 PM", consult_token: 3 },
+      created_at: minutesAgo(0),
+    })];
+    await comeBack();
+    expect(ctx.notifications.map((n) => [n.title, n.message, n.data?.doctor])).toEqual([
+      ["Doctor appointment booked 🩺", "Dr Sen, 8:00 AM - 8:00 PM. Your token is 3.", true],
+    ]);
+    expect(h.alert).toHaveBeenCalledTimes(1);
+    await comeBack();
+    expect(h.alert).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't also say 'completed' live when the prescription's own alert is coming", async () => {
+    open();
+    await live("UPDATE", { status: "completed", prescription: { medicines: [] } });
+    expect(ctx.notifications).toEqual([]);
+  });
+
+  it("still says a lab booking was sent to the lab", async () => {
+    open();
+    await live("INSERT", { test_name: "Thyroid Profile" });
+    expect(ctx.notifications.map((n) => n.title)).toEqual(["Booking placed 🩸"]);
+    expect(ctx.notifications[0].message).toContain("sent your booking to the lab");
+  });
+
   it("forgets removed alerts once the bell no longer looks back that far", () => {
     const now = Date.now();
     rememberInboxRemoved("patient-1", "old", now - 9 * 24 * 3600_000);

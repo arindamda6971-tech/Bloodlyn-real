@@ -90,6 +90,15 @@ describe("the Notifications page", () => {
     expect(screen.getByText("Report ready")).toBeInTheDocument();
   });
 
+  it("opens a doctor booking's appointment, and a lab booking's tracking", () => {
+    h.start = [n("1", "Doctor appointment booked", { data: { orderId: "order-1", doctor: true } }), n("2", "Sample collected")];
+    render(<NotificationsScreen />);
+    fireEvent.click(screen.getByText("View appointment"));
+    expect(h.navigate).toHaveBeenLastCalledWith("/appointment/order-1");
+    fireEvent.click(screen.getByText("View booking"));
+    expect(h.navigate).toHaveBeenLastCalledWith("/tracking/order-2");
+  });
+
   it("counts a fast swipe that arrives as one big step", async () => {
     render(<NotificationsScreen />);
     const card = cardOf("Sample collected");

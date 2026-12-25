@@ -95,7 +95,7 @@ const NotificationsScreen = () => {
     markAsRead(n.id);
     const orderId = typeof n.data?.orderId === "string" ? n.data.orderId : null;
     if (n.type === "report" && n.data?.reportId) navigate("/reports");
-    else if (orderId) navigate(`/tracking/${orderId}`);
+    else if (orderId) navigate(n.data?.doctor === true ? `/appointment/${orderId}` : `/tracking/${orderId}`);
     else
       setExpanded((prev) => {
         const next = new Set(prev);
@@ -266,7 +266,7 @@ const NotificationsScreen = () => {
                                     </span>
                                     {(opensBooking || opensReports) && (
                                       <span className="flex shrink-0 items-center gap-0.5 text-[12px] font-bold text-primary">
-                                        {opensReports ? "Open reports" : "View booking"}
+                                        {opensReports ? "Open reports" : n.data?.doctor === true ? "View appointment" : "View booking"}
                                         <ChevronRight className="h-3.5 w-3.5" />
                                       </span>
                                     )}

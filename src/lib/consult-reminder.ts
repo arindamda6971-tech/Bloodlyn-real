@@ -1,15 +1,18 @@
 /**
  * One reminder on the phone 10 minutes before a doctor consultation: "Your consultation
- * starts in 10 minutes". It is scheduled on the phone itself, so it shows even when
- * BloodLyn is closed, as long as the app has seen the time once (ConsultReminders loads it
- * when the app opens and follows live booking changes). A new time replaces it; a
- * cancelled, finished or ended consultation takes it away. A tap opens the booking.
+ * starts in 10 minutes", or in an online session, where the time is a likely one and the
+ * patient joins when the doctor calls, "Your turn is in about 10 minutes". It is scheduled
+ * on the phone itself, so it shows even when BloodLyn is closed, as long as the app has seen
+ * the time once (ConsultReminders loads it when the app opens and follows live booking
+ * changes). A new time replaces it; a cancelled, finished or ended consultation takes it
+ * away. A tap opens the booking.
  */
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { consultInfo, consultStatus } from "@/lib/doctor-orders";
 import { callEnded } from "@/lib/meet";
-import { consultAtOf, istTimeLabel, reminderAt } from "@/lib/consult-time";
+import { consultAtOf, consultTokenOf, istTimeLabel, reminderAt } from "@/lib/consult-time";
+import { doctorWithTitle } from "../../supabase/functions/_shared/patient-alert-words";
 
 export const CONSULT_REMINDER_KIND = "consult_reminder";
 
@@ -20,6 +23,7 @@ export interface ConsultReminderOrder {
   order_number?: string | null;
   scheduled_date?: string | null;
   consult_at?: string | null;
+  consult_token?: number | null;
   call_status?: string | null;
 }
 
@@ -44,6 +48,23 @@ export function consultReminderAt(order: ConsultReminderOrder, now = Date.now())
   return remind > now ? remind : null;
 }
 
+/** What the reminder says. */
+export function consultReminderWords(order: ConsultReminderOrder): { title: string; body: string } {
+  const name = consultInfo(order)?.doctorName;
+  const token = consultTokenOf(order);
+  if (token) {
+    return {
+      title: "Your turn is in about 10 minutes",
+      body: `Token ${token} with ${name ? doctorWithTitle(name) : "your doctor"}. Open BloodLyn and keep it open.`,
+    };
+  }
+  const at = consultAtOf(order);
+  return {
+    title: "Your consultation starts in 10 minutes",
+    body: `${name ? doctorWithTitle(name) : "Your doctor"}${at === null ? "" : ` at ${istTimeLabel(at)}`} on Google Meet. Tap to open your booking and join.`,
+  };
+}
+
 // What this phone was last told for each order, so repeated updates don't schedule again.
 const last = new Map<string, number | null>();
 
@@ -60,19 +81,16 @@ export async function syncConsultReminder(order: ConsultReminderOrder | null | u
     }
     // Never asks for permission here: only reminds when notifications are already allowed.
     if ((await LocalNotifications.checkPermissions()).display !== "granted") return;
-    const doctor = consultInfo(order)?.doctorName || "Your doctor";
-    const time = istTimeLabel(consultAtOf(order)!);
     await LocalNotifications.schedule({
       notifications: [
         {
           id,
-          title: "Your consultation starts in 10 minutes",
-          body: `${doctor} at ${time} on Google Meet. Tap to open your booking and join.`,
+          ...consultReminderWords(order),
           schedule: { at: new Date(at), allowWhileIdle: true },
           smallIcon: "ic_stat_bloodlyn",
           iconColor: "#0474DC",
           // NotificationTapHandler opens the booking (its appointment page) from orderId.
-          extra: { kind: CONSULT_REMINDER_KIND, orderId: order.id },
+          extra: { kind: CONSULT_REMINDER_KIND, orderId: order.id, doctor: true },
         },
       ],
     });

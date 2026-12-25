@@ -97,6 +97,12 @@ describe("a booking update shows once on the phone", () => {
     expect(inboxAlertOnPhone({ kind: "status", pushed_at: new Date(Date.now() + 1_000).toISOString() })).toBe("ring");
   });
 
+  it("leaves the doctor's call to its own phone alert, and rings where there is none", () => {
+    expect(inboxAlertOnPhone({ kind: "consult_time", status: "your_turn", pushed_at: null })).toBe("shown");
+    localStorage.clear();
+    expect(inboxAlertOnPhone({ kind: "consult_time", status: "your_turn", pushed_at: null })).toBe("ring");
+  });
+
   it("shows it as before without Firebase, or for alerts Firebase doesn't send", () => {
     expect(inboxAlertOnPhone({ kind: "consult_time", pushed_at: new Date(Date.now() - 60_000).toISOString() })).toBe("ring");
     localStorage.clear();

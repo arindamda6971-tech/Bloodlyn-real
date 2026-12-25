@@ -4,7 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { subscribeUserLive } from "@/lib/userLive";
 import { syncConsultReminder, type ConsultReminderOrder } from "@/lib/consult-reminder";
 
-const COLUMNS = "id, status, test_name, order_number, scheduled_date, consult_at, call_status";
+const COLUMNS = "id, status, test_name, order_number, scheduled_date, consult_at, consult_token, call_status";
 
 /**
  * Keeps the "consultation in 10 minutes" reminder on the phone in step with the patient's

@@ -107,11 +107,13 @@ export function phoneShowsBookingUpdates(): boolean {
 
 /**
  * What the app does with an inbox alert, so it never shows twice:
- * "shown" - Firebase showed it while the app was closed or in the background;
+ * "shown" - Firebase showed it while the app was closed or in the background, or it is the
+ *           doctor's call, which has its own phone alert (consult-push, PushAlerts);
  * "later" - the app is in the background and Firebase is sending it: decide on opening;
  * "ring"  - show it (the app is open, or this phone doesn't get Firebase alerts).
  */
-export function inboxAlertOnPhone(row: { kind: string; pushed_at?: string | null }): "ring" | "shown" | "later" {
+export function inboxAlertOnPhone(row: { kind: string; status?: string | null; pushed_at?: string | null }): "ring" | "shown" | "later" {
+  if (row.status === "your_turn" && hasPushToken()) return "shown";
   if (!hasPushToken() || !PHONE_INBOX_KINDS.includes(row.kind)) return "ring";
   const pushedAt = row.pushed_at ? Date.parse(row.pushed_at) : NaN;
   if (Number.isFinite(pushedAt) && pushedAt <= visibleSince) return "shown";

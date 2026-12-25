@@ -24,6 +24,18 @@ describe("Help & Support bookings", () => {
     const many = Array.from({ length: 14 }, (_, i) => order({ id: `o${i}`, created_at: `2026-12-${String(i + 1).padStart(2, "0")}T00:00:00Z` }));
     expect(supportOrderChoices(many)).toHaveLength(10);
   });
+  it("never says a doctor booking went to a lab", () => {
+    const consult = { test_name: "Video Call with Dr Sen (Rina)", lab_name: "BloodLyn Medical Care" };
+    const word = (over: Partial<Order>) => supportOrderChoices([order({ ...consult, ...over })])[0].status;
+    expect(word({ status: "confirmed", scheduled_date: "2099-01-01" })).toBe("Booked with the doctor");
+    expect(word({ status: "confirmed", scheduled_date: "2020-01-01" })).toBe("Missed");
+    expect(word({ status: "completed" })).toBe("Completed");
+    expect(supportOrderLines(supportOrderChoices([order({ ...consult, status: "cancelled" })])[0])).toEqual([
+      "Booking: BL-101 (ID a1)",
+      "Consultation: Video Call with Dr Sen (Rina) at BloodLyn Medical Care",
+      "Status when reported: Cancelled",
+    ]);
+  });
   it("puts the real booking on the ticket", () => {
     const [c] = supportOrderChoices([order({})]);
     expect(supportOrderLines(c)).toEqual(["Booking: BL-101 (ID a1)", "Tests: CBC, Lipid Profile at City Lab", "Status when reported: Waiting for lab"]);

@@ -33,7 +33,7 @@ export function notificationLook(n: Pick<Notification, "type" | "title">): { ton
   if (n.type === "promo") return { tone: "violet", Icon: Gift };
   if (n.type === "announcement") return { tone: "violet", Icon: Megaphone };
   if (/cancel|sorry|couldn't/.test(t)) return { tone: "red", Icon: XCircle };
-  if (/\breport/.test(t) || n.type === "report") return { tone: "green", Icon: FileText };
+  if (/\breport|prescription/.test(t) || n.type === "report") return { tone: "green", Icon: FileText };
   if (/\blate\b|no sample collector|move your visit|asks to move/.test(t)) return { tone: "amber", Icon: Clock };
   if (/consultation|doctor|your turn|you're next/.test(t)) return { tone: "blue", Icon: Stethoscope };
   if (/on the way|collector assigned|collector has changed|collection scheduled/.test(t)) return { tone: "blue", Icon: Truck };

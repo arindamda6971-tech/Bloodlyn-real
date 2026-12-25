@@ -109,15 +109,17 @@ serve(async (req) => {
 
     if (error) throw error
 
-    // "Your consultation is at 4:30 PM" in the patient's inbox, once per time set. An alert
-    // that can't be written never undoes the booking change: the booking shows the time anyway.
+    // In the patient's inbox, once per time set: "Your consultation is at 4:30 PM", or "It's
+    // your turn" for a call in an online session (the portal sends the session's queue with
+    // it). An alert that can't be written never undoes the booking change: the booking shows
+    // the time anyway.
     if (consultAt && current.user_id) {
       const { error: inboxError } = await supabaseClient.from('patient_notifications').upsert(
         {
           user_id: current.user_id,
           order_id,
           kind: 'consult_time',
-          status: 'scheduled',
+          status: Array.isArray(queue) ? 'your_turn' : 'scheduled',
           data: { test_name: current.test_name, order_number: current.order_number, consult_at: consultAt },
           dedupe_key: `consult_time:${order_id}:${consultAt}`,
         },

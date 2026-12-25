@@ -12,8 +12,9 @@ import type { PhonePush } from "./consult-push.ts";
 export const INBOX_PUSH_MAX_AGE_MS = 60 * 60_000;
 /** How long Firebase may hold it for a phone that's off or offline. */
 export const INBOX_PUSH_TTL_SECONDS = 24 * 3600;
-/** "On the way" is wrong once the collector has come and gone. */
-export const ON_THE_WAY_TTL_SECONDS = 2 * 3600;
+/** "On the way" is wrong once the collector has come and gone, and "today" the day after. */
+export const SOON_TTL_SECONDS = 2 * 3600;
+const SOON = ["on_the_way", "booked"];
 
 export interface InboxPushRow {
   id: string;
@@ -33,7 +34,7 @@ export function inboxPhonePush(row: InboxPushRow, now = Date.now()): PhonePush |
   if (!PHONE_INBOX_KINDS.includes(row.kind) || !row.order_id || !row.user_id) return null;
   const created = Date.parse(row.created_at);
   if (!Number.isFinite(created) || now - created > INBOX_PUSH_MAX_AGE_MS) return null;
-  const words = inboxWords(row);
+  const words = inboxWords(row, now);
   if (!words) return null;
   const d = row.data ?? {};
   const doctor = consultInfo({ test_name: text(d.test_name), order_number: text(d.order_number) }) !== null;
@@ -45,7 +46,7 @@ export function inboxPhonePush(row: InboxPushRow, now = Date.now()): PhonePush |
     body: words.message,
     route: doctor ? `/appointment/${row.order_id}` : `/tracking/${row.order_id}`,
     orderId: row.order_id,
-    ttlSeconds: row.status === "on_the_way" ? ON_THE_WAY_TTL_SECONDS : INBOX_PUSH_TTL_SECONDS,
+    ttlSeconds: SOON.includes(row.status ?? "") ? SOON_TTL_SECONDS : INBOX_PUSH_TTL_SECONDS,
   };
 }
 

@@ -42,6 +42,37 @@ export function pickedConsultAt(date: string | null | undefined, slot: string | 
   return `${date}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00+05:30`;
 }
 
+interface BookedOrder {
+  id: string;
+  order_number?: string | null;
+  test_name?: string | null;
+  scheduled_date?: string | null;
+  scheduled_time_slot?: string | null;
+}
+
+/**
+ * "Doctor appointment booked" for the patient's inbox (patient_notifications), and through
+ * it their phone. create-order writes it once the doctor's side has taken the booking, so it
+ * never tells of one that was refused. The words are in patient-alert-words.ts.
+ */
+export function consultBookedAlert(order: BookedOrder, userId: string, given: { token: number | null; at: string | null }) {
+  return {
+    user_id: userId,
+    order_id: order.id,
+    kind: "status",
+    status: "booked",
+    data: {
+      order_number: order.order_number ?? null,
+      test_name: order.test_name ?? null,
+      scheduled_date: order.scheduled_date ?? null,
+      scheduled_time_slot: order.scheduled_time_slot ?? null,
+      consult_token: given.token,
+      consult_at: given.at,
+    },
+    dedupe_key: `${order.id}:booked`,
+  };
+}
+
 export interface SharedReport {
   /** The patient's lab order the report belongs to. */
   id: string;

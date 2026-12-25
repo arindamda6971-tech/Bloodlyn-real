@@ -11,7 +11,7 @@ import { errorForLog } from "../_shared/log-error.ts";
 import { PAYMENT_DUE } from "../_shared/payment-status.ts";
 import { MAX_VISIT_PEOPLE, splitVisitCharges } from "../_shared/visit.ts";
 import { slotNoticeProblem } from "../_shared/booking-window.ts";
-import { MAX_SHARED_REPORTS, pickedConsultAt, pickedSession, sharedReportsFrom, type SharedReport } from "../_shared/consultBooking.ts";
+import { consultBookedAlert, MAX_SHARED_REPORTS, pickedConsultAt, pickedSession, sharedReportsFrom, type SharedReport } from "../_shared/consultBooking.ts";
 
 /** A cart item id that is a database row's own id (tests, test_packages, products), not a made-up one. */
 const PLAIN_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -569,6 +569,7 @@ Deno.serve(async (req) => {
     // 17 Dec 2026): the Partner side gives it the session's next token and a likely time.
     const pickedSessionLabel = isDoctorOnly ? pickedSession(scheduledTimeSlot) : null;
     let consultToken: number | null = null;
+    let consultAt: string | null = pickedAt;
     try {
       const adminKey = Deno.env.get("ADMIN_SUPABASE_PUBLISHABLE_KEY");
       if (adminKey) {
@@ -1470,6 +1471,7 @@ Deno.serve(async (req) => {
           const appointment = (delivery.body as { appointment?: { token_no?: unknown; consult_at?: unknown } } | null)?.appointment;
           consultToken = Number.isInteger(appointment?.token_no) ? (appointment?.token_no as number) : null;
           const likely = typeof appointment?.consult_at === "string" ? appointment.consult_at : null;
+          consultAt = likely;
           const { error: tokenError } = await adminClient
             .from("orders")
             .update({ consult_token: consultToken, ...(likely ? { consult_at: likely } : {}) })
@@ -1527,6 +1529,14 @@ Deno.serve(async (req) => {
       );
     }
 
+    // The doctor's side has the booking: tell the patient, in the bell and on their phone.
+    // An alert that can't be written never undoes the booking; the appointment page shows it.
+    if (isDoctorOnly) {
+      const { error: alertError } = await adminClient
+        .from("patient_notifications")
+        .upsert(consultBookedAlert(orderData, userId, { token: consultToken, at: consultAt }), { onConflict: "user_id,dedupe_key", ignoreDuplicates: true });
+      if (alertError) console.error("Couldn't add the booking to the patient's inbox:", errorForLog(alertError));
+    }
 
     const responsePayload = {
       orderId: orderData.id,

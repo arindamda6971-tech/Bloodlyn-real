@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 import type { Order } from "@/hooks/useOrders";
+import { consultStatus, isDoctorOrder, type ConsultStatus } from "@/lib/doctor-orders";
 
 /** One of the patient's own bookings, as the Help & Support order step shows it. */
 export type SupportOrderChoice = {
@@ -9,6 +10,8 @@ export type SupportOrderChoice = {
   lab: string;
   date: string;
   status: string;
+  /** A doctor consultation, not lab tests. */
+  doctor: boolean;
 };
 
 const STATUS_WORDS: Record<string, string> = {
@@ -22,6 +25,14 @@ const STATUS_WORDS: Record<string, string> = {
   lab_processing: "Lab processing",
   report_ready: "Report ready",
   report_delivered: "Report ready",
+  completed: "Completed",
+  cancelled: "Cancelled",
+  missed: "Missed",
+};
+
+/** A doctor booking never goes to a lab. */
+const CONSULT_WORDS: Record<ConsultStatus, string> = {
+  upcoming: "Booked with the doctor",
   completed: "Completed",
   cancelled: "Cancelled",
   missed: "Missed",
@@ -41,13 +52,15 @@ export function supportOrderChoices(orders: Order[] | null | undefined, limit = 
     .slice(0, limit)
     .map((o) => {
       const when = o.created_at ? new Date(o.created_at) : null;
+      const doctor = isDoctorOrder(o);
       return {
         id: String(o.id),
         orderNumber: o.order_number || `#${String(o.id).slice(0, 8)}`,
         tests: (o.test_name || "Lab test").split(",").map((t) => t.trim()).filter(Boolean).join(", "),
         lab: o.lab_name || "Lab",
         date: when && !isNaN(when.getTime()) ? format(when, "dd MMM yyyy") : "",
-        status: supportStatusWord(o.status),
+        status: doctor ? CONSULT_WORDS[consultStatus(o.status, o.scheduled_date)] : supportStatusWord(o.status),
+        doctor,
       };
     });
 }
@@ -57,7 +70,7 @@ export function supportOrderLines(order: SupportOrderChoice | null): string[] {
   if (!order) return [];
   return [
     `Booking: ${order.orderNumber} (ID ${order.id})`,
-    `Tests: ${order.tests} at ${order.lab}`,
+    `${order.doctor ? "Consultation" : "Tests"}: ${order.tests} at ${order.lab}`,
     `Status when reported: ${order.status}`,
   ];
 }

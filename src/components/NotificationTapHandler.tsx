@@ -11,8 +11,8 @@ export function tappedNotificationRoute(extra: Record<string, unknown> | null | 
   // "3 updates on your bookings" opens the list.
   if (extra.openList === true) return "/notifications";
   const orderId = typeof extra.orderId === "string" ? extra.orderId : "";
-  // Tracking forwards a doctor booking to its appointment page.
-  if (/^[0-9a-f-]{36}$/i.test(orderId)) return `/tracking/${orderId}`;
+  // Tracking forwards a doctor booking that isn't marked as one to its appointment page.
+  if (/^[0-9a-f-]{36}$/i.test(orderId)) return extra.doctor === true ? `/appointment/${orderId}` : `/tracking/${orderId}`;
   if (typeof extra.announcementId === "string") return "/notifications";
   return null;
 }

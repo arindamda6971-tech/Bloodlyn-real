@@ -3,6 +3,7 @@ import { subscribeUserLive } from "@/lib/userLive";
 import { useAuth } from "@/hooks/useAuth";
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { showPhoneAlert } from '@/lib/phone-alert';
+import { isDoctorOrder } from "@/lib/doctor-orders";
 import { onTheWayKey, onTheWayNotification, orderStatusNotification, runningLateNotification, shouldNotifyStatus } from "@/lib/order-notifications";
 import { Capacitor } from '@capacitor/core';
 import { inboxAlertOnPhone, phoneShowsBookingUpdates } from "@/lib/push-device";
@@ -13,6 +14,7 @@ import {
   inboxAlertIsFresh,
   inboxAlertKey,
   inboxClearedAt,
+  inboxIsDoctor,
   inboxNotification,
   inboxRemoved,
   markInboxRead,
@@ -91,6 +93,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     if (!user) return;
 
     const unsubscribe = subscribeUserLive("orders", user.id, (payload) => {
+      // A doctor booking has no lab. All its alerts come from the server inbox (syncInbox):
+      // a new row here may still be refused by the doctor's side, and has no token yet.
+      if (payload.eventType !== "DELETE" && isDoctorOrder(payload.new as { test_name?: string | null; order_number?: string | null })) return;
       if (payload.eventType === "INSERT") {
         const order = payload.new as { order_number: string; status: string };
         shouldNotifyStatus((payload.new as { id: string }).id, order.status);
@@ -272,14 +277,14 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         type: "order",
         read: !!row.read_at,
         created_at: row.created_at,
-        data: { orderId: row.order_id ?? undefined, orderNumber: row.data?.order_number, inboxId: row.id, inboxKey: row.dedupe_key },
+        data: { orderId: row.order_id ?? undefined, orderNumber: row.data?.order_number, doctor: inboxIsDoctor(row), inboxId: row.id, inboxKey: row.dedupe_key },
       };
       items.push(item);
       const { orderId, key } = inboxAlertKey(row);
       const onPhone = inboxAlertOnPhone(row);
-      // Firebase showed it while the app was closed: remember it, don't show it again.
+      // Firebase showed it already: remember it, don't show it again.
       if (onPhone === "shown") shouldNotifyStatus(orderId, key);
-      // Older than a day: just in the bell, no ring.
+      // Too old to be news (inboxAlertIsFresh): just in the bell, no ring.
       else if (onPhone === "ring" && !row.read_at && shouldNotifyStatus(orderId, key) && inboxAlertIsFresh(row)) fresh.push(item);
     }
 

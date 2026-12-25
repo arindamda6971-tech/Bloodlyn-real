@@ -1,9 +1,10 @@
 /**
  * What a patient is told about a booking, in one place for both sides: the app's bell and
  * phone banners (src/lib/order-notifications.ts and patient-inbox.ts re-export these) and
- * the phone alert the server sends when the app is closed (inbox-push). No imports, so
- * Deno and the app's bundler both read it as it is.
+ * the phone alert the server sends when the app is closed (inbox-push). Nothing here uses
+ * Deno, so the app's bundler reads it as it is.
  */
+import { istDay, istTimeLabel } from "./consultTime.ts";
 
 /** The patient cancelled it themself (cancel-order writes this reason). */
 export const cancelledByPatient = (reason: string | null | undefined) => /^cancelled by patient/i.test(reason?.trim() ?? "");
@@ -65,6 +66,11 @@ interface OrderRow {
   is_escalated?: boolean | null;
   cancellation_reason?: string | null;
   cancel_reason?: string | null;
+  /** Doctor bookings: the booked day, session or time, token and likely time. */
+  scheduled_date?: string | null;
+  scheduled_time_slot?: string | null;
+  consult_token?: number | null;
+  consult_at?: string | null;
 }
 
 /**
@@ -94,16 +100,51 @@ export function labCancelledMessage(order: { lab_name?: string | null }): OrderN
   };
 }
 
+/** "Dr Sen", whether or not the name was saved with "Dr". */
+export const doctorWithTitle = (name: string) => (/^dr\.?\s/i.test(name.trim()) ? name.trim() : `Dr ${name.trim()}`);
+
+/** "today", "tomorrow" or "Sat 27 Dec" for a booked day (YYYY-MM-DD, India). */
+function bookedDay(date: string | null | undefined, now: number): string {
+  const day = date && /^\d{4}-\d{2}-\d{2}/.test(date) ? date.slice(0, 10) : "";
+  if (!day) return "";
+  if (day === istDay(now)) return "today";
+  if (day === istDay(now + 86_400_000)) return "tomorrow";
+  return new Date(`${day}T00:00:00Z`)
+    .toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })
+    .replace(",", "");
+}
+
 /**
- * A doctor consultation is an order too, but it has no lab or collector: the doctor's
- * own words, and only for a finished or cancelled consultation (the booking screen has
- * already confirmed it, and calls ring on their own).
+ * The doctor's side took the booking (create-order): who, when, and the patient's token.
+ * Phones show it on the lock screen, so never the patient's name or the problem.
  */
-function consultationNotification(order: OrderRow, doctorName: string): OrderNotificationContent | null {
-  const doctor = /^dr\.?\s/i.test(doctorName) ? doctorName : `Dr ${doctorName}`;
+function consultBookedNotification(order: OrderRow, doctor: string, now: number): OrderNotificationContent {
+  const slot = slotTime(order.scheduled_time_slot);
+  // "As soon as possible" names no time: the doctor sets one.
+  const time = /\d/.test(slot) ? slot : "";
+  const at = order.consult_at ? Date.parse(order.consult_at) : NaN;
+  const token = Number.isInteger(order.consult_token) && order.consult_token! > 0 ? order.consult_token : null;
+  const who = [doctor, bookedDay(order.scheduled_date, now), time].filter(Boolean).join(", ");
+  const next = token
+    ? ` Your token is ${token}${Number.isFinite(at) ? `, at about ${istTimeLabel(at)}` : ""}.`
+    : time ? "" : " We'll tell you when the doctor sets a time.";
+  return { title: "Doctor appointment booked 🩺", message: `${who}.${next}` };
+}
+
+/**
+ * A doctor consultation is an order too, but it has no lab or collector: the doctor's own
+ * words. "booked" and "prescription_ready" aren't order statuses: create-order adds the
+ * first once the doctor's side has the booking, and record_order_events the second.
+ */
+function consultationNotification(order: OrderRow, doctorName: string, now: number): OrderNotificationContent | null {
+  const doctor = doctorWithTitle(doctorName);
+  if (order.status === "booked") return consultBookedNotification(order, doctor, now);
+  if (order.status === "prescription_ready") return { title: "Your prescription is ready 📄", message: `${doctor} has sent your prescription. Tap to see it.` };
   if (order.status === "completed") return { title: "Consultation completed", message: `Your consultation with ${doctor} is complete.` };
   if (order.status === "cancelled") {
     const reason = (order.cancellation_reason || order.cancel_reason || "").trim();
+    // Never reached the doctor: the booking screen said at once that nothing was booked.
+    if (/could not reach the doctor/i.test(reason)) return null;
     if (cancelledByPatient(reason) || closedByBloodLyn(reason)) return null;
     return { title: "Consultation cancelled", message: `${doctor} couldn't take your consultation. You can book another doctor.` };
   }
@@ -111,9 +152,9 @@ function consultationNotification(order: OrderRow, doctorName: string): OrderNot
 }
 
 /** What to tell the customer for a status, or null when it isn't worth a notification. */
-export function orderStatusNotification(order: OrderRow): OrderNotificationContent | null {
+export function orderStatusNotification(order: OrderRow, now = Date.now()): OrderNotificationContent | null {
   const consult = consultInfo(order);
-  if (consult) return consultationNotification(order, consult.doctorName);
+  if (consult) return consultationNotification(order, consult.doctorName, now);
   const name = collectorName(order);
   switch (order.status) {
     case "confirmed":
@@ -175,14 +216,18 @@ export function noCollectorYetNotification(order: { lab_name?: string | null; sc
   };
 }
 
+/** "2 PM - 4 PM" from "Afternoon (2 PM - 4 PM)"; a slot without brackets as it is. */
+function slotTime(slot: string | null | undefined): string {
+  const raw = (slot ?? "").trim();
+  return raw.includes("(") ? raw.slice(raw.indexOf("(") + 1, raw.lastIndexOf(")") > raw.indexOf("(") ? raw.lastIndexOf(")") : undefined) : raw;
+}
+
 /** "Tue, 16 Dec · 2 PM - 4 PM" for a lab's suggested visit time (date as YYYY-MM-DD, India). */
 export function visitTimeLabel(date: string | null | undefined, slot: string | null | undefined): string {
   const day = date && /^\d{4}-\d{2}-\d{2}/.test(date)
     ? new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${date.slice(0, 10)}T00:00:00Z`))
     : "";
-  const raw = (slot ?? "").trim();
-  const time = raw.includes("(") ? raw.slice(raw.indexOf("(") + 1, raw.lastIndexOf(")") > raw.indexOf("(") ? raw.lastIndexOf(")") : undefined) : raw;
-  return [day, time].filter(Boolean).join(" · ");
+  return [day, slotTime(slot)].filter(Boolean).join(" · ");
 }
 
 /**
@@ -223,7 +268,7 @@ export interface InboxWordsRow {
 const text = (v: unknown) => (typeof v === "string" ? v : null);
 
 /** The words for an inbox alert of the kinds above, or null when there is nothing to say. */
-export function inboxWords(row: InboxWordsRow): OrderNotificationContent | null {
+export function inboxWords(row: InboxWordsRow, now = Date.now()): OrderNotificationContent | null {
   const d = row.data ?? {};
   if (row.kind === "no_collector_yet") {
     return noCollectorYetNotification({ lab_name: text(d.lab_name), scheduled_time_slot: text(d.scheduled_time_slot) });
@@ -246,7 +291,11 @@ export function inboxWords(row: InboxWordsRow): OrderNotificationContent | null 
       delivery_partner_name: text(d.collector),
       cancellation_reason: text(d.cancellation_reason),
       is_escalated: d.is_escalated === true,
-    });
+      scheduled_date: text(d.scheduled_date),
+      scheduled_time_slot: text(d.scheduled_time_slot),
+      consult_token: typeof d.consult_token === "number" ? d.consult_token : null,
+      consult_at: text(d.consult_at),
+    }, now);
   }
   return null;
 }

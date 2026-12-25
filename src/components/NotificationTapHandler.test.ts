@@ -13,6 +13,10 @@ describe("where a tapped phone alert opens", () => {
     expect(tappedNotificationRoute({ orderId, orderNumber: "BL-1", notificationId: "n1" })).toBe(`/tracking/${orderId}`);
   });
 
+  it("opens a doctor booking's own page", () => {
+    expect(tappedNotificationRoute({ orderId, doctor: true })).toBe(`/appointment/${orderId}`);
+  });
+
   it("opens the notifications list for several updates at once", () => {
     expect(tappedNotificationRoute({ openList: true })).toBe("/notifications");
   });
