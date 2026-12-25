@@ -9,6 +9,8 @@ import {
   isFixedSlotBookable,
   isSameDaySlotBookable,
   parseSlotStartMinutes,
+  hasTimeLeft,
+  slotNote,
   toSortedSlotItems,
 } from "@/lib/lab-slots";
 
@@ -94,6 +96,36 @@ describe("lab slot bucketing", () => {
     expect(hasFixedSlotStarted(FIXED_COLLECTION_SLOTS[1], 0, nowAtNineAmIst)).toBe(true);
     expect(hasFixedSlotStarted(FIXED_COLLECTION_SLOTS[2], 0, nowAtNineAmIst)).toBe(false);
     expect(hasFixedSlotStarted(FIXED_COLLECTION_SLOTS[0], 1, nowAtNineAmIst)).toBe(false);
+  });
+
+  it("says why a time can't be picked before how many places it has", () => {
+    const nineAmIst = new Date("2026-06-01T03:30:00.000Z");
+    const nineFortyAmIst = new Date("2026-06-01T04:10:00.000Z");
+    const places = { capacity: 4, remaining: 4 };
+    const [, eightAm, tenAm, noon] = FIXED_COLLECTION_SLOTS;
+
+    // Used to say "4 places left" under a time that had gone.
+    expect(slotNote(eightAm, 0, places, nineAmIst)).toBe("Time passed");
+    expect(slotNote(tenAm, 0, places, nineFortyAmIst)).toBe("Booking closed");
+    expect(slotNote(eightAm, 1, places, nineAmIst)).toBe("4 places left");
+    expect(slotNote(noon, 0, { capacity: 4, remaining: 1 }, nineAmIst)).toBe("1 place left");
+    expect(slotNote(noon, 0, { capacity: 4, remaining: 0 }, nineAmIst)).toBe("Full");
+    expect(slotNote(eightAm, 0, { capacity: 0, remaining: 0 }, nineAmIst)).toBe("Not offered");
+    // The lab hasn't set a number of places: nothing to say about a time that can be picked.
+    expect(slotNote(noon, 0, undefined, nineAmIst)).toBeNull();
+    expect(slotNote(noon, 0, { capacity: null, remaining: null }, nineAmIst)).toBeNull();
+  });
+
+  it("goes by India time, wherever the phone is", () => {
+    // 1 June 8:45 PM in UTC is already 2 June 2:15 AM in India: every time of 2 June is ahead.
+    expect(slotNote(FIXED_COLLECTION_SLOTS[0], 0, undefined, new Date("2026-06-01T20:45:00.000Z"))).toBeNull();
+  });
+
+  it("knows when today has no time left", () => {
+    const at = (iso: string) => new Date(iso);
+    expect(hasTimeLeft(0, at("2026-06-01T09:00:00.000Z"))).toBe(true); // 2:30 PM: 4 PM is still open
+    expect(hasTimeLeft(0, at("2026-06-01T10:15:00.000Z"))).toBe(false); // 3:45 PM: under 30 minutes to it
+    expect(hasTimeLeft(1, at("2026-06-01T10:15:00.000Z"))).toBe(true);
   });
 
   it("resolves exact two-hour slots before their repeated day-part labels", () => {

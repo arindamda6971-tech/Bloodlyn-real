@@ -117,3 +117,34 @@ export function rememberInboxCleared(userId: string, at = Date.now()): void {
     // Storage unavailable: cleared for this visit only.
   }
 }
+
+/**
+ * Alerts the patient removed one by one stay removed on this phone: their keys
+ * (dedupe_key), each with when. Forgotten once the bell no longer looks back that far.
+ */
+const removedKey = (userId: string) => `bloodlyn-inbox-removed-${userId}`;
+export function inboxRemoved(userId: string): Record<string, number> {
+  try {
+    const saved = JSON.parse(localStorage.getItem(removedKey(userId)) ?? "{}");
+    return saved && typeof saved === "object" && !Array.isArray(saved) ? (saved as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+function saveInboxRemoved(userId: string, removed: Record<string, number>): void {
+  try {
+    localStorage.setItem(removedKey(userId), JSON.stringify(removed));
+  } catch {
+    // Storage unavailable: removed for this visit only.
+  }
+}
+export function rememberInboxRemoved(userId: string, key: string, at = Date.now()): void {
+  const oldest = at - (INBOX_DAYS + 1) * 24 * 3600_000;
+  const kept = Object.entries(inboxRemoved(userId)).filter(([, when]) => when > oldest);
+  saveInboxRemoved(userId, { ...Object.fromEntries(kept), [key]: at });
+}
+/** Undo: the alert may show again. */
+export function forgetInboxRemoved(userId: string, key: string): void {
+  const { [key]: _back, ...rest } = inboxRemoved(userId);
+  saveInboxRemoved(userId, rest);
+}

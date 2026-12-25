@@ -13,6 +13,7 @@ const corsHeaders = {
 };
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { errorForLog } from "../_shared/log-error.ts";
 
 const PARTNER_URL =
   "https://wkhwuzsiehrcvlxfeytf.supabase.co/functions/v1/doctor-directory";
@@ -48,7 +49,7 @@ async function bookedToday(doctors: any[]): Promise<Map<string, number>> {
       counts.set(String(row.vendor_id), (counts.get(String(row.vendor_id)) ?? 0) + 1);
     }
   } catch (err) {
-    console.warn("Today's doctor bookings unavailable (no one is shown as full):", err);
+    console.warn("Today's doctor bookings unavailable (no one is shown as full):", errorForLog(err));
   }
   return counts;
 }
@@ -67,7 +68,7 @@ async function consultRatings(): Promise<Map<string, Rating>> {
       ratings.set(String(row.doctor_id), { rating: Number(row.rating) || 0, reviews: Number(row.reviews) || 0 });
     }
   } catch (err) {
-    console.warn("Doctor ratings unavailable (the list is shown without them):", err);
+    console.warn("Doctor ratings unavailable (the list is shown without them):", errorForLog(err));
   }
   return ratings;
 }
@@ -188,7 +189,7 @@ Deno.serve(async (req) => {
       },
     });
   } catch (err) {
-    console.error("doctor-directory proxy error:", err);
+    console.error("doctor-directory proxy error:", errorForLog(err));
     return new Response(
       JSON.stringify({ error: "Failed to fetch doctor directory", doctors: [] }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },

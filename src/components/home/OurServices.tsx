@@ -1,13 +1,21 @@
 import { memo } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
+import { formatRupees } from "@/lib/booking-format";
 import { ServiceIllustration, type ServiceIllustrationName } from "./ServiceIllustrations";
+
+interface OurServicesProps {
+  /** Lowest price near the patient. Null = no lab does it (no tile); undefined = not known yet. */
+  ecgFrom?: number | null;
+  bpFrom?: number | null;
+}
 
 interface Service {
   label: string;
   path: string;
   badge: string;
-  price?: string;
+  /** Which of the prices above belongs to this tile. */
+  from?: keyof OurServicesProps;
   cta?: string;
   art: ServiceIllustrationName;
   /** Tile background and badge colours. */
@@ -16,14 +24,12 @@ interface Service {
 }
 
 const SERVICES: Service[] = [
-  { label: "Consult Doctor", path: "/doctor-consult", badge: "Live video", price: "From ₹299", art: "doctor",
+  { label: "Consult Doctor", path: "/doctor-consult", badge: "Live video", art: "doctor",
     tint: "from-sky-100 via-sky-50 to-white", badgeTone: "text-sky-700" },
-  { label: "ECG Test", path: "/ecg-test", badge: "At home", price: "From ₹499", art: "ecg",
+  { label: "ECG Test", path: "/ecg-test", badge: "At home", from: "ecgFrom", art: "ecg",
     tint: "from-rose-100 via-rose-50 to-white", badgeTone: "text-rose-700" },
-  { label: "BP Check", path: "/bp-check", badge: "Home visit", price: "From ₹199", art: "bp",
+  { label: "BP Check", path: "/bp-check", badge: "Home visit", from: "bpFrom", art: "bp",
     tint: "from-indigo-100 via-indigo-50 to-white", badgeTone: "text-indigo-700" },
-  { label: "Physiotherapy", path: "/physio-consult", badge: "Expert care", price: "From ₹599", art: "physio",
-    tint: "from-teal-100 via-emerald-50 to-white", badgeTone: "text-teal-700" },
   { label: "Upload Prescription", path: "/upload-prescription", badge: "We'll call you to book", cta: "Upload", art: "prescription",
     tint: "from-amber-100 via-orange-50 to-white", badgeTone: "text-amber-700" },
 ];
@@ -35,15 +41,22 @@ const preload = (path: string) => {
   else if (path === "/bp-check") import("../../pages/BPCheckScreen");
 };
 
-/** Home "Our services": light tiles with a soft-3D illustration each; Upload Prescription spans both columns. */
-const OurServices = memo(() => {
+/**
+ * Home "Our services": light tiles with a soft-3D illustration each. Upload Prescription spans
+ * both columns, and so does a tile that would be alone in its row.
+ */
+const OurServices = memo((props: OurServicesProps) => {
   const navigate = useNavigate();
+  const services = SERVICES.filter((s) => !s.from || props[s.from] !== null);
+  const narrow = services.filter((s) => !s.cta);
+  const alone = narrow.length % 2 === 1 ? narrow[narrow.length - 1] : null;
   return (
     <section className="px-4 mt-8" style={{ contain: "content" }}>
       <h2 className="text-[19px] font-extrabold text-foreground tracking-tight mb-3">Our services</h2>
       <div className="grid grid-cols-2 gap-3">
-        {SERVICES.map((s) => {
-          const wide = !!s.cta;
+        {services.map((s) => {
+          const wide = !!s.cta || s === alone;
+          const price = s.from ? props[s.from] : null;
           return (
             <button
               type="button"
@@ -66,9 +79,9 @@ const OurServices = memo(() => {
                     {s.badge}
                   </span>
                   <span className="block text-[16px] font-extrabold text-slate-900 leading-tight">{s.label}</span>
-                  {s.price && (
+                  {!!price && (
                     <span className="mt-1 flex items-center gap-0.5 text-[12.5px] font-semibold text-slate-600">
-                      {s.price}
+                      From {formatRupees(price)}
                       <ChevronRight className="w-3.5 h-3.5" strokeWidth={2.5} />
                     </span>
                   )}

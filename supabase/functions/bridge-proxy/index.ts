@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { errorForLog } from "../_shared/log-error.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -157,7 +158,7 @@ Deno.serve(async (req) => {
       fetchOptions.body = JSON.stringify(payload);
     }
 
-    console.log(`Bridge proxy: ${method} ${url}`);
+    console.log(`Bridge proxy: ${normalizedMethod} ${baseEndpoint}`);
 
     const bridgeResponse = await fetch(url, fetchOptions);
     const responseData = await bridgeResponse.json();
@@ -167,7 +168,7 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (error) {
-    console.error("Bridge proxy error:", error);
+    console.error("Bridge proxy error:", errorForLog(error));
     return new Response(JSON.stringify({ error: "Bridge proxy failed", details: String(error) }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },

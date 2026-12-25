@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { errorForLog } from "../_shared/log-error.ts";
 
 /**
  * Bookings that didn't reach the lab's Partner Portal, for BloodLyn Admin.
@@ -117,7 +118,7 @@ Deno.serve(async (req) => {
       error: delivered ? null : result?.forward?.error || result?.forward?.body || "The lab's portal didn't accept it",
     });
   } catch (e) {
-    console.error("ops-delivery-issues error:", e);
+    console.error("ops-delivery-issues error:", errorForLog(e));
     return json({ error: "Something went wrong. Please try again." }, 500);
   }
 });

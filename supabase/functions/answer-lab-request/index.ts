@@ -6,6 +6,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { normalizeCollectionSlot } from "../_shared/slot-capacity.ts";
 import { fetchLabSchedule } from "../_shared/partner-schedule.ts";
 import { slotCapacityOn } from "../_shared/lab-capacity.ts";
+import { errorForLog } from "../_shared/log-error.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -66,12 +67,12 @@ Deno.serve(async (req) => {
       }
       if (error.code === "P0002") return json({ error: "Request not found" }, 404);
       if (error.code === "22023") return json({ error: error.message, code: error.details || "not_changeable" }, 409);
-      console.error("answer_lab_visit_request failed:", error);
+      console.error("answer_lab_visit_request failed:", errorForLog(error));
       return json({ error: "Could not save your answer. Please try again." }, 500);
     }
     return json({ result: data });
   } catch (error) {
-    console.error("Unexpected answer-lab-request error:", error);
+    console.error("Unexpected answer-lab-request error:", errorForLog(error));
     return json({ error: "Could not save your answer. Please try again." }, 500);
   }
 });

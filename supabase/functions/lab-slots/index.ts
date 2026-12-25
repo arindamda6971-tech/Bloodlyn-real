@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { COLLECTION_SLOTS, normalizeCollectionSlot, parseSlotCapacities } from "../_shared/slot-capacity.ts";
 import { bookedVisitsBySlot } from "../_shared/visit.ts";
+import { errorForLog } from "../_shared/log-error.ts";
 
 // Edge function: fetch lab_time_slots rows from the Partner Supabase project.
 // Public read (no auth required); caller passes ?lab_user_id=<uuid>.
@@ -62,7 +63,7 @@ Deno.serve(async (req) => {
 
     const data = await res.json();
     if (!res.ok) {
-      console.error("Partner PostgREST error:", res.status, data);
+      console.error("Partner PostgREST error:", res.status, errorForLog(data));
     }
 
     // No fabricated fallback: the customer app must show the lab's real
@@ -114,7 +115,7 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
-    console.error("lab-slots error:", e);
+    console.error("lab-slots error:", errorForLog(e));
     return new Response(JSON.stringify({ error: "Unhandled error", details: String(e) }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },

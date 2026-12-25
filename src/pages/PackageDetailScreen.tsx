@@ -38,6 +38,7 @@ import {
   formatHours,
   formatRupees,
   groupIncludedTests,
+  packageClosedText,
   prettyGroupName,
   sampleText,
   savings,
@@ -137,6 +138,7 @@ const PackageDetailScreen = () => {
   const CategoryIcon = (pkg.category && CATEGORY_ICONS[pkg.category]) || FlaskConical;
   const saved = savings(pkg);
   const inCart = hasItem(pkg.id, pkg.name);
+  const closedText = inCart ? null : packageClosedText(pkg);
 
   const handleBook = () => {
     const ok = addToCart({
@@ -414,9 +416,10 @@ const PackageDetailScreen = () => {
           className="ml-auto h-12 rounded-full px-6 text-base font-semibold gap-2"
           onClick={inCart ? () => navigate("/cart") : handleBook}
           variant={inCart ? "softSuccess" : "default"}
+          disabled={!!closedText}
         >
-          {inCart ? <Check className="w-5 h-5" /> : <ShoppingCart className="w-5 h-5" />}
-          {inCart ? "View cart" : "Book now"}
+          {inCart ? <Check className="w-5 h-5" /> : !closedText && <ShoppingCart className="w-5 h-5" />}
+          {inCart ? "View cart" : closedText ?? "Book now"}
         </Button>
       </div>
     </MobileLayout>

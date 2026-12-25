@@ -65,6 +65,7 @@ import { LabOpenBadge, LabRating } from "@/components/labs/lab-display";
 import { LabCover, type LabArt } from "@/components/labs/LabCover";
 import { offeredCollectionSlots, tidyLabAddress } from "@/lib/lab-hours";
 import { isLabClosed } from "@/lib/lab-reliability";
+import { homeBpPrice, homeEcgPrice } from "@/lib/home-services";
 import { labServesPincode, labTooFar, useUserPincode } from "@/hooks/useUserPincode";
 import { usePatientPoint } from "@/hooks/usePatientPoint";
 import { activeLabOffers, describeLabOffer, type LabOffer } from "../../supabase/functions/_shared/lab-offers";
@@ -202,7 +203,7 @@ const LabDetailScreen = () => {
   // The cover Home showed for this lab (it varies a colour to differ from its neighbours).
   const homeCover = (useLocation().state as { cover?: { palette: number; art: LabArt } } | null)?.cover;
   const navigate = useNavigate();
-  const { addToCart, pendingItem, confirmReplace, cancelReplace, items, hasItem, subtotal: cartSubtotal } = useCart();
+  const { addToCart, pendingItem, confirmReplace, cancelReplace, items, hasItem, subtotal: cartSubtotal, currentLabName } = useCart();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>("general");
@@ -522,9 +523,9 @@ const LabDetailScreen = () => {
   const city = labFromDb?.city?.trim() ?? "";
   const street = labFromDb?.address?.trim() ?? "";
   const labAddress = tidyLabAddress(street, city);
-  const offersBp = !!labFromDb?.offers_home_bp;
-  const offersEcg = !!(labFromDb?.offers_home_ecg || labFromDb?.ecg_available);
-  const serviceCount = 1 + (offersBp ? 1 : 0) + (offersEcg ? 1 : 0);
+  const bpPrice = homeBpPrice(labFromDb);
+  const ecgPrice = homeEcgPrice(labFromDb);
+  const serviceCount = 1 + (bpPrice !== null ? 1 : 0) + (ecgPrice !== null ? 1 : 0);
 
   const handleAddTest = (testId: string, testName: string) => {
     const test = lab.tests.find((t) => t.id === testId);
@@ -727,7 +728,7 @@ const LabDetailScreen = () => {
               </span>
             </button>
 
-            {offersBp && (
+            {bpPrice !== null && (
               <button
                 type="button"
                 onClick={() => {
@@ -738,12 +739,12 @@ const LabDetailScreen = () => {
                         name: labName,
                         logo_url: logoUrl,
                         vendor_id: labFromDb?.vendor_id ?? null,
-                        home_bp_price: labFromDb?.home_bp_price || 199,
+                        home_bp_price: bpPrice,
                       },
                     },
                   });
                 }}
-                disabled={isOutOfArea}
+                disabled={cannotBook}
                 className="flex min-w-0 items-center gap-1.5 rounded-2xl border border-border/60 bg-white px-2 py-2 text-left shadow-sm transition-transform active:scale-95 disabled:opacity-50 disabled:active:scale-100"
               >
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#E0EEFF]">
@@ -751,12 +752,12 @@ const LabDetailScreen = () => {
                 </span>
                 <span className="min-w-0">
                   <span className="block truncate text-[12px] font-bold text-foreground">{serviceCount === 3 ? "BP" : "BP check"}</span>
-                  <span className="block truncate text-[11.5px] font-semibold text-muted-foreground">{formatRupees(labFromDb?.home_bp_price || 199)}</span>
+                  <span className="block truncate text-[11.5px] font-semibold text-muted-foreground">{formatRupees(bpPrice)}</span>
                 </span>
               </button>
             )}
 
-            {offersEcg && (
+            {ecgPrice !== null && (
               <button
                 type="button"
                 onClick={() => {
@@ -767,13 +768,12 @@ const LabDetailScreen = () => {
                         name: labName,
                         logo_url: logoUrl,
                         vendor_id: labFromDb?.vendor_id ?? null,
-                        home_ecg_price: labFromDb?.ecg_price || 599,
-                        ecg_available: true,
+                        home_ecg_price: ecgPrice,
                       },
                     },
                   });
                 }}
-                disabled={isOutOfArea}
+                disabled={cannotBook}
                 className="flex min-w-0 items-center gap-1.5 rounded-2xl border border-border/60 bg-white px-2 py-2 text-left shadow-sm transition-transform active:scale-95 disabled:opacity-50 disabled:active:scale-100"
               >
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#dcfce7]">
@@ -781,7 +781,7 @@ const LabDetailScreen = () => {
                 </span>
                 <span className="min-w-0">
                   <span className="block truncate text-[12px] font-bold text-foreground">ECG</span>
-                  <span className="block truncate text-[11.5px] font-semibold text-muted-foreground">{formatRupees(labFromDb?.ecg_price || 599)}</span>
+                  <span className="block truncate text-[11.5px] font-semibold text-muted-foreground">{formatRupees(ecgPrice)}</span>
                 </span>
               </button>
             )}
@@ -827,7 +827,7 @@ const LabDetailScreen = () => {
         <ActiveOffers centerId={labFromDb?.id ?? undefined} />
 
         {/* Schedule Section */}
-        <div className="px-4 mb-4">
+        <div className="mt-5 px-4 mb-4">
           <h2 className="text-[17px] font-black text-foreground tracking-tight mb-3">Schedules</h2>
           <div className="grid grid-cols-7 gap-1.5">
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day, dayIndex) => {
@@ -1017,7 +1017,7 @@ const LabDetailScreen = () => {
             <span className="min-w-0 flex-1 text-left">
               <span className="block text-[17px] font-black tabular-nums leading-tight">{formatRupees(cartSubtotal)}</span>
               <span className="block truncate text-[11px] font-semibold text-white/60">
-                {items.length} {items.length === 1 ? "test" : "tests"} · {lab.name}
+                {items.length} {items.length === 1 ? "test" : "tests"} · {currentLabName || lab.name}
               </span>
             </span>
             <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-white px-4 py-2.5 text-[13px] font-bold text-[#0f172a]">

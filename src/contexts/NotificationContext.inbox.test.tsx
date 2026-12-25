@@ -45,6 +45,7 @@ vi.mock("@capacitor/local-notifications", () => ({
 }));
 
 import { NotificationProvider, useNotifications } from "./NotificationContext";
+import { inboxRemoved, rememberInboxRemoved } from "@/lib/patient-inbox";
 
 const ORDER = "3f2b1c4d-5e6f-4a1b-9c8d-7e6f5a4b3c2d";
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
@@ -156,5 +157,56 @@ describe("the patient's inbox", () => {
       await new Promise((r) => setTimeout(r, 700));
     });
     expect(ctx.notifications).toEqual([]);
+  });
+
+  const comeBack = () =>
+    act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      await new Promise((r) => setTimeout(r, 700));
+    });
+
+  it("keeps one removed alert removed, leaves the others, and marks it read with the next read", async () => {
+    h.rows = [row({}), row({ id: "r2", status: "partner_assigned", dedupe_key: `${ORDER}:partner_assigned`, data: { collector: "aniket karan" } })];
+    open();
+    await screen.findByText("unread: Lab accepted your booking ✅");
+    act(() => ctx.removeNotification(ctx.notifications.find((n) => n.id === "inbox-r1")!));
+    expect(ctx.notifications.map((n) => n.id)).toEqual(["inbox-r2"]);
+    h.read = [];
+    h.alert.mockClear();
+    await comeBack();
+    expect(ctx.notifications.map((n) => n.id)).toEqual(["inbox-r2"]);
+    expect(h.read).toEqual([["r1"]]);
+    expect(h.alert).not.toHaveBeenCalled();
+  });
+
+  it("brings a removed alert back with Undo, unread as it was", async () => {
+    h.rows = [row({}), row({ id: "r2", status: "partner_assigned", dedupe_key: `${ORDER}:partner_assigned`, created_at: minutesAgo(5) })];
+    open();
+    await screen.findByText("unread: Lab accepted your booking ✅");
+    const gone = ctx.notifications.find((n) => n.id === "inbox-r1")!;
+    act(() => ctx.removeNotification(gone));
+    act(() => ctx.restoreNotification(gone));
+    expect(ctx.notifications.map((n) => n.id)).toEqual(["inbox-r2", "inbox-r1"]);
+    await comeBack();
+    expect(ctx.notifications.map((n) => [n.id, n.read])).toEqual([["inbox-r2", false], ["inbox-r1", false]]);
+  });
+
+  it("doesn't bring back from the server an alert that was removed right after it arrived live", async () => {
+    open();
+    await act(async () => {
+      h.live!({ eventType: "UPDATE", new: { id: ORDER, order_number: "BL1001", status: "accepted", lab_name: "Good Lab" } });
+    });
+    act(() => ctx.removeNotification(ctx.notifications[0]));
+    h.rows = [row({})];
+    await comeBack();
+    expect(ctx.notifications).toEqual([]);
+  });
+
+  it("forgets removed alerts once the bell no longer looks back that far", () => {
+    const now = Date.now();
+    rememberInboxRemoved("patient-1", "old", now - 9 * 24 * 3600_000);
+    rememberInboxRemoved("patient-1", "new", now);
+    expect(Object.keys(inboxRemoved("patient-1"))).toEqual(["new"]);
+    expect(inboxRemoved("someone-else")).toEqual({});
   });
 });

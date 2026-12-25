@@ -8,6 +8,8 @@ import {
   formatRupees,
   savings,
   includedPreview,
+  packageClosedText,
+  packagesForPincode,
   reportText,
   sortPackages,
   toHealthPackage,
@@ -63,6 +65,24 @@ describe("toHealthPackage", () => {
 describe("package lists", () => {
   const a = toHealthPackage(row({ id: "a", price: 500, tests_count: 10, category: "diabetes" }));
   const b = toHealthPackage(row({ id: "b", price: 1500, tests_count: 60, category: "full_body", is_popular: true }));
+
+  it("leaves out packages that can't be booked, and says why on the package page", () => {
+    const at = (id: string, over: Record<string, unknown> = {}, lab: Record<string, unknown> = {}) =>
+      toHealthPackage(row({ id, is_active: true, ...over, diagnostic_centers: { id: `lab-${id}`, name: "Lab", pincode: "700001", is_active: true, ...lab } }));
+    const open = at("open");
+    const off = at("off", { is_active: false });
+    const suspended = at("suspended", {}, { is_active: false });
+    const onHold = at("hold", {}, { bookings_on_hold: true });
+    const paused = at("paused", {}, { paused_until: new Date(Date.now() + 3_600_000).toISOString() });
+    const unknown = at("unknown", {}, { is_active: null });
+
+    expect(packagesForPincode([open, off, suspended, onHold, paused, unknown], "700001").map((p) => p.id)).toEqual(["open", "unknown"]);
+    expect(packageClosedText(open)).toBeNull();
+    expect(packageClosedText(off)).toBe("Not available");
+    expect([suspended, onHold, paused].map(packageClosedText)).toEqual(["Lab closed", "Lab closed", "Lab closed"]);
+    // Saved on the phone by an older version, which didn't know whether it was switched off.
+    expect(packageClosedText({ ...open, isActive: undefined })).toBeNull();
+  });
 
   it("offers chips only for categories that have packages, in the standard order", () => {
     expect(categoriesWithPackages([a, b]).map((c) => c.value)).toEqual(["full_body", "diabetes"]);

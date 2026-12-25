@@ -13,10 +13,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { useUserPincode, labServesPincode, labTooFarMessage } from "@/hooks/useUserPincode";
 import { evaluateLabServiceability } from "@/lib/labServiceability";
 import { isLabClosed } from "@/lib/lab-reliability";
-import { usePlatformFeeFlat } from "@/hooks/usePlatformFee";
+import { usePlatformFee } from "@/hooks/usePlatformFee";
 import { getStoredPrescription } from "@/lib/order-prescription";
 import { useAuth } from "@/hooks/useAuth";
-import { calculateDeliveryFee } from "@/lib/delivery-fee";
+import { cartBill } from "@/lib/cart-bill";
+import { homeBpPrice, homeEcgPrice } from "@/lib/home-services";
+import { findRepeatBooking } from "@/lib/repeat-booking";
+import RepeatBookingDialog from "@/components/booking/RepeatBookingDialog";
 import {
   activeLabOffers,
   describeLabOffer,
@@ -73,6 +76,7 @@ const PaymentScreen = () => {
   const stateSubtotal = paymentState?.subtotal || cartSubtotal;
   
   const { user } = useAuth();
+  const [alreadyBookedTests, setAlreadyBookedTests] = useState<string[]>([]);
 
   const [appointmentOpen, setAppointmentOpen] = useState(true);
   const [orderOpen, setOrderOpen] = useState(true);
@@ -86,7 +90,10 @@ const PaymentScreen = () => {
   const [ecgAddonSelected, setEcgAddonSelected] = useState(false);
   const [labOffers, setLabOffers] = useState<LabOffer[]>([]);
   const [appliedOffer, setAppliedOffer] = useState<LabOffer | null>(null);
-  const [deliveryFeeRules, setDeliveryFeeRules] = useState<unknown>(null);
+  // The lab's home visit fee rules, undefined until they are read. Place Order waits for them.
+  const [deliveryFeeRules, setDeliveryFeeRules] = useState<unknown>(undefined);
+  const [feesFailed, setFeesFailed] = useState(false);
+  const [feesTry, setFeesTry] = useState(0);
 
 
 
@@ -126,42 +133,39 @@ const PaymentScreen = () => {
 
   useEffect(() => {
     let cancelled = false;
+    setDeliveryFeeRules(undefined);
+    setFeesFailed(false);
     if (!orderLabId) {
       setBpAddonPrice(null);
       setEcgAddonPrice(null);
-      setDeliveryFeeRules(null);
       return;
     }
 
     (async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("diagnostic_centers")
         .select("offers_home_bp, home_bp_price, offers_home_ecg, ecg_available, ecg_price, delivery_fee_rules")
         .eq("id", orderLabId)
         .maybeSingle();
       if (cancelled) return;
+      if (error) {
+        setFeesFailed(true);
+        return;
+      }
       setDeliveryFeeRules(data?.delivery_fee_rules ?? null);
 
-      if (!alreadyHasBpItem && data?.offers_home_bp === true) {
-        // Fall back to 99 instead of 299, but ideally should match Cart
-        setBpAddonPrice(Number(data.home_bp_price) || 99);
-      } else {
-        setBpAddonPrice(null);
-        setBpAddonSelected(false);
-      }
+      const bpPrice = alreadyHasBpItem ? null : homeBpPrice(data);
+      setBpAddonPrice(bpPrice);
+      if (bpPrice === null) setBpAddonSelected(false);
 
-      if (!alreadyHasEcgItem && (data?.offers_home_ecg === true || data?.ecg_available === true)) {
-        // Fall back to 299 instead of 599, but ideally should match Cart
-        setEcgAddonPrice(Number(data.ecg_price) || 299);
-      } else {
-        setEcgAddonPrice(null);
-        setEcgAddonSelected(false);
-      }
+      const ecgPrice = alreadyHasEcgItem ? null : homeEcgPrice(data);
+      setEcgAddonPrice(ecgPrice);
+      if (ecgPrice === null) setEcgAddonSelected(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, [orderLabId, alreadyHasBpItem, alreadyHasEcgItem]);
+  }, [orderLabId, alreadyHasBpItem, alreadyHasEcgItem, feesTry]);
 
   // The lab's offers come with its row (synced from the Partner portal). A query
   // of their own, so a lab without the column yet still loads its fee rules above.
@@ -200,10 +204,24 @@ const PaymentScreen = () => {
   }, [appliedOffer, effectiveSubtotal]);
 
   const discount = Math.round(appliedDiscount);
-  const platformFee = usePlatformFeeFlat();
-  const collectionFee = isFreeDelivery ? 0 : calculateDeliveryFee(deliveryFeeRules, effectiveSubtotal);
-  const baseTotal = Math.max(0, effectiveSubtotal - discount) + collectionFee + platformFee;
-  const total = baseTotal;
+  const { fee: platformFee, isLoading: platformFeeLoading } = usePlatformFee();
+  const bill = cartBill({
+    subtotal: effectiveSubtotal,
+    labId: orderLabId,
+    // An order with no real lab has no fee rules to wait for.
+    consultation: !orderLabId,
+    feeRules: deliveryFeeRules,
+    feesLoading: !feesFailed,
+    platformFee,
+    platformFeeLoading,
+    discount,
+    freeVisit: isFreeDelivery,
+  });
+  // A platform fee that can't be read never holds a booking up: the server adds the real one.
+  const feesLoading = bill.homeVisit.state === "loading" || bill.platformFeeLoading;
+  const canPlaceOrder = !feesLoading && !feesFailed;
+  const total = bill.total ?? Math.max(0, effectiveSubtotal - discount) + bill.visitFee;
+  const totalText = feesLoading ? "…" : bill.total === null ? `${formatRupees(total)} + fees` : formatRupees(total);
 
 
 
@@ -269,7 +287,7 @@ const PaymentScreen = () => {
     );
   };
 
-  const handlePayment = async () => {
+  const handlePayment = async (bookAgain = false) => {
     if (isSubmittingOrder) return;
 
     const baseItems = paymentState?.cartItems || [];
@@ -317,6 +335,19 @@ const PaymentScreen = () => {
     try {
       setIsSubmittingOrder(true);
       setVerifyingServiceability(true);
+
+      const tests = cartItems.filter((item) => !isDoctorServiceItem(item)).map((item) => item.name);
+      if (!bookAgain && tests.length > 0 && user && paymentState?.scheduledDate && paymentState.scheduledTimeSlot) {
+        const booked = await findRepeatBooking({
+          userId: user.id,
+          date: paymentState.scheduledDate,
+          timeSlot: paymentState.scheduledTimeSlot,
+          patientName: paymentState.patientName || "Patient",
+          tests,
+        });
+        setAlreadyBookedTests(booked);
+        if (booked.length > 0) return;
+      }
 
       const rawVendorId = paymentState?.cartItems?.[0]?.vendorId || paymentState?.labVendorId || null;
       let resolvedVendorId = rawVendorId && UUID_RE.test(rawVendorId) ? rawVendorId : null;
@@ -489,8 +520,8 @@ const PaymentScreen = () => {
             cartItems,
             subtotal: effectiveSubtotal,
             discount,
-            collectionFee,
-            platformFee,
+            collectionFee: bill.visitFee,
+            platformFee: platformFee ?? 0,
             total,
             selectedPayment: selectedPaymentMethod.id,
             selectedPaymentName: selectedPaymentMethod.name,
@@ -778,12 +809,27 @@ const PaymentScreen = () => {
                 </span>
               </div>
             )}
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Home Collection</span>
-              <span className={collectionFee > 0 ? "text-foreground font-semibold tabular-nums" : "text-success font-bold"}>
-                {collectionFee > 0 ? `₹ ${collectionFee.toFixed(2)}` : "FREE"}
-              </span>
-            </div>
+            {feesFailed ? (
+              <div role="alert" className="flex justify-between gap-3 text-sm">
+                <span className="text-destructive">Couldn't load the fees.</span>
+                <button type="button" className="shrink-0 font-bold text-primary" onClick={() => setFeesTry((n) => n + 1)}>
+                  Try again
+                </button>
+              </div>
+            ) : (
+              bill.homeVisit.state !== "none" && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Home Collection</span>
+                  {bill.homeVisit.state === "known" && bill.visitFee === 0 ? (
+                    <span className="text-success font-bold">FREE</span>
+                  ) : (
+                    <span className="text-foreground font-semibold tabular-nums">
+                      {bill.homeVisit.state === "known" ? `₹ ${bill.visitFee.toFixed(2)}` : "…"}
+                    </span>
+                  )}
+                </div>
+              )
+            )}
             {discount > 0 && (
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Offer Discount</span>
@@ -792,12 +838,16 @@ const PaymentScreen = () => {
             )}
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Platform fee</span>
-              <span className="text-foreground font-semibold tabular-nums">₹ {platformFee.toFixed(2)}</span>
+              <span className="text-foreground font-semibold tabular-nums">
+                {platformFee !== null ? `₹ ${platformFee.toFixed(2)}` : bill.platformFeeLoading ? "…" : "—"}
+              </span>
             </div>
 
             <div className="mt-3 flex items-center justify-between rounded-xl bg-primary/5 border border-primary/15 px-3.5 py-3">
               <span className="font-bold text-foreground">Payable Amount</span>
-              <span className="font-black text-lg text-primary tabular-nums">₹ {total.toFixed(2)}</span>
+              <span className="font-black text-lg text-primary tabular-nums">
+                {canPlaceOrder && bill.total !== null ? `₹ ${total.toFixed(2)}` : totalText}
+              </span>
             </div>
           </div>
         </motion.div>
@@ -822,17 +872,17 @@ const PaymentScreen = () => {
           )}
           {selectedPaymentMethod.id === "cod" && (
             <p className="text-center text-[13px] leading-relaxed text-muted-foreground">
-              You pay <span className="font-bold text-foreground">{formatRupees(total)}</span> at your home after the sample is collected, by cash or the lab's QR code. Nothing is charged now.
+              You pay <span className="font-bold text-foreground">{totalText}</span> at your home after the sample is collected, by cash or the lab's QR code. Nothing is charged now.
             </p>
           )}
           <Button
             variant="hero"
             className="w-full h-14 rounded-2xl text-base font-bold gap-3 shadow-md shadow-primary/20"
-            onClick={handlePayment}
-            disabled={verifyingServiceability || isSubmittingOrder}
+            onClick={() => handlePayment()}
+            disabled={verifyingServiceability || isSubmittingOrder || !canPlaceOrder}
           >
             <span className="flex flex-col items-center leading-tight pr-3 border-r border-white/25">
-              <span className="text-sm font-bold">{formatRupees(total)}</span>
+              <span className="text-sm font-bold">{totalText}</span>
               <span className="text-[10px] font-semibold opacity-80 tracking-wide">TOTAL</span>
             </span>
             <span className="text-base font-bold">
@@ -843,7 +893,11 @@ const PaymentScreen = () => {
 
       </div>
 
-
+      <RepeatBookingDialog
+        tests={alreadyBookedTests}
+        onClose={() => setAlreadyBookedTests([])}
+        onBookAgain={() => handlePayment(true)}
+      />
     </MobileLayout>
   );
 };

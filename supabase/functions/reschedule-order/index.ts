@@ -6,6 +6,7 @@ import {
 } from "../_shared/booking-window.ts";
 import { fetchLabSchedule } from "../_shared/partner-schedule.ts";
 import { bookedVisitsBySlot } from "../_shared/visit.ts";
+import { errorForLog } from "../_shared/log-error.ts";
 
 const ALREADY_RESCHEDULED = "This booking has already been rescheduled once. You can still cancel it.";
 
@@ -104,12 +105,12 @@ Deno.serve(async (req) => {
       }
       // Stage rules from the database, e.g. a collection partner is already assigned.
       if (error.code === "22023") return json({ error: error.message, code: error.details || "not_changeable" }, 409);
-      console.error("Reschedule error:", error);
+      console.error("Reschedule error:", errorForLog(error));
       return json({ error: "Could not reschedule this order" }, 500);
     }
     return json({ order: data });
   } catch (error) {
-    console.error("Unexpected reschedule error:", error);
+    console.error("Unexpected reschedule error:", errorForLog(error));
     return json({ error: "Slot availability is temporarily unavailable. Please try again.", code: "capacity_unavailable" }, 503);
   }
 });

@@ -3,6 +3,7 @@
 // Auth: validates JWT in code (verify_jwt = false in config.toml).
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { errorForLog } from "../_shared/log-error.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -67,7 +68,7 @@ Deno.serve(async (req) => {
     // Delete the auth user (this is the canonical "account deleted" action)
     const { error: delErr } = await admin.auth.admin.deleteUser(userId);
     if (delErr) {
-      console.error("delete-account: auth.admin.deleteUser failed", delErr);
+      console.error("delete-account: auth.admin.deleteUser failed", errorForLog(delErr));
       return new Response(
         JSON.stringify({ error: "Failed to delete account", details: delErr.message }),
         {
@@ -82,7 +83,7 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
-    console.error("delete-account error", e);
+    console.error("delete-account error", errorForLog(e));
     return new Response(
       JSON.stringify({ error: "Internal error", details: String(e) }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }

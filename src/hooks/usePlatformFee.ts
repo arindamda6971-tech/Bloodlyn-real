@@ -28,9 +28,13 @@ export const parsePlatformFeeFlat = (payload: unknown): number | null => {
   return Number.isFinite(fee) && fee >= 0 ? fee : null;
 };
 
-/** Refreshes whenever checkout opens. Unavailable or invalid Admin data means ₹0. */
-export const usePlatformFeeFlat = () => {
-  const { data } = useQuery({
+/**
+ * BloodLyn's flat fee on a booking. Kept for 10 minutes, so the cart and checkout share
+ * one read. Null while it first loads, or when it couldn't be read and none was saved;
+ * the server charges the real fee either way, so this never holds a booking up.
+ */
+export const usePlatformFee = (): { fee: number | null; isLoading: boolean } => {
+  const { data, isLoading } = useQuery({
     queryKey: ["platform-fee-flat"],
     queryFn: async () => {
       const { data, error } = await supabase.functions.invoke("bridge-proxy", {
@@ -39,11 +43,12 @@ export const usePlatformFeeFlat = () => {
       if (error) throw error;
       return parsePlatformFeeFlat(data) ?? 0;
     },
-    staleTime: 0,
-    refetchOnMount: "always",
+    staleTime: 10 * 60 * 1000,
     retry: 1,
-    placeholderData: 0,
   });
 
-  return data ?? 0;
+  return { fee: data ?? null, isLoading };
 };
+
+/** The same fee as a plain number: ₹0 until it is known. */
+export const usePlatformFeeFlat = () => usePlatformFee().fee ?? 0;

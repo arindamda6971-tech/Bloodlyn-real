@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { MapPin, Edit2, Trash2, Loader, Star, Plus, Check, Home, Briefcase, Navigation } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -42,6 +42,9 @@ type Address = Tables<"addresses">;
 
 const SavedAddressesScreen = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  // Opened from a home BP or ECG booking, which goes on once the address is saved.
+  const returnAfterSave = location.state?.returnAfterSave === true;
   const { supabaseUserId } = useAuth();
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [loading, setLoading] = useState(true);
@@ -113,6 +116,14 @@ const SavedAddressesScreen = () => {
     }
   }, []);
 
+  // Deep-link: /saved-addresses?edit=<id> opens that address, once the list has loaded.
+  const editId = useRef(new URLSearchParams(location.search).get("edit"));
+  useEffect(() => {
+    const wanted = addresses.find((address) => address.id === editId.current);
+    if (!wanted) return;
+    editId.current = null;
+    startEdit(wanted);
+  }, [addresses]);
 
   const resetForm = () => {
     setFormData({
@@ -273,6 +284,10 @@ const SavedAddressesScreen = () => {
       }
 
       await triggerHaptic('success');
+      if (returnAfterSave) {
+        navigate(-1);
+        return;
+      }
       setEditing(null);
       setIsAdding(false);
       resetForm();
@@ -429,6 +444,10 @@ const SavedAddressesScreen = () => {
                 variant="outline"
                 className="h-12 flex-1 rounded-lg"
                 onClick={() => {
+                  if (returnAfterSave) {
+                    navigate(-1);
+                    return;
+                  }
                   setEditing(null);
                   setIsAdding(false);
                   resetForm();

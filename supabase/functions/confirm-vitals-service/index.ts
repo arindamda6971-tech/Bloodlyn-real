@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { z } from "https://esm.sh/zod@3.25.76";
 import { corsHeaders } from "npm:@supabase/supabase-js@2.110.0/cors";
+import { errorForLog } from "../_shared/log-error.ts";
 
 const BodySchema = z.object({ orderId: z.string().uuid() }).strict();
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -80,7 +81,7 @@ Deno.serve(async (req) => {
 
     return json({ success: true, status: "completed" });
   } catch (error) {
-    console.error("confirm-vitals-service error", error);
+    console.error("confirm-vitals-service error", errorForLog(error));
     return json({ error: "Could not complete your order" }, 500);
   }
 });

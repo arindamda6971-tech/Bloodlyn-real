@@ -13,6 +13,7 @@
  * Lock screens show these, so they never name the doctor, a specialty or the patient.
  * Nothing here uses Deno, so the app's tests run it.
  */
+import { errorForLog } from "./log-error.ts";
 import { accessToken, type ServiceAccount } from "./push-alerts.ts";
 
 export type ConsultPushKind = "consult_turn" | "consult_next" | "consult_near";
@@ -183,5 +184,5 @@ export async function sessionCallPushes(
       if (alert) jobs.push(send(row.user_id, alert));
     }
   }
-  await Promise.all(jobs.map((job) => job.catch((err) => console.error("A session alert failed:", err))));
+  await Promise.all(jobs.map((job) => job.catch((err) => console.error("A session alert failed:", errorForLog(err)))));
 }

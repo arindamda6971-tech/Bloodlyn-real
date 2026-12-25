@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   PAYMENT_DUE,
   PAYMENT_PAID,
+  homePaymentDue,
   homePaymentMethod,
   isConsultationName,
   isPaidStatus,
@@ -42,5 +43,14 @@ describe("Payment status", () => {
     expect(needsHomePayment({ test_name: "CBC", payment_status: "paid" })).toBe(false);
     expect(needsHomePayment({ test_name: "CBC", payment_status: "pending", status: "cancelled" })).toBe(false);
     expect(needsHomePayment({ test_name: "Audio Call with Dr Ar Das (Pk)", payment_status: "pending" })).toBe(false);
+  });
+
+  it("tells the collector what to take, only while something is still to be paid", () => {
+    const order = { test_name: "CBC", payment_status: "pending", status: "partner_assigned", total: "280.00" };
+    expect(homePaymentDue(order)).toBe(280);
+    expect(homePaymentDue({ ...order, payment_status: "paid" })).toBeNull();
+    expect(homePaymentDue({ ...order, status: "cancelled" })).toBeNull();
+    expect(homePaymentDue({ ...order, total: 0 })).toBeNull();
+    expect(homePaymentDue({ ...order, total: null })).toBeNull();
   });
 });

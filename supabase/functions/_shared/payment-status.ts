@@ -41,3 +41,11 @@ export function homePaymentMethod(order: Payment): "cash" | "online" | null {
 /** A lab's booking whose payment at home isn't recorded yet. */
 export const needsHomePayment = (order: Payment & { test_name?: string | null; status?: string | null }): boolean =>
   !isConsultationName(order.test_name) && !isPaidStatus(order.payment_status) && String(order.status ?? "").toLowerCase() !== "cancelled";
+
+/** What the patient still has to pay at home; null when it's paid already or nothing is due. */
+export function homePaymentDue(
+  order: Payment & { test_name?: string | null; status?: string | null; total?: number | string | null },
+): number | null {
+  const total = Number(order.total ?? 0);
+  return total > 0 && needsHomePayment(order) ? total : null;
+}

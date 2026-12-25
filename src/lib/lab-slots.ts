@@ -227,6 +227,26 @@ export function hasFixedSlotStarted(
   return minutesUntilFixedSlot(slot, dayOffset, now) <= 0;
 }
 
+/** True while at least one collection time can still be booked that day, by the clock alone. */
+export const hasTimeLeft = (dayOffset: number, now: Date = new Date()): boolean =>
+  FIXED_COLLECTION_SLOTS.some((slot) => isFixedSlotBookable(slot, dayOffset, now));
+
+/** What is written under a collection time, or null when there is nothing to say. */
+export function slotNote(
+  slot: Pick<FixedCollectionSlot, "startMinutes">,
+  dayOffset: number,
+  availability: { capacity?: number | null; remaining?: number | null } | null | undefined,
+  now: Date = new Date()
+): string | null {
+  if (availability?.capacity === 0) return "Not offered";
+  if (hasFixedSlotStarted(slot, dayOffset, now)) return "Time passed";
+  if (!isFixedSlotBookable(slot, dayOffset, now)) return "Booking closed";
+  const left = availability?.remaining;
+  if (left === null || left === undefined) return null;
+  if (left === 0) return "Full";
+  return `${left} ${left === 1 ? "place" : "places"} left`;
+}
+
 /** Resolve a stored slot string back to a fixed slot (label match). */
 export function findFixedSlot(value: string | null | undefined): FixedCollectionSlot | undefined {
   if (!value) return undefined;

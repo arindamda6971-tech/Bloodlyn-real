@@ -2,6 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2.110.0/cors";
 import { z } from "https://esm.sh/zod@3.25.76";
 import { CONSULT_TEST_NAME, deliverToDoctor } from "../_shared/doctor-partner.ts";
+import { errorForLog } from "../_shared/log-error.ts";
 
 // Patients cancel until the lab assigns a collection partner; the database
 // function holds that rule so the app and the server can't disagree.
@@ -46,7 +47,7 @@ Deno.serve(async (req) => {
     if (error || !order) {
       if (error?.code === "P0002") return json({ error: "Order not found" }, 404);
       if (error?.code === "22023") return json({ error: error.message, code: error.details || "not_changeable" }, 409);
-      console.error("cancel-order error:", error);
+      console.error("cancel-order error:", errorForLog(error));
       return json({ error: "Could not cancel this booking. Please try again." }, 500);
     }
 
@@ -67,7 +68,7 @@ Deno.serve(async (req) => {
 
     return json(doctorTold === undefined ? { order } : { order, doctorTold });
   } catch (error) {
-    console.error("Unexpected cancel-order error:", error);
+    console.error("Unexpected cancel-order error:", errorForLog(error));
     return json({ error: "Could not cancel this booking. Please try again." }, 500);
   }
 });

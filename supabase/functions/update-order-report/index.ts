@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { cleanPrescription } from "../_shared/prescription.ts";
+import { errorForLog } from "../_shared/log-error.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -63,13 +64,13 @@ Deno.serve(async (req) => {
 
     const { data, error } = await adminClient.from("orders").update(update).eq("id", orderId).select("id, status").single();
     if (error) {
-      console.error("Error updating order:", error);
+      console.error("Error updating order:", current.id, errorForLog(error));
       return json({ error: "Failed to update order" }, 500);
     }
 
     return json({ success: true, order: data });
   } catch (err) {
-    console.error("Unexpected error:", err);
+    console.error("Unexpected error:", errorForLog(err));
     return json({ error: "Internal server error" }, 500);
   }
 });

@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { fetchLabReliability } from "@/lib/lab-reliability";
+import { homeBpPrice, homeEcgPrice, lowestHomePrice } from "@/lib/home-services";
 import { labDistanceKm, orderLabs } from "@/lib/lab-nearby";
 import { usePatientPoint } from "@/hooks/usePatientPoint";
 import BannerGraphic from "@/components/BannerGraphic";
@@ -103,6 +104,12 @@ const HomeScreen = () => {
   const patientAt = usePatientPoint(userPincode);
   // Missed visits push a lab down; read at most every 5 minutes.
   const { data: reliability } = useQuery({ queryKey: ["lab-reliability"], queryFn: fetchLabReliability, staleTime: 5 * 60 * 1000 });
+
+  // For the service tiles: the lowest real price among the labs that can come to the patient.
+  const [ecgFrom, bpFrom] = useMemo(() => {
+    const near = centersData?.filter((c) => labReachesPoint(c, patientAt));
+    return [lowestHomePrice(near, homeEcgPrice), lowestHomePrice(near, homeBpPrice)];
+  }, [centersData, patientAt]);
 
   const [currentTip] = useState(healthTips[Math.floor(Math.random() * healthTips.length)]);
   const diagnosticCenters = useMemo(() => {
@@ -205,7 +212,7 @@ const HomeScreen = () => {
         )}
 
         {/* Our services — light tiles with soft-3D illustrations */}
-        <OurServices />
+        <OurServices ecgFrom={ecgFrom} bpFrom={bpFrom} />
 
         <HealthConcernsGrid onSelect={searchForConcern} />
 

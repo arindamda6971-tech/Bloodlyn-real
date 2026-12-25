@@ -52,6 +52,7 @@ import LoadFailed from "@/components/LoadFailed";
 import { useQueryClient } from "@tanstack/react-query";
 import { simplifyTestName } from "@/utils/simplify-test-name";
 import { isDoctorOrder } from "@/lib/doctor-orders";
+import { orderFeeLines } from "@/lib/cart-bill";
 import { isPaidStatus } from "../../supabase/functions/_shared/payment-status";
 import { paidHow } from "@/lib/payment-label";
 
@@ -648,12 +649,12 @@ const TrackingScreen = () => {
                   <dt className="text-muted-foreground">{testCount === 1 ? "Test price" : "Tests total"}</dt>
                   <dd className="font-semibold text-foreground tabular-nums">{formatRupees(order.subtotal)}</dd>
                 </div>
-                {otherCharges > 0 && (
-                  <div className="flex justify-between">
-                    <dt className="text-muted-foreground">Home collection & other charges</dt>
-                    <dd className="font-semibold text-foreground tabular-nums">{formatRupees(otherCharges)}</dd>
+                {orderFeeLines(order, isDoctorConsultation).map((line) => (
+                  <div key={line.label} className="flex justify-between">
+                    <dt className="text-muted-foreground">{line.label}</dt>
+                    <dd className="font-semibold text-foreground tabular-nums">{formatRupees(line.amount)}</dd>
                   </div>
-                )}
+                ))}
                 {discount > 0 && (
                   <div className="flex justify-between">
                     <dt className="text-muted-foreground">Discount</dt>

@@ -79,7 +79,7 @@ Deno.serve(async (req) => {
       }),
     });
     if (!res.ok) {
-      console.error("broadcast failed", res.status, await res.text().catch(() => ""));
+      console.error("broadcast failed", res.status);
       return json({ error: "Couldn't reach the patient" }, 502);
     }
     return json({ success: true });

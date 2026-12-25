@@ -9,12 +9,15 @@ import { inboxAlertOnPhone, phoneShowsBookingUpdates } from "@/lib/push-device";
 import { ANNOUNCEMENTS_CACHE_MS, fetchAnnouncements, recordAnnouncements } from "@/lib/app-announcements";
 import {
   fetchInbox,
+  forgetInboxRemoved,
   inboxAlertIsFresh,
   inboxAlertKey,
   inboxClearedAt,
   inboxNotification,
+  inboxRemoved,
   markInboxRead,
   rememberInboxCleared,
+  rememberInboxRemoved,
   subscribeInbox,
   type InboxRow,
 } from "@/lib/patient-inbox";
@@ -37,9 +40,17 @@ interface NotificationContextType {
   markAllAsRead: () => void;
   addNotification: (notification: Omit<Notification, "id" | "read" | "created_at">) => void;
   clearNotifications: () => void;
+  /** Takes one off the list, for good on this phone. */
+  removeNotification: (notification: Notification) => void;
+  /** Undo of removeNotification: back in its place, read or unread as it was. */
+  restoreNotification: (notification: Notification) => void;
 }
 
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
+
+const inboxIdOf = (n: Notification | undefined) => (typeof n?.data?.inboxId === "string" ? n.data.inboxId : null);
+/** The server's key for this update, on its own copy and on the one that arrived live. */
+const inboxKeyOf = (n: Notification) => (typeof n.data?.inboxKey === "string" ? n.data.inboxKey : null);
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
@@ -125,7 +136,6 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   const notificationsRef = useRef(notifications);
   notificationsRef.current = notifications;
-  const inboxIdOf = (n: Notification | undefined) => (typeof n?.data?.inboxId === "string" ? n.data.inboxId : null);
 
   const markAsRead = useCallback((id: string) => {
     const inboxId = inboxIdOf(notificationsRef.current.find((n) => n.id === id));
@@ -211,6 +221,24 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     void markInboxRead(inboxIds);
   }, [user?.id]);
 
+  const removeNotification = useCallback((gone: Notification) => {
+    const key = inboxKeyOf(gone);
+    setNotifications((prev) => prev.filter((n) => n.id !== gone.id && !(key && inboxKeyOf(n) === key)));
+    // The server keeps its copy: remembered here, so it doesn't come back with the next read
+    // of the inbox (which also marks it read there, together with any others).
+    if (user?.id && key) rememberInboxRemoved(user.id, key);
+  }, [user?.id]);
+
+  const restoreNotification = useCallback((back: Notification) => {
+    const key = inboxKeyOf(back);
+    if (user?.id && key) forgetInboxRemoved(user.id, key);
+    setNotifications((prev) =>
+      prev.some((n) => n.id === back.id || (key && inboxKeyOf(n) === key))
+        ? prev
+        : [...prev, back].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, 50),
+    );
+  }, [user?.id]);
+
   // The server inbox: what happened while the app was closed (or the phone locked), and
   // the booking watchdog's messages. Read on opening, on coming back to the app, and when
   // the server adds one. Each alert rings once on this phone: the live order updates above
@@ -225,10 +253,16 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       return; // Offline, signed out or not set up yet: keep what the bell shows.
     }
     const clearedAt = inboxClearedAt(userId);
+    const removed = inboxRemoved(userId);
+    const removedUnread: string[] = [];
     const items: Notification[] = [];
     const fresh: Notification[] = [];
     for (const row of rows) {
       if (Date.parse(row.created_at) <= clearedAt) continue;
+      if (Object.prototype.hasOwnProperty.call(removed, row.dedupe_key)) {
+        if (!row.read_at) removedUnread.push(row.id);
+        continue;
+      }
       const content = inboxNotification(row);
       if (!content) continue;
       const item: Notification = {
@@ -255,7 +289,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     );
     const nowRead = items.filter((i) => !i.read && readHere.has(i.data!.inboxKey as string));
     for (const i of nowRead) i.read = true;
-    void markInboxRead(nowRead.map((i) => i.data!.inboxId as string));
+    void markInboxRead([...nowRead.map((i) => i.data!.inboxId as string), ...removedUnread]);
 
     const keys = new Set(items.map((i) => i.data!.inboxKey as string));
     setNotifications((prev) =>
@@ -331,9 +365,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       markAllAsRead,
       addNotification,
       clearNotifications,
+      removeNotification,
+      restoreNotification,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [notifications, unreadCount, clearNotifications]
+    [notifications, unreadCount, clearNotifications, removeNotification, restoreNotification]
   );
 
   return <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>;

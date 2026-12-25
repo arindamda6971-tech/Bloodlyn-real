@@ -45,7 +45,8 @@ export async function deliverToDoctor(
       status = res.status;
       if (res.ok) return { ok: true, refused: false, status, code: null, body: await res.json().catch(() => null) };
       const body = await res.json().catch(() => null);
-      console.error("Doctor webhook answered", status, body);
+      // Its answer can hold the patient's details: only the status and its code are logged.
+      console.error("Doctor webhook answered", status, typeof body?.code === "string" ? body.code : "");
       // A refusal won't change on retry; a server error or rate limit might.
       if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
         return { ok: false, refused: true, status, code: typeof body?.code === "string" ? body.code : null };

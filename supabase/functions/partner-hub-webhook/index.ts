@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { errorForLog } from "../_shared/log-error.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -89,7 +90,7 @@ async function recordDelivery(
     );
     if (error) console.error("Could not record the failed delivery:", error.message);
   } catch (e) {
-    console.error("Could not record the delivery result:", e);
+    console.error("Could not record the delivery result:", errorForLog(e));
   }
 }
 
@@ -114,7 +115,8 @@ Deno.serve(async (req) => {
   try {
     const payload: OrderWebhookPayload = await req.json();
     
-    console.log("Partner Hub Webhook received:", JSON.stringify(payload, null, 2));
+    // Order numbers only in the logs: the order holds the patient's name, phone and address.
+    console.log("Partner Hub Webhook received:", payload.type, payload.record?.order_number ?? payload.record?.id);
 
     // Only process INSERT events
     if (payload.type !== "INSERT") {
@@ -148,7 +150,7 @@ Deno.serve(async (req) => {
       .single();
 
     if (centerError) {
-      console.error("Error fetching vendor center:", centerError);
+      console.error("Error fetching vendor center:", errorForLog(centerError));
     }
 
     // Fetch address details if available
@@ -186,7 +188,7 @@ Deno.serve(async (req) => {
         .select(ADDRESS_COLS)
         .eq("id", order.address_id)
         .maybeSingle();
-      if (addrError) console.error("Error fetching order address:", addrError);
+      if (addrError) console.error("Error fetching order address:", errorForLog(addrError));
       address = data ?? null;
     }
 
@@ -400,8 +402,6 @@ Deno.serve(async (req) => {
 
     };
 
-    console.log("Vendor notification prepared:", JSON.stringify(vendorNotification, null, 2));
-
     // Forward to external partner-order-receiver (marketplace project)
     const receiverUrl =
       Deno.env.get("PARTNER_ORDER_RECEIVER_URL") ||
@@ -443,15 +443,15 @@ Deno.serve(async (req) => {
             });
             const text = await resp.text();
             forwardResult = { status: resp.status, body: text.slice(0, 500) };
-            console.log(`Forwarded to partner-order-receiver (attempt ${attempt + 1}):`, resp.status, text.slice(0, 200));
+            console.log(`Forwarded ${order.order_number} to partner-order-receiver (attempt ${attempt + 1}):`, resp.status);
             if (resp.status < 500) break;
           } catch (e) {
             forwardResult = { error: String(e) };
-            console.error(`Forward to partner-order-receiver failed (attempt ${attempt + 1}):`, e);
+            console.error(`Forward to partner-order-receiver failed (attempt ${attempt + 1}):`, errorForLog(e));
           }
         }
       } catch (e) {
-        console.error("Forward to partner-order-receiver failed:", e);
+        console.error("Forward to partner-order-receiver failed:", errorForLog(e));
         forwardResult = { error: String(e) };
       }
     }
@@ -472,7 +472,7 @@ Deno.serve(async (req) => {
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (err) {
-    console.error("Partner Hub Webhook error:", err);
+    console.error("Partner Hub Webhook error:", errorForLog(err));
     return new Response(
       JSON.stringify({ error: "Webhook processing failed", details: String(err) }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }

@@ -16,7 +16,8 @@ import {
   type LabCallRow,
 } from "../_shared/collection-call.ts";
 import { checkCode, isCodeShape, slotHasEnded } from "../_shared/collection-code.ts";
-import { homePaymentMethod, isConsultationName, isVitalsOnlyName, needsHomePayment } from "../_shared/payment-status.ts";
+import { homePaymentDue, homePaymentMethod, isConsultationName, isVitalsOnlyName, needsHomePayment } from "../_shared/payment-status.ts";
+import { errorForLog } from "../_shared/log-error.ts";
 import { alertUser, collectionCallAlert, collectionMissedAlert, labCallAlert, labMissedAlert, parseServiceAccount, wait } from "../_shared/push-alerts.ts";
 
 /**
@@ -51,7 +52,8 @@ import { alertUser, collectionCallAlert, collectionMissedAlert, labCallAlert, la
  * With { method: "cash" | "online" } it's recorded (record_order_payment in the database
  * decides: after the collection, or during a BP / ECG visit, which has no code; the
  * collector records it once and only the lab can correct it). BloodLyn takes no payment
- * itself. "view" says `payment_due` on a collected booking whose payment isn't recorded.
+ * itself. "view" says `payment_due` on a collected booking whose payment isn't recorded, and
+ * before that `amount`, what the patient still has to pay.
  *
  * Lab → patient (the lab dashboard, through the Partner project's lab-call, which has
  * checked the lab is signed in and the order is theirs; PARTNER_WEBHOOK_SECRET in
@@ -89,7 +91,7 @@ async function partnerNotify(body: Record<string, unknown>): Promise<{ status: n
 /** Work that may finish after the response (alerts), without making anyone wait. */
 function inBackground(task: Promise<unknown>) {
   const runtime = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
-  const safe = task.catch((err) => console.error("background task failed:", err));
+  const safe = task.catch((err) => console.error("background task failed:", errorForLog(err)));
   if (runtime) runtime.waitUntil(safe);
   return safe;
 }
@@ -422,6 +424,7 @@ Deno.serve(async (req) => {
         .order("created_at", { ascending: false })
         .limit(1);
       const live = ringing?.[0] && isLive(ringing[0], now) ? ringing[0] : null;
+      const amount = order ? homePaymentDue(order) : null;
       return json({
         state,
         details,
@@ -431,6 +434,8 @@ Deno.serve(async (req) => {
         // A BP / ECG visit has no code: it ends with the payment.
         vitals,
         paid_by: order ? homePaymentMethod(order) : null,
+        // What to collect from the patient, while it's still to be paid.
+        ...(amount !== null ? { amount } : {}),
       });
     }
 
@@ -554,14 +559,14 @@ Deno.serve(async (req) => {
         .update({ status: "sample_collected", updated_at: now.toISOString() })
         .eq("id", link.order_id);
       if (updateError) {
-        console.error("collected update failed", updateError);
+        console.error("collected update failed", link.order_id, errorForLog(updateError));
         // Let him try again: the code isn't spent until the order is marked.
         await admin.from("collection_codes").update({ used_at: null, used_late: null }).eq("order_id", link.order_id);
         return json({ error: "Couldn't mark it collected. Please try again." }, 500);
       }
       // Next his app asks how the patient paid. A failed read only means it asks for it again.
       const payment = await homePayment(admin, full).catch((err) => {
-        console.error("payment details failed", err);
+        console.error("payment details failed", link.order_id, errorForLog(err));
         return null;
       });
       return json({ ok: true, status: "sample_collected", late, payment });
@@ -612,7 +617,7 @@ Deno.serve(async (req) => {
     }
     return json({ status });
   } catch (err) {
-    console.error("collection-call error:", err);
+    console.error("collection-call error:", errorForLog(err));
     return json({ error: "Something went wrong. Please try again." }, 500);
   }
 });

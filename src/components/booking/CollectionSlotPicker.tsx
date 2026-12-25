@@ -1,7 +1,9 @@
 import { Clock, Loader2, Check } from "lucide-react";
 import {
   FIXED_COLLECTION_SLOTS,
+  hasTimeLeft,
   isFixedSlotBookable,
+  slotNote,
   type LabSlotDate,
   type FixedCollectionSlot,
 } from "@/lib/lab-slots";
@@ -43,15 +45,13 @@ const SlotChip = ({
   isAvailable,
   isSelected,
   onSelect,
-  remaining,
-  capacity,
+  note,
 }: {
   slot: FixedCollectionSlot;
   isAvailable: boolean;
   isSelected: boolean;
   onSelect: () => void;
-  remaining?: number | null;
-  capacity?: number | null;
+  note: string | null;
 }) => (
   <button
     onClick={() => {
@@ -83,9 +83,9 @@ const SlotChip = ({
     >
       {slot.time}
     </span>
-    {remaining !== undefined && remaining !== null && (
-      <span className={`block text-[10px] mt-1 font-semibold ${remaining === 0 ? "text-destructive" : "text-muted-foreground"}`}>
-        {capacity === 0 ? "Not offered" : remaining === 0 ? "Full" : `${remaining} ${remaining === 1 ? "place" : "places"} left`}
+    {note && (
+      <span className={`block text-[10px] mt-1 font-semibold ${isAvailable ? "text-muted-foreground" : "text-destructive"}`}>
+        {note}
       </span>
     )}
 
@@ -153,8 +153,7 @@ const SlotSection = ({
               isAvailable={isAvailable}
               isSelected={isSelected}
               onSelect={() => onSelectSlot(slot.display)}
-              remaining={remaining}
-              capacity={slotAvailability?.[slot.id]?.capacity}
+              note={slotNote(slot, selectedIndex, slotAvailability?.[slot.id])}
             />
           );
         })}
@@ -221,10 +220,12 @@ const CollectionSlotPicker = ({
                       ? "text-destructive"
                       : isSelected
                       ? "text-primary-foreground/80"
-                      : "text-success"
+                      : hasTimeLeft(index)
+                      ? "text-success"
+                      : "text-muted-foreground"
                   }`}
                 >
-                  {isOpen ? "Available" : "Closed"}
+                  {!isOpen ? "Closed" : hasTimeLeft(index) ? "Available" : "No time left"}
                 </p>
               </button>
             );

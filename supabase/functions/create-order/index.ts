@@ -5,7 +5,9 @@ import { labServesPincode, labTooFar, labTooFarMessage } from "../_shared/servic
 import { activeLabOffers, indiaToday, offerApplies, offerSavings } from "../_shared/lab-offers.ts";
 import { deliverToDoctor } from "../_shared/doctor-partner.ts";
 import { indianMobile } from "../_shared/phone.ts";
-import { bookingCharges } from "../_shared/order-charges.ts";
+import { bookingCharges, homeVisitIncluded } from "../_shared/order-charges.ts";
+import { HOME_SERVICE_COLUMNS, homeServiceAnswer, homeServiceLabId } from "../_shared/home-service-price.ts";
+import { errorForLog } from "../_shared/log-error.ts";
 import { PAYMENT_DUE } from "../_shared/payment-status.ts";
 import { MAX_VISIT_PEOPLE, splitVisitCharges } from "../_shared/visit.ts";
 import { slotNoticeProblem } from "../_shared/booking-window.ts";
@@ -243,7 +245,7 @@ Deno.serve(async (req) => {
           .eq("user_id", userId)
           .in("id", memberIds);
         if (ownedError) {
-          console.error("Family member check failed:", ownedError);
+          console.error("Family member check failed:", errorForLog(ownedError));
           return new Response(JSON.stringify({ error: "Could not check your family members. Please try again." }), {
             status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
           });
@@ -277,15 +279,13 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Fetch address for payload
-    let formattedAddress = null;
+    // The collection address's PIN and pin on the map, for the area checks below.
     let addressPincode: string | null = null;
     // The pin saved with this address (the lab sees it on the order), for the lab's distance limit.
     let addressPoint: { latitude: unknown; longitude: unknown } | null = null;
     if (addressId) {
       const { data: addressRow } = await adminClient.from("addresses").select("*").eq("id", addressId).maybeSingle();
       if (addressRow) {
-        formattedAddress = [addressRow.address_line1, addressRow.address_line2, addressRow.city, addressRow.state, addressRow.pincode].filter(Boolean).join(", ");
         const pin = String(addressRow.pincode ?? "").trim();
         addressPincode = /^\d{6}$/.test(pin) ? pin : null;
         addressPoint = { latitude: addressRow.latitude, longitude: addressRow.longitude };
@@ -401,71 +401,27 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Server-side pricing for ECG items: look up from diagnostic_centers
-    const ecgItems = cartItems.filter((i) => i.id.startsWith("ecg-"));
-    if (ecgItems.length > 0) {
-      // ECG item IDs follow pattern: ecg-{labId}-{doctorId} or ecg-{doctorId}
-      const labIds = ecgItems
-        .map((i) => {
-          const parts = i.id.replace("ecg-", "").split("-");
-          // If 2+ UUID-length parts, first is labId
-          return parts.length >= 2 ? parts[0] : null;
-        })
-        .filter(Boolean) as string[];
-
-      if (labIds.length > 0) {
-        const { data: centers } = await adminClient
-          .from("diagnostic_centers")
-          .select("id, ecg_price")
-          .in("id", labIds);
-
-        if (centers) {
-          for (const c of centers) {
-            if (c.ecg_price != null) {
-              // Map all ECG items from this lab to the lab's ecg_price
-              for (const item of ecgItems) {
-                if (item.id.includes(c.id)) {
-                  priceMap[item.id] = Number(c.ecg_price);
-                }
-              }
-            }
-          }
+    // Home BP and ECG (bp-{labId}, ecg-{labId}, ecg-{labId}-addon): the lab's own price, and
+    // a refusal when the lab has stopped offering it. When the lab can't be read nothing
+    // changes (_shared/home-service-price.ts).
+    const homeServiceLabIds = [
+      ...new Set(cartItems.map((i) => homeServiceLabId(i.id)).filter((id): id is string => !!id)),
+    ];
+    if (homeServiceLabIds.length > 0) {
+      const { data: homeServiceLabs } = await adminClient
+        .from("diagnostic_centers")
+        .select(HOME_SERVICE_COLUMNS)
+        .in("id", homeServiceLabIds);
+      for (const item of cartItems) {
+        const answer = homeServiceAnswer(item.id, homeServiceLabs);
+        if (!answer) continue;
+        if ("refused" in answer) {
+          return new Response(
+            JSON.stringify({ error: answer.refused, code: "item_unavailable" }),
+            { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          );
         }
-      }
-    }
-
-    // Server-side pricing for BP Home Check items (bp-{labId})
-    const bpItems = cartItems.filter((i) => i.id.startsWith("bp-"));
-    if (bpItems.length > 0) {
-      const bpLabIds = [
-        ...new Set(
-          bpItems
-            .map((i) => {
-              const rest = i.id.replace(/^bp-/, "");
-              // rest may be `{uuid}` or `{uuid}-suffix`
-              const parts = rest.split("-");
-              return parts.length >= 5 ? parts.slice(0, 5).join("-") : null;
-            })
-            .filter(Boolean),
-        ),
-      ] as string[];
-
-      if (bpLabIds.length > 0) {
-        const { data: bpCenters } = await adminClient
-          .from("diagnostic_centers")
-          .select("id, home_bp_price, offers_home_bp")
-          .in("id", bpLabIds);
-
-        if (bpCenters) {
-          for (const c of bpCenters) {
-            if (c.offers_home_bp !== true) continue;
-            for (const item of bpItems) {
-              if (item.id.includes(c.id) && c.home_bp_price != null) {
-                priceMap[item.id] = Number(c.home_bp_price);
-              }
-            }
-          }
-        }
+        priceMap[item.id] = answer.price;
       }
     }
 
@@ -549,8 +505,8 @@ Deno.serve(async (req) => {
       "Imaging": 999, "Other": 399,
     };
 
-    // Log received cart items for debugging
-    console.log("Cart items received:", JSON.stringify(cartItems.map((i: OrderItemInput) => ({ id: i.id, name: i.name, price: i.price, labId: i.labId }))));
+    // Log received cart items for debugging, without names: a consultation's has the patient's in it.
+    console.log("Cart items received:", JSON.stringify(cartItems.map((i: OrderItemInput) => ({ id: i.id, price: i.price, labId: i.labId }))));
     console.log("Price map resolved:", JSON.stringify(priceMap));
 
     // Validate and compute server-side subtotal
@@ -568,7 +524,7 @@ Deno.serve(async (req) => {
       } else if (item.id.startsWith("dc-") || item.id.startsWith("doc-") || item.id.startsWith("physio-") || item.id.startsWith("bp-") || item.id.startsWith("ecg-")) {
         // Service / DC / ECG item without server pricing: trust client price (validated by Zod max=100k)
         // For bp- and ecg- items we prefer the lab's server-side price when available.
-        console.warn(`Service/DC/ECG item ${item.id} (${item.name}) using client price: ${item.price}`);
+        console.warn(`Service/DC/ECG item ${item.id} using client price: ${item.price}`);
         priceMap[item.id] = item.price;
         serverSubtotal += item.price * item.quantity;
       } else if (PLAIN_UUID.test(item.id)) {
@@ -585,12 +541,12 @@ Deno.serve(async (req) => {
  else if (item.labId && item.name) {
         // Item with labId but not resolved - likely a diagnostic center test with non-dc prefix
         // Fall back to client price with warning
-        console.warn(`Unresolved lab item ${item.id} (${item.name}) from lab ${item.labId}, using client price: ${item.price}`);
+        console.warn(`Unresolved lab item ${item.id} from lab ${item.labId}, using client price: ${item.price}`);
         priceMap[item.id] = item.price;
         serverSubtotal += item.price * item.quantity;
       } else {
         // Unknown item type - reject with details for debugging
-        console.error(`Unknown item rejected: id=${item.id}, name=${item.name}, price=${item.price}, labId=${item.labId}`);
+        console.error(`Unknown item rejected: id=${item.id}, price=${item.price}, labId=${item.labId}`);
         return new Response(
           JSON.stringify({ error: `Unknown item in order: ${item.id}` }),
           { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -632,7 +588,8 @@ Deno.serve(async (req) => {
     }
 
     // The selected lab's Partner-managed MRP rule is authoritative. Calculate
-    // against the server-validated MRP before discounts, and add it once.
+    // against the server-validated MRP before discounts, and add it once. A home BP or ECG
+    // visit on its own has none: its price includes the visit.
     let collectionFee = 0;
     const selectedLabId = labId || cartItems.find((item) => item.labId)?.labId || null;
     let labOffersRaw: unknown = null;
@@ -645,7 +602,9 @@ Deno.serve(async (req) => {
         .eq("id", selectedLabId)
         .maybeSingle();
       if (feeError) console.warn("Collection fee lookup failed, using ₹0:", feeError.message);
-      collectionFee = calculateDeliveryFee(feeCenter?.delivery_fee_rules, serverSubtotal);
+      if (!homeVisitIncluded(cartItems.map((item) => item.id))) {
+        collectionFee = calculateDeliveryFee(feeCenter?.delivery_fee_rules, serverSubtotal);
+      }
       labOffersRaw = (feeCenter as { offers?: unknown } | null)?.offers ?? null;
     }
 
@@ -695,10 +654,10 @@ Deno.serve(async (req) => {
         if (parsed.host === expectedHost && parsed.pathname.includes("/storage/v1/") && ownsPath) {
           prescriptionUrl = clientPrescriptionUrl;
         } else {
-          console.warn("Rejected prescription URL (host/path mismatch):", parsed.host, parsed.pathname);
+          console.warn("Rejected prescription URL (host/path mismatch):", parsed.host);
         }
-      } catch (e) {
-        console.warn("Rejected malformed prescription URL:", String(e));
+      } catch {
+        console.warn("Rejected malformed prescription URL");
       }
     }
     const hasAttachedPrescription = !!prescriptionUrl;
@@ -1018,7 +977,7 @@ Deno.serve(async (req) => {
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
-      if (openBookingError) console.warn("Doctor duplicate-booking probe failed (non-fatal):", openBookingError);
+      if (openBookingError) console.warn("Doctor duplicate-booking probe failed (non-fatal):", errorForLog(openBookingError));
       // The same key means this very request is being retried: the insert below returns it.
       if (openBooking?.id && (!idempotencyKey || openBooking.client_idempotency_key !== idempotencyKey)) {
         return new Response(
@@ -1251,7 +1210,7 @@ Deno.serve(async (req) => {
           return json({ error: "This collection slot has just filled up. Please choose another time.", code: "slot_capacity_reached" }, 409);
         }
         if (visitError?.details === "lab_paused") return json({ error: LAB_PAUSED_TEXT, code: "lab_paused" }, 409);
-        console.error("Visit order creation error:", visitError);
+        console.error("Visit order creation error:", errorForLog(visitError));
         return json({ error: "Failed to create order" }, 500);
       }
 
@@ -1260,38 +1219,13 @@ Deno.serve(async (req) => {
       const itemRows = orders.flatMap((order, index) => people[index].items.map((item) => orderItemRow(item, order.id)));
       const { error: visitItemsError } = await adminClient.from("order_items").insert(itemRows);
       if (visitItemsError) {
-        console.error("Visit order items error:", visitItemsError);
+        console.error("Visit order items error:", errorForLog(visitItemsError));
         await adminClient.from("orders").delete().in("id", orders.map((order) => order.id));
         return json({ error: "Failed to create order items" }, 500);
       }
 
       for (const [index, order] of orders.entries()) {
-        const { person, items } = people[index];
-        await notifyPartner({ ...order, visit_size: people.length, visit_people: names }, items);
-        try {
-          const { error: mirrorErr } = await adminClient.from("blood_lyn_orders").insert([{
-            id: order.id,
-            order_number: order.order_number,
-            status: "accepted",
-            created_at: new Date().toISOString(),
-            customer_name: person.name,
-            customer_phone: person.phone,
-            customer_address: formattedAddress || "Address not available locally",
-            patient_name: person.name,
-            patient_age: String(person.age),
-            patient_gender: person.gender,
-            test_name: items.map((item) => item.name).join(", ") || "Lab Diagnostic Test",
-            total_amount: Number(order.total),
-            payment_status: paymentStatus,
-            payment_method: paymentMethod || "cod",
-            scheduled_date: scheduledDate,
-            scheduled_time_slot: scheduledTimeSlot,
-            test_items: items.map((item) => item.name || "Diagnostic Test"),
-          }]);
-          if (mirrorErr) console.error("blood_lyn_orders edge insert error:", mirrorErr);
-        } catch (e) {
-          console.error("blood_lyn_orders edge insert error:", e);
-        }
+        await notifyPartner({ ...order, visit_size: people.length, visit_people: names }, people[index].items);
       }
 
       const response = visitResponse(orders as any);
@@ -1315,7 +1249,7 @@ Deno.serve(async (req) => {
         .in("id", body.sharedReportIds.slice(0, MAX_SHARED_REPORTS))
         .not("report_url", "is", null);
       if (reportError) {
-        console.error("Couldn't read the reports to share:", reportError);
+        console.error("Couldn't read the reports to share:", errorForLog(reportError));
         return new Response(
           JSON.stringify({ error: "Couldn't attach your reports just now. Please try again.", code: "reports_unavailable" }),
           { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } },
@@ -1406,7 +1340,7 @@ Deno.serve(async (req) => {
           { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
         );
       }
-      console.error("Order creation error:", orderError);
+      console.error("Order creation error:", errorForLog(orderError));
       return new Response(
         JSON.stringify({ error: "Failed to create order" }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -1436,7 +1370,7 @@ Deno.serve(async (req) => {
       .insert(orderItems);
 
     if (itemsError) {
-      console.error("Order items error:", itemsError);
+      console.error("Order items error:", errorForLog(itemsError));
       // Cleanup: delete the order
       await adminClient.from("orders").delete().eq("id", orderData.id);
       return new Response(
@@ -1540,7 +1474,7 @@ Deno.serve(async (req) => {
             .from("orders")
             .update({ consult_token: consultToken, ...(likely ? { consult_at: likely } : {}) })
             .eq("id", orderData.id);
-          if (tokenError) console.error("Couldn't save the session token on the order:", tokenError);
+          if (tokenError) console.error("Couldn't save the session token on the order:", errorForLog(tokenError));
         }
         if (!delivery.ok) {
           doctorDeliveryFailure = { refused: delivery.refused, code: delivery.code };
@@ -1555,7 +1489,7 @@ Deno.serve(async (req) => {
         }
       }
     } catch (e) {
-      console.error("Doctor webhook dispatch error:", e);
+      console.error("Doctor webhook dispatch error:", errorForLog(e));
       if (isDoctorOnly) doctorDeliveryFailure = { refused: false, code: null };
     }
 
@@ -1563,7 +1497,7 @@ Deno.serve(async (req) => {
       await adminClient.from("order_items").delete().eq("order_id", orderData.id);
       const { error: undoError } = await adminClient.from("orders").delete().eq("id", orderData.id);
       if (undoError) {
-        console.error("Couldn't remove the undelivered doctor booking; cancelling it instead:", undoError);
+        console.error("Couldn't remove the undelivered doctor booking; cancelling it instead:", errorForLog(undoError));
         await adminClient
           .from("orders")
           // Freeing the key lets the patient's retry place a fresh booking.
@@ -1605,66 +1539,6 @@ Deno.serve(async (req) => {
       status: orderStatus,
     };
 
-    // --- Migrate Insecure Client-Side Inserts to Edge Function ---
-    // 1. blood_lyn_orders insertion
-    const newRealOrder = {
-      id: orderData.id,
-      order_number: orderData.order_number,
-      status: "accepted",
-      created_at: new Date().toISOString(),
-      customer_name: patientName || "Patient",
-      customer_phone: patientPhone || "9876543210",
-      customer_address: formattedAddress || "Address not available locally",
-      patient_name: patientName || "Patient",
-      patient_age: String(patientAge || "30"),
-      patient_gender: patientGender || "Male",
-      test_name: cartItems.map(c => c.name).join(", ") || "Lab Diagnostic Test",
-      total_amount: serverTotal,
-      payment_status: paymentStatus,
-      payment_method: paymentMethod || "cod",
-      scheduled_date: scheduledDate || new Date().toISOString().slice(0, 10),
-      scheduled_time_slot: scheduledTimeSlot || "Morning Slot",
-      test_items: cartItems.map(c => c.name || "Diagnostic Test"),
-    };
-    try {
-      const { error: mirrorErr } = await adminClient.from("blood_lyn_orders").insert([newRealOrder]);
-      if (mirrorErr) console.error("blood_lyn_orders edge insert error:", mirrorErr);
-    } catch (e) {
-      console.error("blood_lyn_orders edge insert error:", e);
-    }
-
-    // 2. appointments insertion
-    for (const item of cartItems) {
-      if (item.id.startsWith("doc-") || item.id.startsWith("physio-")) {
-        const rawDocId = String(item.vendorId || item.id || "").replace(/^doc-(video-|audio-)?/i, "").replace(/^physio-/i, "");
-        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawDocId);
-        if (isUuid) {
-          const mode = item.id.includes("doc-video") ? "video" : item.id.includes("doc-audio") ? "audio" : "in_clinic";
-          const apptPayload = {
-            doctor_id: rawDocId,
-            patient_name: patientName || "Patient",
-            patient_phone: patientPhone || "",
-            patient_age: patientAge ? Number(patientAge) : 30,
-            patient_gender: patientGender || "Male",
-            scheduled_at: scheduledDate ? new Date(scheduledDate).toISOString() : new Date().toISOString(),
-            mode,
-            symptoms: specialInstructions || "Doctor Consultation",
-            fee: priceMap[item.id] !== undefined ? priceMap[item.id] : (item.price || 0),
-            status: "pending",
-            source: "main_app",
-            external_booking_id: orderData.id,
-          };
-          try {
-            const { error: apptErr } = await adminClient.from("appointments").insert([apptPayload]);
-            if (apptErr) console.error("appointments edge insert error:", apptErr);
-          } catch (e) {
-            console.error("appointments edge insert error:", e);
-          }
-        }
-      }
-    }
-    // -----------------------------------------------------------
-
     if (idempotencyKey) {
       await adminClient.from("subscription_purchase_attempts").insert({
         user_id: userId,
@@ -1678,7 +1552,7 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {
-    console.error("Unexpected error:", err);
+    console.error("Unexpected error:", errorForLog(err));
     return new Response(
       JSON.stringify({ error: "Internal server error" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }

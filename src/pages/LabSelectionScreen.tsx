@@ -29,7 +29,9 @@ import { useUserPincode, labServesPincode, labReachesPoint } from "@/hooks/useUs
 import {
   getLabSlotDates,
   FIXED_COLLECTION_SLOTS,
+  hasTimeLeft,
   isFixedSlotBookable,
+  slotNote,
   type FixedCollectionSlot,
 } from "@/lib/lab-slots";
 import { useLabSlots } from "@/hooks/useLabSlots";
@@ -37,6 +39,10 @@ import { useAuth } from "@/hooks/useAuth";
 import { PrescriptionUpload } from "@/components/booking/PrescriptionUpload";
 import { getStoredPrescription } from "@/lib/order-prescription";
 import { useLiveTestRules } from "@/hooks/useLiveTestRules";
+import { useLabOpen } from "@/hooks/useLabOpen";
+import { usePlatformFee } from "@/hooks/usePlatformFee";
+import { cartBill, labPriceFor } from "@/lib/cart-bill";
+import { BillTotal } from "@/components/booking/BillLines";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatAvailableDays, getCommonSpecializedDays } from "@/lib/test-availability";
 
@@ -140,6 +146,9 @@ const LabSelectionScreen = () => {
   const { supabaseUserId } = useAuth();
   const [prescription, setPrescription] = useState(() => getStoredPrescription());
   const { prescriptionTests } = useLiveTestRules(selectedLabVendorId, !!selectedLabVendorId && !isGenericService);
+  // The cart's total again: its own read of the lab's fees, no new one.
+  const { feeRules, feesLoading } = useLabOpen(currentLabId, { ask: false });
+  const { fee: platformFee, isLoading: platformFeeLoading } = usePlatformFee();
   const {
     data: labSlots,
     isLoading: slotsQueryLoading,
@@ -310,34 +319,8 @@ const LabSelectionScreen = () => {
     );
   }
 
-  const getLabPrice = (lab: DiagnosticCenter): number => {
-    if (!lab.available_tests || !Array.isArray(lab.available_tests)) return 0;
-    let total = 0;
-    items.forEach(item => {
-      const cartName = item.name.trim().toLowerCase();
-      const found = lab.available_tests.find((t: any) => {
-        const name = (t.test_name || t.name || t.product_name || "").trim().toLowerCase();
-        return name.includes(cartName) || cartName.includes(name);
-      });
-      if (found) {
-        total += (Number(found.price) || 0) * (item.quantity || 1);
-      }
-    });
-    return total;
-  };
-
-  // Get price for the currently selected lab (for vendor lab too)
-  const getSelectedLabPrice = (): number | null => {
-    if (hasVendorLab) {
-      // For vendor labs, use the cart subtotal
-      return subtotal;
-    }
-    if (selectedLabId) {
-      const lab = labs.find(l => l.id === selectedLabId);
-      if (lab) return getLabPrice(lab);
-    }
-    return null;
-  };
+  const getLabPrice = (lab: DiagnosticCenter): number =>
+    items.reduce((sum, item) => sum + labPriceFor(lab.available_tests, item.name) * (item.quantity || 1), 0);
 
   const handleConfirm = ({ fastingOk = false }: { fastingOk?: boolean } = {}) => {
     if (!hasVendorLab && (!selectedLabId || !selectedLabName)) {
@@ -359,16 +342,7 @@ const LabSelectionScreen = () => {
     const updatedCartItems = items.map(item => {
       if (hasVendorLab) return { ...item, labId, labName };
       const selectedLab = labs.find(l => l.id === labId);
-      let newPrice = item.price;
-      if (selectedLab && Array.isArray(selectedLab.available_tests)) {
-        const cartName = item.name.trim().toLowerCase();
-        const found = selectedLab.available_tests.find((t: any) => {
-            const name = (t.test_name || t.name || t.product_name || "").trim().toLowerCase();
-            return name.includes(cartName) || cartName.includes(name);
-        });
-        if (found) newPrice = Number(found.price) || 0;
-      }
-      return { ...item, price: newPrice, labId, labName };
+      return { ...item, price: labPriceFor(selectedLab?.available_tests, item.name) || item.price, labId, labName };
     });
 
     if (!hasVendorLab) {
@@ -397,7 +371,7 @@ const LabSelectionScreen = () => {
     });
   };
 
-  const selectedLabPrice = getSelectedLabPrice();
+  const bill = cartBill({ subtotal, labId: currentLabId, feeRules, feesLoading, platformFee, platformFeeLoading });
 
   return (
     <MobileLayout showNav={false}>
@@ -500,9 +474,10 @@ const LabSelectionScreen = () => {
                 <p className="text-xs text-muted-foreground">Selected Lab</p>
                 <p className="font-semibold text-foreground text-sm truncate">{currentLabName}</p>
               </div>
-              {selectedLabPrice !== null && selectedLabPrice > 0 && (
+              {subtotal > 0 && (
                 <div className="text-right flex-shrink-0">
-                  <p className="font-bold text-primary text-sm">{formatRupees(selectedLabPrice)}</p>
+                  <p className="text-xs text-muted-foreground">Total</p>
+                  <p className="font-bold text-primary text-sm"><BillTotal bill={bill} /></p>
                 </div>
               )}
             </div>
@@ -520,6 +495,7 @@ const LabSelectionScreen = () => {
                 : !!dayRow?.is_open;
               const isTestDay = specializedDays === null || specializedDays.includes(date.dayOfWeek);
               const isBookableDay = isOpen && isTestDay;
+              const timeLeft = hasTimeLeft(index);
               return (
                 <button
                   key={date.fullDate}
@@ -538,9 +514,9 @@ const LabSelectionScreen = () => {
                     {index === 0 ? "Today" : index === 1 ? "Tomorrow" : date.day}
                   </p>
                   <p className={`text-[9px] mt-0.5 ${
-                    !isBookableDay ? "text-destructive" : selectedDate === index ? "text-primary-foreground/80" : "text-success"
+                    !isBookableDay ? "text-destructive" : selectedDate === index ? "text-primary-foreground/80" : timeLeft ? "text-success" : "text-muted-foreground"
                   }`}>
-                    {!isTestDay ? "Test unavailable" : isOpen ? "Available" : "Closed"}
+                    {!isTestDay ? "Test unavailable" : !isOpen ? "Closed" : timeLeft ? "Available" : "No time left"}
                   </p>
                 </button>
               );
@@ -586,6 +562,7 @@ const LabSelectionScreen = () => {
                       {firstHalfSlots.map((slot) => {
                         const isAvailable = getSlotAvailability(slot);
                         const isSelected = selectedTime === slot.id;
+                        const note = slotNote(slot, selectedDate, selectedSlotCapacity[slot.id]);
                         return (
                           <button
                             key={slot.id}
@@ -603,9 +580,9 @@ const LabSelectionScreen = () => {
                             <span className={`block text-[13px] font-bold leading-tight ${!isAvailable ? "text-foreground/40 line-through" : isSelected ? "text-primary" : "text-slate-800"}`}>
                               {slot.time}
                             </span>
-                            {selectedSlotCapacity[slot.id]?.remaining != null && (
-                              <span className={`block text-[10px] mt-1 font-semibold ${selectedSlotCapacity[slot.id].remaining === 0 ? "text-destructive" : "text-muted-foreground"}`}>
-                                {selectedSlotCapacity[slot.id].capacity === 0 ? "Not offered" : selectedSlotCapacity[slot.id].remaining === 0 ? "Full" : `${selectedSlotCapacity[slot.id].remaining} ${selectedSlotCapacity[slot.id].remaining === 1 ? "place" : "places"} left`}
+                            {note && (
+                              <span className={`block text-[10px] mt-1 font-semibold ${isAvailable ? "text-muted-foreground" : "text-destructive"}`}>
+                                {note}
                               </span>
                             )}
 
@@ -631,6 +608,7 @@ const LabSelectionScreen = () => {
                       {secondHalfSlots.map((slot) => {
                         const isAvailable = getSlotAvailability(slot);
                         const isSelected = selectedTime === slot.id;
+                        const note = slotNote(slot, selectedDate, selectedSlotCapacity[slot.id]);
                         return (
                           <button
                             key={slot.id}
@@ -648,9 +626,9 @@ const LabSelectionScreen = () => {
                             <span className={`block text-[13px] font-bold leading-tight ${!isAvailable ? "text-foreground/40 line-through" : isSelected ? "text-primary" : "text-slate-800"}`}>
                               {slot.time}
                             </span>
-                            {selectedSlotCapacity[slot.id]?.remaining != null && (
-                              <span className={`block text-[10px] mt-1 font-semibold ${selectedSlotCapacity[slot.id].remaining === 0 ? "text-destructive" : "text-muted-foreground"}`}>
-                                {selectedSlotCapacity[slot.id].capacity === 0 ? "Not offered" : selectedSlotCapacity[slot.id].remaining === 0 ? "Full" : `${selectedSlotCapacity[slot.id].remaining} ${selectedSlotCapacity[slot.id].remaining === 1 ? "place" : "places"} left`}
+                            {note && (
+                              <span className={`block text-[10px] mt-1 font-semibold ${isAvailable ? "text-muted-foreground" : "text-destructive"}`}>
+                                {note}
                               </span>
                             )}
 

@@ -7,9 +7,10 @@ import { MemoryRouter, Routes, Route } from "react-router-dom";
 // keeps the patient from checking out and points them to another lab.
 
 const LAB = "0b6f6d2e-1c2a-4f6e-9a51-7a3c1f0e9d11";
-const h = vi.hoisted(() => ({ closed: true }));
+const h = vi.hoisted(() => ({ closed: true, feeRules: [{ min_mrp: 0, max_mrp: null, fee: 40 }] as unknown }));
 
-vi.mock("@/hooks/useLabOpen", () => ({ useLabOpen: () => ({ isClosed: h.closed, labName: "Apex Analytics Lab" }) }));
+vi.mock("@/hooks/useLabOpen", () => ({ useLabOpen: () => ({ isClosed: h.closed, labName: "Apex Analytics Lab", feeRules: h.feeRules, feesLoading: false }) }));
+vi.mock("@/hooks/usePlatformFee", () => ({ usePlatformFee: () => ({ fee: 30, isLoading: false }) }));
 vi.mock("@/contexts/CartContext", () => ({
   useCart: () => ({
     items: [{ id: "test-1", name: "Complete Blood Count", price: 210, quantity: 1, labId: LAB, labName: "Apex Analytics Lab" }],
@@ -79,6 +80,16 @@ describe("the cart's lab is closed", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Checkout/i }));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.queryByText("Apex Analytics Lab isn't taking bookings")).not.toBeInTheDocument();
+  });
+
+  it("shows what will be paid from the start: tests, home visit and platform fee", async () => {
+    h.closed = false;
+    openCart();
+    const bill = within(await screen.findByRole("region", { name: "Bill" }));
+    expect(bill.getByText("Home visit").nextSibling).toHaveTextContent("₹40");
+    expect(bill.getByText("Platform fee").nextSibling).toHaveTextContent("₹30");
+    // The bill's total and the checkout bar's.
+    expect(screen.getAllByText("₹280")).toHaveLength(2);
   });
 
   it("opens the lab picker from the notice on the cart", async () => {

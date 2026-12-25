@@ -5,7 +5,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft, HeartPulse, MapPin, Calendar, Clock, User, CheckCircle2,
-  ChevronRight, AlertTriangle, Search, CreditCard, Building2, Star, Loader2,
+  AlertTriangle, CreditCard, Building2, Star, Loader2,
   Users, Plus, Heart, CheckCircle, Home, Package, Sparkles, Phone, Beaker, Receipt,
   ChevronDown, ChevronUp, Wallet, Banknote, Lock,
 } from "lucide-react";
@@ -25,14 +25,19 @@ import { useFamilyMembers, type FamilyMember } from "@/hooks/useFamilyMembers";
 import AddFamilyMemberDialog from "@/components/AddFamilyMemberDialog";
 import { ServiceIntro } from "@/components/services/ServiceIntro";
 import { toast } from "sonner";
-import { sanitizePincode, sanitizeAge, sanitizePhone } from "@/utils/inputSanitizers";
+import { sanitizeAge, sanitizePhone } from "@/utils/inputSanitizers";
 import { FIXED_COLLECTION_SLOTS, isFixedSlotBookable, type FixedCollectionSlot } from "@/lib/lab-slots";
 import { useLabClosedOnDay } from "@/hooks/useLabClosedOnDay";
 import { useLabOpenDays } from "@/hooks/useLabOpenDays";
 import CollectionSlotPicker from "@/components/booking/CollectionSlotPicker";
-import { usePlatformFeeFlat } from "@/hooks/usePlatformFee";
+import RepeatBookingDialog from "@/components/booking/RepeatBookingDialog";
+import VisitAddressStep from "@/components/booking/VisitAddressStep";
+import { usePlatformFee } from "@/hooks/usePlatformFee";
 import { getServicePincode } from "@/lib/service-pincode";
 import { isLabClosed } from "@/lib/lab-reliability";
+import { chargedForVisit, homeBpPrice } from "@/lib/home-services";
+import { findRepeatBooking } from "@/lib/repeat-booking";
+import { addressToVisit, toVisitAddresses, type VisitAddress } from "@/lib/visit-address";
 const confettiColors = [
   "hsl(var(--primary))",
   "hsl(var(--success))",
@@ -77,20 +82,12 @@ const ConfettiPiece = ({ index }: { index: number }) => {
 
 type FlowStep =
   | "ADDRESS"
-  | "AVAILABILITY"
   | "LAB"
   | "APPOINTMENT"
   | "DETAILS"
   | "SUMMARY"
   | "SUCCESS"
   | "PAYMENT";
-
-interface Address {
-  id: string;
-  type: string;
-  fullAddress: string;
-  pincode?: string;
-}
 
 interface AppointmentDetails {
   date: string;
@@ -131,13 +128,15 @@ const BPCheckScreen = () => {
   const location = useLocation();
   const preselectedLab = location.state?.preselectedLab;
   const { user } = useAuth();
-  const [showIntro, setShowIntro] = useState(true);
+  const [showIntro, setShowIntro] = useState(!location.state?.skipIntro);
 
   const [step, setStep] = useState<FlowStep>("ADDRESS");
   const [showPrivacyDialog, setShowPrivacyDialog] = useState(false);
   const [bootLoading, setBootLoading] = useState(true);
-  const [selectedAddress, setSelectedAddress] = useState<Address | null>(null);
-  const [savedAddresses, setSavedAddresses] = useState<Address[]>([]);
+  const [selectedAddress, setSelectedAddress] = useState<VisitAddress | null>(null);
+  const [savedAddresses, setSavedAddresses] = useState<VisitAddress[]>([]);
+  const [addressesFailed, setAddressesFailed] = useState(false);
+  const [bootTry, setBootTry] = useState(0);
   const [pincode, setPincode] = useState("");
   const patientAt = usePatientPoint(pincode || null);
   const [labs, setLabs] = useState<BpLab[]>([]);
@@ -162,35 +161,9 @@ const BPCheckScreen = () => {
     if (isLabClosedOnDate) setAppointment((a) => (a.timeSlot ? { ...a, timeSlot: "" } : a));
   }, [isLabClosedOnDate]);
 
-  const dateOptions = useMemo(() => {
-    const today = new Date();
-    const tomorrow = new Date(today); tomorrow.setDate(today.getDate() + 1);
-    const dayAfter = new Date(today); dayAfter.setDate(today.getDate() + 2);
-    const fmtDisplay = (d: Date) => d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", weekday: "short" });
-    return [
-      { id: "Today", label: "Today", sub: fmtDisplay(today) },
-      { id: "Tomorrow", label: "Tomorrow", sub: fmtDisplay(tomorrow) },
-      { id: "DayAfter", label: fmtDisplay(dayAfter), sub: "Scheduled" },
-    ];
-  }, []);
-
-  const getIsoDate = (dateStr: string) => {
-    const today = new Date();
-    if (dateStr === "Today") return today.toISOString().split("T")[0];
-    if (dateStr === "Tomorrow") {
-      const tomorrow = new Date(today);
-      tomorrow.setDate(today.getDate() + 1);
-      return tomorrow.toISOString().split("T")[0];
-    }
-    if (dateStr === "DayAfter") {
-      const dayAfter = new Date(today);
-      dayAfter.setDate(today.getDate() + 2);
-      return dayAfter.toISOString().split("T")[0];
-    }
-    return dateStr || today.toISOString().split("T")[0];
-  };
   const [patient, setPatient] = useState<PatientDetails>({ name: "", age: "", gender: "", mobile: "", notes: "" });
   const [placing, setPlacing] = useState(false);
+  const [alreadyBookedTests, setAlreadyBookedTests] = useState<string[]>([]);
   const [orderNumber, setOrderNumber] = useState<string | null>(null);
   const [showConfetti, setShowConfetti] = useState(false);
 
@@ -234,7 +207,27 @@ const BPCheckScreen = () => {
     }
   };
 
-  // Boot: load default address + profile, auto-skip to LAB when we have an address
+  /** The visit is at this address, so the labs are the ones that come to its PIN. */
+  const startAt = (address: VisitAddress, homePincode: string | null) => {
+    setSelectedAddress(address);
+    setPincode(address.pincode);
+    // A lab opened from its own page was only checked for the patient's own PIN.
+    if (preselectedLab && (!homePincode || address.pincode === homePincode)) {
+      setSelectedLab(preselectedLab);
+      setStep("APPOINTMENT");
+    } else {
+      setStep("LAB");
+    }
+  };
+
+  // Saved Addresses comes back here after saving. The note in this page's own place in the
+  // history skips the welcome page then.
+  const openAddressForm = (addressId?: string) => {
+    navigate(location.pathname, { replace: true, state: { ...location.state, skipIntro: true } });
+    navigate(addressId ? `/saved-addresses?edit=${addressId}` : "/saved-addresses?add=1", { state: { returnAfterSave: true } });
+  };
+
+  // Boot: load the addresses + profile, auto-skip to LAB when one can be used without asking
   // Start loading once the screen has slid in, so replies don't re-render it mid-slide.
   const afterSlide = useAfterTransition();
   useEffect(() => {
@@ -257,26 +250,9 @@ const BPCheckScreen = () => {
       ]);
       if (cancelled) return;
 
-      let rawAddrs = addrData || [];
-      if (addrErr) {
-        try {
-          const fallback = localStorage.getItem("addresses_fallback") || localStorage.getItem("user_addresses");
-          if (fallback) {
-            const parsed = JSON.parse(fallback);
-            if (Array.isArray(parsed)) rawAddrs = parsed;
-          }
-        } catch (e) {
-          console.error("Failed to parse local addresses", e);
-        }
-      }
-
-      const addrs: Address[] = rawAddrs.map((a: any) => ({
-        id: a.id || String(Math.random()),
-        type: a.type || "Home",
-        fullAddress: [a.address_line1 || a.address_line, a.address_line2, a.city, a.state, a.pincode].filter(Boolean).join(", "),
-        pincode: a.pincode || "",
-      }));
+      const addrs = toVisitAddresses(addrData || []);
       setSavedAddresses(addrs);
+      setAddressesFailed(!!addrErr);
 
       // Prefill patient from profile
       if (profData) {
@@ -298,37 +274,14 @@ const BPCheckScreen = () => {
         }));
       }
 
-      // Auto-select default address or home pincode + jump to LAB
       const homePincode = getServicePincode(user.id);
-      const def = addrs[0];
-      const targetPincode = (homePincode && /^\d{6}$/.test(homePincode)) ? homePincode : def?.pincode;
-
-      if (targetPincode && /^\d{6}$/.test(targetPincode)) {
-        setPincode(targetPincode);
-        const matchingAddr = addrs.find((a: Address) => a.pincode === targetPincode) || def;
-        if (matchingAddr) {
-          setSelectedAddress(matchingAddr);
-        } else {
-          setSelectedAddress({
-            id: "manual",
-            type: "Home Visit",
-            fullAddress: "Manual Visit Location",
-            pincode: targetPincode,
-          });
-        }
-        if (preselectedLab) {
-          setSelectedLab(preselectedLab);
-          setStep("APPOINTMENT");
-        } else {
-          setStep("LAB");
-        }
-      } else {
-        setStep("ADDRESS");
-      }
+      const address = addressToVisit(addrs, homePincode);
+      if (address) startAt(address, homePincode);
+      else setStep("ADDRESS");
       setBootLoading(false);
     })();
     return () => { cancelled = true; };
-  }, [user, afterSlide]);
+  }, [user, afterSlide, bootTry]);
 
   // Fetch labs whenever we enter the LAB step + subscribe to realtime updates
   useEffect(() => {
@@ -338,7 +291,7 @@ const BPCheckScreen = () => {
     const loadLabs = async () => {
       setLabsLoading(true);
       try {
-        let query = supabase
+        const query = supabase
           .from("diagnostic_centers")
           .select("*")
           .eq("offers_home_bp", true);
@@ -355,12 +308,13 @@ const BPCheckScreen = () => {
 
         // Strict pincode gate — never fall back to an unfiltered list. A lab that isn't taking
         // bookings is left out: the server would refuse the visit at the last step.
+        // So is one that saved no price for it.
         const dbLabs: BpLab[] = (data || [])
           .filter((l: any) => !isLabClosed(l) && (!pincode || labServesPincode(l, pincode)) && labReachesPoint(l, patientAt))
-          .map((l: any) => ({
-            ...l,
-            home_bp_price: l.home_bp_price || 249,
-          }));
+          .flatMap((l: any) => {
+            const price = homeBpPrice(l);
+            return price === null ? [] : [{ ...l, home_bp_price: price }];
+          });
 
         setLabs(dbLabs);
       } catch (err) {
@@ -393,28 +347,10 @@ const BPCheckScreen = () => {
   const handleBack = () => {
     switch (step) {
       case "ADDRESS": navigate(-1); break;
-      case "AVAILABILITY": setStep(selectedAddress ? "LAB" : "ADDRESS"); break;
       case "LAB": navigate(-1); break;
       case "APPOINTMENT": setStep("LAB"); break;
       case "DETAILS": setStep("APPOINTMENT"); break;
       case "PAYMENT": setStep("DETAILS"); break;
-    }
-  };
-
-  const checkAvailability = async () => {
-    if (pincode.length < 6) return;
-    if (selectedAddress?.id === "manual") {
-      setSelectedAddress({
-        ...selectedAddress,
-        fullAddress: `Home BP Visit — Pincode: ${pincode}`,
-        pincode: pincode,
-      });
-    }
-    if (preselectedLab) {
-      setSelectedLab(preselectedLab);
-      setStep("APPOINTMENT");
-    } else {
-      setStep("LAB");
     }
   };
 
@@ -426,12 +362,19 @@ const BPCheckScreen = () => {
     }
   };
 
-  const rawPrice = selectedLab?.home_bp_price ?? 299;
-  const platformFee = usePlatformFeeFlat();
+  const rawPrice = selectedLab?.home_bp_price ?? 0;
+  const { fee: knownPlatformFee, isLoading: platformFeeLoading } = usePlatformFee();
+  const platformFee = knownPlatformFee ?? 0;
   const price = rawPrice + platformFee;
+  // The platform fee may still be loading, or couldn't be read: say so, not ₹0.
+  const priceText = knownPlatformFee !== null ? formatRupees(price) : `${formatRupees(rawPrice)} + fees`;
+
+  // The day the picker shows, which is India's date whatever the phone's clock says.
+  const visitDay = labDays.dates[dayOffsetForDate(appointment.date)];
+  const visitDayLabel = appointment.date === "DayAfter" ? `${visitDay.day}, ${visitDay.date} ${visitDay.month}` : appointment.date;
 
 
-  const handlePayment = async () => {
+  const handlePayment = async (bookAgain = false) => {
     if (!user) {
       toast.error("Please sign in to book");
       navigate("/login");
@@ -442,46 +385,29 @@ const BPCheckScreen = () => {
       setStep("LAB");
       return;
     }
+    if (!selectedAddress) {
+      toast.error("Please choose the address for the visit");
+      setStep("ADDRESS");
+      return;
+    }
     setPlacing(true);
     try {
+      // The slot falls back to the first one, exactly as the booking below does.
+      if (!bookAgain) {
+        const booked = await findRepeatBooking({
+          userId: user.id,
+          date: visitDay.fullDate,
+          timeSlot: appointment.timeSlot || FIXED_COLLECTION_SLOTS[0].display,
+          patientName: patient.name || "Patient",
+          tests: [`Home BP Check — ${selectedLab.name}`],
+        });
+        setAlreadyBookedTests(booked);
+        if (booked.length > 0) return;
+      }
+
       const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       const safeLabId = (selectedLab.id && UUID_RE.test(selectedLab.id)) ? selectedLab.id : null;
       const safeVendorId = (selectedLab.vendor_id && UUID_RE.test(selectedLab.vendor_id)) ? selectedLab.vendor_id : null;
-
-      let validAddressId = (selectedAddress?.id && UUID_RE.test(selectedAddress.id)) ? selectedAddress.id : null;
-      if (!validAddressId && user) {
-        const visitPincode = pincode || selectedAddress?.pincode || "000000";
-        const visitAddressLine = selectedAddress?.fullAddress && selectedAddress.fullAddress !== "Manual Visit Location"
-          ? selectedAddress.fullAddress
-          : `Home BP Visit Location (Pincode: ${visitPincode})`;
-
-        try {
-          const { data: newAddr } = await supabase
-            .from("addresses")
-            .insert({
-              user_id: user.id,
-              type: "Home Visit",
-              address_line1: visitAddressLine,
-              city: "City",
-              state: "State",
-              pincode: visitPincode,
-              is_default: false,
-            })
-            .select()
-            .single();
-          if (newAddr?.id) {
-            validAddressId = newAddr.id;
-            setSelectedAddress({
-              id: newAddr.id,
-              type: newAddr.type || "Home Visit",
-              fullAddress: newAddr.address_line1,
-              pincode: newAddr.pincode,
-            });
-          }
-        } catch (addrErr) {
-          console.warn("Could not create fallback address record:", addrErr);
-        }
-      }
 
       const cartItems = [{
         id: `bp-${selectedLab.id}`,
@@ -502,8 +428,8 @@ const BPCheckScreen = () => {
       const { data, error } = await supabase.functions.invoke("create-order", {
         body: {
           cartItems,
-          addressId: validAddressId,
-          scheduledDate: getIsoDate(appointment.date),
+          addressId: selectedAddress.id,
+          scheduledDate: visitDay.fullDate,
           scheduledTimeSlot: appointment.timeSlot || FIXED_COLLECTION_SLOTS[0].display,
           subtotal: rawPrice,
           discount: 0,
@@ -540,13 +466,11 @@ const BPCheckScreen = () => {
         replace: true,
         state: {
           cartItems,
-          addressId: validAddressId,
-          scheduledDate: getIsoDate(appointment.date),
+          addressId: selectedAddress.id,
+          scheduledDate: visitDay.fullDate,
           scheduledTimeSlot: appointment.timeSlot || FIXED_COLLECTION_SLOTS[0].display,
-          subtotal: rawPrice,
           discount: 0,
-          platformFee,
-          total: price,
+          ...chargedForVisit(data, { price: rawPrice, platformFee }),
           selectedPayment: selectedPaymentMethod.id,
           selectedPaymentName: selectedPaymentMethod.name,
           paymentVerified: true,
@@ -599,7 +523,6 @@ const BPCheckScreen = () => {
               </h1>
               <p className="text-[11px] font-semibold text-muted-foreground mt-0.5">
                 {step === "ADDRESS" && "Select Visit Address"}
-                {step === "AVAILABILITY" && "Confirm Pincode"}
                 {step === "LAB" && "Choose Diagnostic Lab"}
                 {step === "APPOINTMENT" && "Choose Date & Time"}
                 {step === "DETAILS" && "Patient Information"}
@@ -634,95 +557,16 @@ const BPCheckScreen = () => {
         <AnimatePresence mode="wait">
 
           {step === "ADDRESS" && (
-            <div key="address" data-initial={false} data-animate={{ opacity: 1, x: 0 }} data-exit={{ opacity: 0, x: -20 }} className="p-4">
-              <h2 className="text-xl font-black mb-4">Where should we visit?</h2>
-
-              {savedAddresses.length === 0 ? (
-                <div className="bg-blue-50 border border-blue-100 rounded-2xl p-5 text-center">
-                  <MapPin className="w-8 h-8 text-blue-500 mx-auto mb-2" />
-                  <p className="text-sm font-bold text-blue-900 mb-1">No saved addresses</p>
-                  <p className="text-xs text-blue-700/70 mb-4">Add an address or enter your visit pincode manually.</p>
-                  <div className="flex flex-col sm:flex-row gap-2.5 justify-center">
-                    <button
-                      onClick={() => navigate("/saved-addresses")}
-                      className="bg-blue-600 text-white px-5 py-2.5 rounded-xl font-bold text-xs shadow-sm hover:bg-blue-700 transition-colors"
-                    >
-                      Add New Address
-                    </button>
-                    <button
-                      onClick={() => {
-                        setSelectedAddress({
-                          id: "manual",
-                          type: "Home Visit",
-                          fullAddress: "Manual Visit Location",
-                          pincode: "",
-                        });
-                        setStep("AVAILABILITY");
-                      }}
-                      className="bg-white border border-blue-200 text-blue-600 px-5 py-2.5 rounded-xl font-bold text-xs hover:bg-blue-50 transition-colors"
-                    >
-                      Enter Pincode Manually
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <p className="text-xs font-black text-muted-foreground uppercase tracking-widest mb-3 px-1">Saved Addresses</p>
-                  <div className="space-y-3">
-                    {savedAddresses.map((addr) => (
-                      <button
-                        key={addr.id}
-                        onClick={() => {
-                          setSelectedAddress(addr);
-                          if (addr.pincode) setPincode(addr.pincode);
-                          setStep("AVAILABILITY");
-                        }}
-                        className="w-full bg-card border border-border/50 rounded-2xl p-4 flex gap-3 items-start shadow-sm active:scale-[0.98] transition-transform text-left"
-                      >
-                        <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center shrink-0 mt-0.5">
-                          <MapPin className="w-4 h-4 text-foreground/70" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <span className="block text-sm font-black text-foreground mb-1">{addr.type}</span>
-                          <span className="block text-xs font-medium text-muted-foreground leading-relaxed">{addr.fullAddress}</span>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0 mt-1" />
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-
-          {step === "AVAILABILITY" && (
-            <div key="availability" data-initial={false} data-animate={{ opacity: 1, x: 0 }} data-exit={{ opacity: 0, x: -20 }} className="p-4 flex flex-col items-center justify-center min-h-[60vh]">
-              <div className="w-20 h-20 rounded-full bg-blue-50 flex items-center justify-center mb-6">
-                <Search className="w-10 h-10 text-blue-500" />
-              </div>
-              <h2 className="text-2xl font-black text-center mb-2">Confirm Pincode</h2>
-              <p className="text-sm text-center text-muted-foreground font-medium mb-8 max-w-[280px]">
-                We'll show only labs that actually offer Home BP Check in your pincode.
-              </p>
-              <div className="w-full max-w-sm space-y-4">
-                <Input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  placeholder="Enter 6-digit pincode"
-                  value={pincode}
-                  onChange={(e) => setPincode(sanitizePincode(e.target.value))}
-                  className="h-14 text-center text-lg font-bold tracking-widest bg-muted/50 rounded-2xl"
-                />
-                <button
-                  onClick={checkAvailability}
-                  disabled={pincode.length < 6}
-                  className="w-full bg-blue-600 text-white py-4 rounded-2xl font-bold text-sm active:scale-[0.98] transition-transform shadow-lg shadow-blue-600/20 disabled:opacity-50"
-                >
-                  Find Labs
-                </button>
-              </div>
-            </div>
+            <VisitAddressStep
+              key="address"
+              title="Where should we visit?"
+              tone="blue"
+              addresses={savedAddresses}
+              loadFailed={addressesFailed}
+              onRetry={() => { setBootLoading(true); setBootTry((n) => n + 1); }}
+              onChoose={(address) => startAt(address, getServicePincode(user?.id))}
+              onOpenForm={openAddressForm}
+            />
           )}
 
           {step === "LAB" && (
@@ -972,7 +816,7 @@ const BPCheckScreen = () => {
                     </div>
                     <div className="flex items-center gap-2 text-foreground">
                       <Clock className="w-3.5 h-3.5 text-blue-600" />
-                      <span>{(dateOptions.find(o => o.id === appointment.date)?.label || appointment.date)} • {appointment.timeSlot}</span>
+                      <span>{visitDayLabel} • {appointment.timeSlot}</span>
                     </div>
                     {selectedAddress && (
                       <div className="flex items-start gap-2 text-muted-foreground">
@@ -1019,11 +863,11 @@ const BPCheckScreen = () => {
                 </div>
                 <div className="flex justify-between text-xs font-semibold">
                   <span className="text-muted-foreground">Platform Fee</span>
-                  <span className="text-foreground font-bold">{formatRupees(platformFee)}.00</span>
+                  <span className="text-foreground font-bold">{knownPlatformFee !== null ? `${formatRupees(knownPlatformFee)}.00` : platformFeeLoading ? "…" : "—"}</span>
                 </div>
                 <div className="pt-3 border-t border-border/40 flex justify-between items-center">
                   <span className="text-sm font-black text-foreground">Payable Amount</span>
-                  <span className="text-lg font-black text-blue-600">{formatRupees(price)}.00</span>
+                  <span className="text-lg font-black text-blue-600">{priceText}{knownPlatformFee !== null && ".00"}</span>
                 </div>
               </div>
 
@@ -1038,7 +882,7 @@ const BPCheckScreen = () => {
                   </div>
                 </div>
                 <Button
-                  onClick={handlePayment}
+                  onClick={() => handlePayment()}
                   disabled={placing}
                   className="w-full h-13 rounded-2xl text-sm font-black bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 disabled:opacity-60"
                 >
@@ -1047,7 +891,7 @@ const BPCheckScreen = () => {
                   ) : (
                     <CreditCard className="w-4 h-4" />
                   )}
-                  <span>{placing ? "Placing Order…" : `Place Order • ₹${price}`}</span>
+                  <span>{placing ? "Placing Order…" : `Place Order • ${priceText}`}</span>
                 </Button>
               </div>
             </div>
@@ -1113,6 +957,12 @@ const BPCheckScreen = () => {
         onOpenChange={setShowAddFamilyDialog}
         onAdd={handleAddFamilyMember}
         existingMembers={familyMembers}
+      />
+
+      <RepeatBookingDialog
+        tests={alreadyBookedTests}
+        onClose={() => setAlreadyBookedTests([])}
+        onBookAgain={() => handlePayment(true)}
       />
 
       <Dialog open={showPrivacyDialog} onOpenChange={setShowPrivacyDialog}>

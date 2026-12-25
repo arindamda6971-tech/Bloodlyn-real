@@ -42,6 +42,9 @@ import { isCompleteCollectionAddress } from "@/lib/service-pincode";
 import { collectionAddressProblem } from "@/lib/addressCheck";
 import { addMoreTestsPath } from "@/lib/cart-cleanup";
 import { useLabOpen } from "@/hooks/useLabOpen";
+import { usePlatformFee } from "@/hooks/usePlatformFee";
+import { cartBill } from "@/lib/cart-bill";
+import BillLines, { BillTotal } from "@/components/booking/BillLines";
 import { getPreciseLocation, hasExactLocation, LocationError } from "@/lib/precise-location";
 import { fastingAdvice, fastingTests, needsNightFast } from "@/lib/fasting";
 import {
@@ -129,7 +132,8 @@ const CartScreen = () => {
   const [isMemberDetailsExpanded, setIsMemberDetailsExpanded] = useState(false);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   // The cart's lab stopped taking bookings: checkout waits for another lab.
-  const { isClosed: labClosed, labName: liveLabName } = useLabOpen(currentLabId);
+  const { isClosed: labClosed, labName: liveLabName, feeRules, feesLoading } = useLabOpen(currentLabId);
+  const { fee: platformFee, isLoading: platformFeeLoading } = usePlatformFee();
   const [labClosedOpen, setLabClosedOpen] = useState(false);
   const closedLabName = currentLabName || liveLabName || "This lab";
 
@@ -157,7 +161,7 @@ const CartScreen = () => {
   // Optional unless the lab requires one for a test in the cart.
   const prescriptionUploadRef = useRef<PrescriptionUploadHandle>(null);
   const [prescription, setPrescription] = useState<StoredPrescription | null>(() => getStoredPrescription());
-  const { prescriptionTests, rules: liveRules } = useLiveTestRules();
+  const { prescriptionTests, rules: liveRules, priceChanges } = useLiveTestRules();
 
 
 
@@ -527,7 +531,16 @@ const CartScreen = () => {
     item.name.includes(" with ") || item.id.startsWith("doc-") || item.id.startsWith("physio-");
   const serviceItems = items.filter(isServiceItem);
   const testItems = items.filter((item) => !isServiceItem(item));
-  const cartTotal = hasVendorLab ? subtotal : items.reduce((acc, curr) => acc + curr.price * (curr.quantity || 1), 0);
+  const onlyConsultations = items.every((item) => /^(doc|physio)-/.test(item.id));
+  const bill = cartBill({
+    subtotal,
+    labId: currentLabId,
+    consultation: onlyConsultations,
+    feeRules,
+    feesLoading,
+    platformFee,
+    platformFeeLoading,
+  });
   // The patient form stays open until every field is filled; after that a one-line summary is enough.
   const patientDetailsValid =
     patientName.trim().length > 0 &&
@@ -651,6 +664,12 @@ const CartScreen = () => {
                 </li>
               ))}
             </ul>
+
+            {priceChanges?.map((change) => (
+              <p key={change.name} role="status" className="border-t border-border/60 px-4 py-2.5 text-xs font-semibold text-foreground">
+                The lab changed the price of {testNameParts(change.name).title} to {formatRupees(change.price)}.
+              </p>
+            ))}
 
             <button
               type="button"
@@ -931,6 +950,10 @@ const CartScreen = () => {
           userId={supabaseUserId}
           requiredFor={prescriptionTests}
         />
+
+        <section aria-label="Bill" className="bg-card rounded-2xl border border-border/70 shadow-sm p-4">
+          <BillLines bill={bill} itemsLabel={onlyConsultations ? "Consultation" : "Tests"} />
+        </section>
       </div>
 
       <AlertDialog open={pinPromptAddressId !== null} onOpenChange={(open) => { if (!open && !pinningAddressId) setPinPromptAddressId(null); }}>
@@ -978,7 +1001,7 @@ const CartScreen = () => {
             <p className="text-[11px] font-semibold text-muted-foreground">
               Total · {items.length} {items.length === 1 ? "item" : "items"}
             </p>
-            <p className="text-xl font-black text-foreground tabular-nums leading-tight">{formatRupees(cartTotal)}</p>
+            <p className="text-xl font-black text-foreground tabular-nums leading-tight"><BillTotal bill={bill} /></p>
           </div>
           <Button
             size="lg"

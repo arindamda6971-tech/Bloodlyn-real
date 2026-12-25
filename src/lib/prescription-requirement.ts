@@ -3,8 +3,8 @@ import { needsFasting } from "@/lib/fasting";
 import { normalizeAvailabilityType, type TestAvailabilityType } from "@/lib/test-availability";
 
 /**
- * A lab's current rules for its tests (Partner portal → products): which days a
- * test runs and whether it needs a doctor's prescription. A cart keeps a copy of
+ * A lab's current rules for its tests (Partner portal → products): its price, which days
+ * a test runs and whether it needs a doctor's prescription. A cart keeps a copy of
  * a test from when it was added, and labs can change these afterwards, so booking
  * always goes by these live rules. create-order enforces the prescription rule on
  * the server; this is what tells the patient in time.
@@ -19,6 +19,7 @@ export interface PrescriptionCheckItem {
 interface ProductRules {
   name?: string | null;
   product_name?: string | null;
+  price?: number | string | null;
   availability_type?: string | null;
   available_days?: string[] | null;
   prescription_required?: boolean | null;
@@ -42,6 +43,8 @@ interface LiveTestDetails {
 }
 
 export interface LiveTestRule extends LiveTestDetails {
+  /** Missing when it isn't known: ₹0, or two tests under one name at different prices. */
+  price?: number;
   availabilityType: TestAvailabilityType;
   availableDays?: string[];
   prescriptionRequired: boolean;
@@ -69,6 +72,7 @@ export function rulesFromProducts(products: ProductRules[]): LiveTestRules {
   products.forEach((product) => {
     const availabilityType = normalizeAvailabilityType(product.availability_type);
     const rule: LiveTestRule = {
+      price: Number(product.price) > 0 ? Number(product.price) : undefined,
       availabilityType,
       availableDays: availabilityType === "SPECIALIZED" ? product.available_days ?? undefined : undefined,
       prescriptionRequired: product.prescription_required === true,
@@ -80,8 +84,9 @@ export function rulesFromProducts(products: ProductRules[]): LiveTestRules {
       reportType: product.report_type || undefined,
       reportTime: product.report_time || undefined,
     };
-    [product.name, product.product_name].forEach((name) => {
-      if (normalize(name)) rules[normalize(name)] = rule;
+    new Set([product.name, product.product_name].map(normalize).filter(Boolean)).forEach((name) => {
+      const twin = rules[name];
+      rules[name] = twin && twin.price !== rule.price ? { ...rule, price: undefined } : rule;
     });
   });
   return rules;
@@ -97,10 +102,33 @@ export const prescriptionTestsFrom = (items: PrescriptionCheckItem[], rules: Liv
 const sameDays = (a?: string[] | null, b?: string[] | null) => JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
 
 /**
+ * The lab's price for a cart item, or undefined when the item's own price stays. An item
+ * with no lab yet is left alone: on step 2 the rules are of a lab the patient only tapped.
+ */
+const livePriceFor = (item: PrescriptionCheckItem, rules: LiveTestRules): number | undefined =>
+  item.kind === "package" || !item.labId ? undefined : rules[normalize(item.name)]?.price;
+
+export interface LivePriceChange {
+  name: string;
+  price: number;
+}
+
+/** Tests in the cart whose price the lab has changed since they were added. */
+export const livePriceChanges = (items: Array<PrescriptionCheckItem & { price?: number }>, rules: LiveTestRules): LivePriceChange[] =>
+  items.flatMap((item) => {
+    const price = livePriceFor(item, rules);
+    return price !== undefined && Number(item.price) > 0 && Number(item.price) !== price ? [{ name: item.name, price }] : [];
+  });
+
+/** The same rules without prices, for a saved copy that may hold an old price. */
+export const withoutPrices = (rules: LiveTestRules): LiveTestRules =>
+  Object.fromEntries(Object.entries(rules).map(([name, rule]) => [name, { ...rule, price: undefined }]));
+
+/**
  * Updates what's saved on cart items to match the lab's live rules. Returns the
  * same array when nothing changed, so callers can skip saving.
  */
-export function applyLiveRules<T extends PrescriptionCheckItem & LiveTestDetails & { availabilityType?: string; availableDays?: string[] }>(
+export function applyLiveRules<T extends PrescriptionCheckItem & LiveTestDetails & { price?: number; availabilityType?: string; availableDays?: string[] }>(
   items: T[],
   rules: LiveTestRules,
 ): T[] {
@@ -111,12 +139,14 @@ export function applyLiveRules<T extends PrescriptionCheckItem & LiveTestDetails
     // A cholesterol test is taken to need fasting until the lab's "no" is known: that "no" is news.
     const fastingSettled = !rule.fastingRequired && item.fastingRequired == null && needsFasting(item) && !needsFasting({ ...item, fastingRequired: false });
     const detailsMatch = !fastingSettled && DETAIL_KEYS.every((key) => (item[key] || undefined) === (rule[key] || undefined));
-    if (detailsMatch && normalizeAvailabilityType(item.availabilityType) === rule.availabilityType && sameDays(item.availableDays, rule.availableDays)) {
+    const livePrice = livePriceFor(item, rules);
+    const priceMatches = livePrice === undefined || Number(item.price) === livePrice;
+    if (detailsMatch && priceMatches && normalizeAvailabilityType(item.availabilityType) === rule.availabilityType && sameDays(item.availableDays, rule.availableDays)) {
       return item;
     }
     changed = true;
     const details = Object.fromEntries(DETAIL_KEYS.map((key) => [key, rule[key]])) as LiveTestDetails;
-    return { ...item, ...details, availabilityType: rule.availabilityType, availableDays: rule.availableDays };
+    return { ...item, ...details, ...(priceMatches ? {} : { price: livePrice }), availabilityType: rule.availabilityType, availableDays: rule.availableDays };
   });
   return changed ? next : items;
 }

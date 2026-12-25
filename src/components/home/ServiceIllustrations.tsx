@@ -5,7 +5,7 @@ import { useId, type ReactNode } from "react";
  * health-concern icons: glossy gradients, a highlight on the lit side and a
  * soft floor shadow. SVG, so they are sharp on every phone and need no images.
  */
-export type ServiceIllustrationName = "doctor" | "ecg" | "bp" | "physio" | "prescription";
+export type ServiceIllustrationName = "doctor" | "ecg" | "bp" | "prescription";
 
 interface Shared {
   /** Unique id prefix, so gradients of different illustrations don't clash. */
@@ -137,37 +137,6 @@ const ART: Record<ServiceIllustrationName, (props: Shared) => JSX.Element> = {
       <rect x="64" y="70" width="8" height="3" rx="1.5" fill="#cbd5e1" />
       <rect x="94" y="70" width="8" height="3" rx="1.5" fill="#cbd5e1" />
       <Sheen p={p} cx={64} cy={24} rx={6} ry={2} opacity={0.9} />
-    </Frame>
-  ),
-
-  // An exercise ball, a resistance band and a dumbbell.
-  physio: ({ p }) => (
-    <Frame p={p} shadow={{ cx: 58, rx: 46 }}>
-      <defs>
-        <radialGradient id={`${p}-ball`} cx="0.35" cy="0.3" r="0.8">
-          <stop offset="0" stopColor="#7ee8d8" />
-          <stop offset="0.55" stopColor="#14b8a6" />
-          <stop offset="1" stopColor="#0f766e" />
-        </radialGradient>
-        <Grad id={`${p}-band`} from="#fb9cc0" to="#db2777" />
-        <Grad id={`${p}-bell`} from="#64748b" to="#1e293b" />
-        <Grad id={`${p}-grip`} from="#e2e8f0" to="#94a3b8" />
-      </defs>
-      <circle cx="44" cy="62" r="40" fill={`url(#${p}-ball)`} />
-      <path d="M8 56 C26 46 62 46 82 58" fill="none" stroke="#fff" strokeOpacity="0.35" strokeWidth="3" />
-      <path d="M12 78 C30 70 60 70 80 80" fill="none" stroke="#fff" strokeOpacity="0.2" strokeWidth="3" />
-      <Sheen p={p} cx={30} cy={40} rx={10} ry={6} rotate={-30} opacity={0.6} />
-      {/* band */}
-      <path d="M70 34 C88 22 112 30 108 50 C104 70 82 66 78 54" fill="none" stroke={`url(#${p}-band)`} strokeWidth="7" strokeLinecap="round" />
-      <path d="M74 32 C88 24 106 30 104 44" fill="none" stroke="#fff" strokeOpacity="0.45" strokeWidth="2" strokeLinecap="round" />
-      {/* dumbbell */}
-      <g transform="rotate(-18 92 92)">
-        <rect x="78" y="88" width="28" height="7" rx="3.5" fill={`url(#${p}-grip)`} />
-        <rect x="70" y="80" width="12" height="23" rx="4" fill={`url(#${p}-bell)`} />
-        <rect x="102" y="80" width="12" height="23" rx="4" fill={`url(#${p}-bell)`} />
-        <rect x="72" y="82" width="3" height="18" rx="1.5" fill="#fff" opacity="0.25" />
-        <rect x="104" y="82" width="3" height="18" rx="1.5" fill="#fff" opacity="0.25" />
-      </g>
     </Frame>
   ),
 

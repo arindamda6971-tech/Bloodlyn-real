@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { errorForLog } from "../_shared/log-error.ts";
 
 const ALLOWED_ORIGINS = [
   'https://bloodlyn.app',
@@ -264,8 +265,7 @@ Respond with a JSON object:
     });
 
     if (!response.ok) {
-      const errBody = await response.text().catch(() => "");
-      console.error("AI gateway error:", response.status, errBody);
+      console.error("AI gateway error:", response.status);
       if (response.status === 429) {
         return new Response(
           JSON.stringify({ error: "Rate limit exceeded. Please try again later." }),
@@ -302,8 +302,9 @@ Respond with a JSON object:
       } else {
         parsedResult = JSON.parse(aiResponse);
       }
-    } catch (parseError) {
-      console.error("Failed to parse AI response:", aiResponse);
+    } catch {
+      // The answer is the patient's prescription: never in the logs.
+      console.error("Failed to parse AI response");
       parsedResult = {
         tests: [],
         confidence: "low",
@@ -317,7 +318,7 @@ Respond with a JSON object:
     );
 
   } catch (error) {
-    console.error("Error in analyze-prescription:", error);
+    console.error("Error in analyze-prescription:", errorForLog(error));
     return new Response(
       JSON.stringify({ error: "Failed to analyze prescription. Please try again." }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }

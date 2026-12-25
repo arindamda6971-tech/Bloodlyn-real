@@ -18,6 +18,7 @@
 // three-window orders so existing bookings keep their original timing.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isConsultationName } from "../_shared/payment-status.ts";
+import { errorForLog } from "../_shared/log-error.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -116,7 +117,7 @@ Deno.serve(async (req) => {
       .maybeSingle();
 
     if (orderError) {
-      console.error("order lookup failed", orderError);
+      console.error("order lookup failed", orderId, errorForLog(orderError));
       return json({ error: "Could not load your order" }, 500);
     }
     if (!order) return json({ error: "Order not found" }, 404);
@@ -173,7 +174,7 @@ Deno.serve(async (req) => {
       .eq("user_id", userId);
 
     if (updateError) {
-      console.error("status update failed", updateError);
+      console.error("status update failed", order.id, errorForLog(updateError));
       return json({ error: "Could not update your order status" }, 500);
     }
 
@@ -184,7 +185,7 @@ Deno.serve(async (req) => {
       partner_synced: false,
     });
   } catch (error) {
-    console.error("Function error:", error);
+    console.error("Function error:", errorForLog(error));
     return json({ error: "Unexpected error" }, 500);
   }
 });

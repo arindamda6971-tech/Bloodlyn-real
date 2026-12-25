@@ -49,6 +49,8 @@ export interface HealthPackage {
   reportHours: number | null;
   sampleType: string | null;
   includedTests: IncludedTest[];
+  /** False when the lab, or a test in it, is switched off. Missing on packages saved by an older version. */
+  isActive?: boolean;
   lab: {
     id: string;
     name: string;
@@ -95,6 +97,7 @@ export function toHealthPackage(row: any): HealthPackage {
     reportHours: (num(row?.report_hours) ?? 0) > 0 ? num(row.report_hours) : null,
     sampleType: typeof row?.sample_type === "string" ? row.sample_type : null,
     includedTests: included,
+    isActive: row?.is_active !== false,
     lab: lab?.id && lab?.name
       ? {
           id: lab.id,
@@ -138,9 +141,14 @@ export async function fetchPackage(id: string): Promise<HealthPackage | null> {
 // left behind, so they can't hide every package until the next refresh.
 export const ACTIVE_PACKAGES_QUERY_KEY = ["active-health-packages", "with-pins"] as const;
 
-/** Packages whose lab collects at the user's PIN: its own PIN plus its service PINs. */
+/** Why a package can't be booked, or null when it can. Only what is known: not knowing is no reason. */
+export const packageClosedText = (p: HealthPackage): "Lab closed" | "Not available" | null =>
+  p.lab?.isActive === false ? "Lab closed" : p.isActive === false ? "Not available" : null;
+
+/** Packages whose lab takes bookings and collects at the user's PIN: its own PIN plus its service PINs. */
 export const packagesForPincode = (packages: HealthPackage[], pincode: string | null) =>
   packages.filter((p) =>
+    !packageClosedText(p) &&
     labServesPincode(p.lab ? { pincode: p.lab.pincode, service_pincodes: p.lab.servicePincodes } : null, pincode),
   );
 
