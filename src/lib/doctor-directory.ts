@@ -63,6 +63,7 @@ export function doctorsFromDirectory(data: unknown): Doctor[] {
         // The next days with an online session still to book (YYYY-MM-DD, India). Left out
         // when the doctors' side doesn't say: then every day is offered, as before.
         ...(Array.isArray(d.bookableDates) ? { bookableDates: d.bookableDates.map(String) } : {}),
+        ...(Array.isArray(d.fullDates) ? { fullDates: d.fullDates.map(String) } : {}),
         registrationNumber: String(d.registrationNumber || ""),
         medicalCouncil: String(d.medicalCouncil || ""),
       } as Doctor;

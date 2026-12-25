@@ -10,6 +10,7 @@ import LoadFailed from "@/components/LoadFailed";
 import { DoctorAvatar } from "@/components/doctors/DoctorAvatar";
 import { MODES, feeOf } from "@/components/doctors/consultModes";
 import { useDoctor } from "@/hooks/useDoctors";
+import { bookingDays, fullOn, fullyBooked } from "@/lib/doctor-booking";
 import { useSEO } from "@/hooks/useSEO";
 import { doctorName, onlineFee, specialtyByKey, specialtyOf, type ConsultType } from "@/lib/doctor-finder";
 import type { BookDoctorState } from "@/pages/BookDoctorScreen";
@@ -180,8 +181,8 @@ const DoctorProfileScreen = () => {
             <p className="truncate text-[11px] font-semibold text-muted-foreground">{MODES[mode].label}</p>
             <p className="text-lg font-black tabular-nums text-foreground">{formatRupees(fee)}</p>
           </div>
-          <Button className="h-12 rounded-2xl px-6 text-[15px] font-bold" onClick={book}>
-            {doctor.fullToday ? "Book another day" : "Book consultation"}
+          <Button className="h-12 rounded-2xl px-6 text-[15px] font-bold" onClick={book} disabled={fullyBooked(doctor)}>
+            {fullyBooked(doctor) ? "Fully booked this week" : fullOn(doctor, bookingDays()[0].date) ? "Book another day" : "Book consultation"}
           </Button>
         </div>
       </div>

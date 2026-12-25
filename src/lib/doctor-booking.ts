@@ -41,11 +41,20 @@ export function bookingDayText(day: BookingDay): string {
 export const hasSessionOn = (doctor: { bookableDates?: string[] } | null | undefined, date: string): boolean =>
   !doctor?.bookableDates || doctor.bookableDates.includes(date);
 
+type DoctorDays = { bookableDates?: string[]; fullDates?: string[]; fullToday?: boolean };
+
+/** Whether that day has no token left, as far as the doctors' side said. */
+export const fullOn = (doctor: DoctorDays | null | undefined, date: string, now = new Date()): boolean =>
+  !!doctor && (!!doctor.fullDates?.includes(date) || (!!doctor.fullToday && date === bookingDays(now)[0].date));
+
 /** The first day the doctor can be booked, or null when that isn't known (or there is none). */
-export function nextBookableDay(doctor: { bookableDates?: string[]; fullToday?: boolean }, now = new Date()): BookingDay | null {
+export function nextBookableDay(doctor: DoctorDays, now = new Date()): BookingDay | null {
   if (!doctor.bookableDates) return null;
-  return bookingDays(now).find((d, i) => hasSessionOn(doctor, d.date) && !(i === 0 && doctor.fullToday)) ?? null;
+  return bookingDays(now).find((d) => hasSessionOn(doctor, d.date) && !fullOn(doctor, d.date, now)) ?? null;
 }
+
+/** The doctor's days are known and not one of them can still be booked. */
+export const fullyBooked = (doctor: DoctorDays, now = new Date()): boolean => !!doctor.bookableDates && !nextBookableDay(doctor, now);
 
 const GENDERS = ["Male", "Female", "Other"] as const;
 export { GENDERS };

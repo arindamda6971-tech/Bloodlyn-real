@@ -52,6 +52,10 @@ describe("doctor directory", () => {
     const list = doctorsFromDirectory({ doctors: [{ ...partnerRow, id: "none", bookableDates: [] }, { ...partnerRow, bookableDates: ["2026-12-18"] }] });
     expect(list.map((d) => d.id)).toEqual(["doc-uuid-1"]);
     expect(list[0].bookableDates).toEqual(["2026-12-18"]);
+    // A doctor whose days are all full stays in the list, and says so there.
+    const busy = doctorsFromDirectory({ doctors: [{ ...partnerRow, bookableDates: ["2026-12-18"], fullDates: ["2026-12-18"] }] });
+    expect(busy[0].fullDates).toEqual(["2026-12-18"]);
+    expect(list[0]).not.toHaveProperty("fullDates");
     // Not said: listed as before.
     expect(doctorsFromDirectory({ doctors: [partnerRow] })[0]).not.toHaveProperty("bookableDates");
   });

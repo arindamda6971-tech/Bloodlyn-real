@@ -197,6 +197,24 @@ describe("Book doctor screen", () => {
     expect(screen.getByRole("radio", { name: "Today, no session" })).toBeDisabled();
   });
 
+  it("shows a later day that is already full as full, and opens on the next free one", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter
+          initialEntries={[{ pathname: "/book-doctor", state: { ...booking, doctor: { ...booking.doctor, bookableDates: [istDay(1), istDay(3)], fullDates: [istDay(1)] } } }]}
+        >
+          <Routes>
+            <Route path="/book-doctor" element={<BookDoctorScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const tomorrow = screen.getByRole("radio", { name: "Tomorrow, fully booked" });
+    expect(tomorrow).toBeDisabled();
+    expect(tomorrow).toHaveTextContent("Full");
+    expect(within(screen.getByRole("radiogroup", { name: "Day" })).getAllByRole("radio")[3]).toHaveAttribute("aria-checked", "true");
+  });
+
   it("says the sessions couldn't be loaded, not that there are none, when the directory fails", async () => {
     invoke.mockResolvedValue({ data: { error: "Failed to fetch doctor directory", doctors: [] }, error: null });
     renderScreen();

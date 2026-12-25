@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@/test-utils";
 import { MemoryRouter, Route, Routes, useLocation, useParams } from "react-router-dom";
 import DoctorConsultScreen from "@/pages/DoctorConsultScreen";
+import { bookingDays } from "@/lib/doctor-booking";
 import type { Doctor } from "@/types/consultation";
 import type { BookDoctorState } from "@/pages/BookDoctorScreen";
 
@@ -66,6 +67,26 @@ describe("Consult a doctor page", () => {
     // Full today, but a later day can still be booked.
     expect(within(full).getByText("Full today · book another day")).toBeInTheDocument();
     expect(within(full).getByRole("button", { name: "Book" })).toBeEnabled();
+  });
+
+  it("never offers a day that is already full as the next session", () => {
+    const [, tomorrow, later] = bookingDays().map((d) => d.date);
+    query.data = [
+      doc({ id: "a", name: "Asha Roy", videoCallFee: 300, bookableDates: [tomorrow, later] }),
+      doc({ id: "b", name: "Bimal Pal", videoCallFee: 300, bookableDates: [tomorrow, later], fullDates: [tomorrow] }),
+      doc({ id: "c", name: "Chitra Dey", videoCallFee: 300, bookableDates: [tomorrow], fullDates: [tomorrow] }),
+    ];
+    try {
+      renderScreen();
+      const card = (name: string) => within(cards().find((c) => within(c).queryByText(name))!);
+      expect(card("Dr Asha Roy").getByText("Next session tomorrow")).toBeInTheDocument();
+      expect(card("Dr Bimal Pal").queryByText(/tomorrow/)).toBeNull();
+      expect(card("Dr Bimal Pal").getByText(/^Next session /)).toBeInTheDocument();
+      expect(card("Dr Chitra Dey").getByText("Fully booked this week")).toBeInTheDocument();
+      expect(card("Dr Chitra Dey").getByRole("button", { name: "Book" })).toBeDisabled();
+    } finally {
+      query.data = DOCTORS;
+    }
   });
 
   it("filters by the specialty tapped, and offers a General Physician when a specialty has nobody", () => {

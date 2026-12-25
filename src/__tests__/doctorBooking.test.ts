@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { bookingDayText, bookingDays, sessionName, shortHours, slotMinutes } from "@/lib/doctor-booking";
+import { bookingDayText, bookingDays, fullOn, fullyBooked, nextBookableDay, sessionName, shortHours, slotMinutes } from "@/lib/doctor-booking";
 import { pickedConsultAt, pickedSession, sharedReportsFrom } from "../../supabase/functions/_shared/consultBooking";
 
 describe("doctor booking days", () => {
@@ -13,6 +13,27 @@ describe("doctor booking days", () => {
     expect(days[6].date).toBe("2026-11-18");
     expect(bookingDayText(days[0])).toBe("Today");
     expect(bookingDayText(days[2])).toBe("Sat, 14 Nov");
+  });
+});
+
+describe("when a doctor can next be booked", () => {
+  const now = new Date("2026-12-25T06:00:00Z"); // Friday noon in India
+  const next = (doctor: Parameters<typeof nextBookableDay>[0]) => nextBookableDay(doctor, now)?.date ?? null;
+
+  it("skips the days that are full, not only today", () => {
+    expect(next({ bookableDates: ["2026-12-26", "2026-12-29"] })).toBe("2026-12-26");
+    expect(next({ bookableDates: ["2026-12-26", "2026-12-29"], fullDates: ["2026-12-26"] })).toBe("2026-12-29");
+    expect(next({ bookableDates: ["2026-12-25", "2026-12-26"], fullToday: true })).toBe("2026-12-26");
+    expect(fullOn({ fullDates: ["2026-12-26"] }, "2026-12-26", now)).toBe(true);
+    expect(fullOn({ fullToday: true }, "2026-12-26", now)).toBe(false);
+  });
+
+  it("says fully booked only when the days are known and none is left", () => {
+    expect(fullyBooked({ bookableDates: ["2026-12-26"], fullDates: ["2026-12-26"] }, now)).toBe(true);
+    expect(fullyBooked({ bookableDates: ["2026-12-25"], fullToday: true }, now)).toBe(true);
+    expect(fullyBooked({ bookableDates: ["2026-12-26"] }, now)).toBe(false);
+    // The doctors' side didn't say which days: every day is offered, as before.
+    expect(fullyBooked({ fullToday: true }, now)).toBe(false);
   });
 });
 

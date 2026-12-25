@@ -2,7 +2,7 @@ import { formatRupees } from "@/lib/booking-format";
 import { BadgeCheck, BriefcaseMedical, Languages, Phone, Star, Video } from "lucide-react";
 import type { Doctor } from "@/types/consultation";
 import { doctorName, specialtyOf } from "@/lib/doctor-finder";
-import { bookingDayText, nextBookableDay } from "@/lib/doctor-booking";
+import { bookingDayText, bookingDays, fullOn, fullyBooked, nextBookableDay } from "@/lib/doctor-booking";
 import { feeOf } from "./consultModes";
 import { DoctorAvatar } from "./DoctorAvatar";
 
@@ -26,7 +26,8 @@ export function DoctorListCard({ doctor, onOpen, onBook }: Props) {
   const specialty = doctor.specialty || specialtyOf(doctor)?.label || "Doctor";
   const modes = (["video", "audio"] as const).filter((m) => feeOf(doctor, m) > 0);
   const languages = (doctor.languages ?? []).filter(Boolean).slice(0, 3);
-  const full = !!doctor.fullToday;
+  const full = fullOn(doctor, bookingDays()[0].date);
+  const none = fullyBooked(doctor);
   // Their next day with a session, when that isn't today.
   const next = nextBookableDay(doctor);
 
@@ -77,7 +78,11 @@ export function DoctorListCard({ doctor, onOpen, onBook }: Props) {
 
       <div className="flex items-center gap-3 border-t border-border/60 bg-muted/30 px-4 py-3">
         <div className="min-w-0 flex-1">
-          {next && next.top !== "Today" ? (
+          {none ? (
+            <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-amber-700 dark:text-amber-400">
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden /> Fully booked this week
+            </p>
+          ) : next && next.top !== "Today" ? (
             <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-sky-700 dark:text-sky-400">
               <span className="h-1.5 w-1.5 rounded-full bg-sky-500" aria-hidden /> {full ? "Full today · next" : "Next session"} {next.top === "Tomorrow" ? "tomorrow" : bookingDayText(next)}
             </p>
@@ -106,6 +111,7 @@ export function DoctorListCard({ doctor, onOpen, onBook }: Props) {
         <button
           type="button"
           onClick={onBook}
+          disabled={none}
           className="h-10 shrink-0 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/30 transition-transform active:scale-[0.97] disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none"
         >
           Book

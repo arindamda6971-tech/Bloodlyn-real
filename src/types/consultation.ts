@@ -13,6 +13,8 @@ export interface Doctor {
   fullToday?: boolean;
   /** The coming days with an online session (YYYY-MM-DD, India); undefined when not known. */
   bookableDates?: string[];
+  /** Those of bookableDates with no token left; undefined when not known. */
+  fullDates?: string[];
   /** Medical council registration, printed on the doctor's prescriptions. */
   registrationNumber?: string;
   medicalCouncil?: string;

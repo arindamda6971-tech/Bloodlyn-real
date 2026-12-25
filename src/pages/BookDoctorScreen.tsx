@@ -17,7 +17,7 @@ import { useFamilyMembers, type FamilyMember } from "@/hooks/useFamilyMembers";
 import { useSelfPatient, type PatientDetails } from "@/hooks/useSelfPatient";
 import type { Doctor } from "@/types/consultation";
 import { doctorCartId } from "@/lib/doctor-directory";
-import { GENDERS, bookingDayText, bookingDays, bookingReason, hasSessionOn, nextBookableDay, patientAge, patientName, sessionName, shortHours } from "@/lib/doctor-booking";
+import { GENDERS, bookingDayText, bookingDays, bookingReason, fullOn, hasSessionOn, nextBookableDay, patientAge, patientName, sessionName, shortHours } from "@/lib/doctor-booking";
 import { istTimeLabel } from "@/lib/consult-time";
 import { indianMobile } from "../../supabase/functions/_shared/phone";
 import { MAX_SHARED_REPORTS } from "../../supabase/functions/_shared/consultBooking";
@@ -448,9 +448,9 @@ const BookDoctorScreen = () => {
         <section>
           <h3 className="mb-2.5 text-sm font-black text-foreground">When?</h3>
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 scrollbar-none" role="radiogroup" aria-label="Day">
-            {days.map((d, i) => {
+            {days.map((d) => {
               const active = d.date === day;
-              const full = i === 0 && fullToday;
+              const full = fullOn(doctor, d.date);
               const off = !full && !hasSessionOn(doctor, d.date);
               return (
                 <button
@@ -458,7 +458,7 @@ const BookDoctorScreen = () => {
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  aria-label={full ? "Today, fully booked" : off ? `${bookingDayText(d)}, no session` : bookingDayText(d)}
+                  aria-label={full ? `${bookingDayText(d)}, fully booked` : off ? `${bookingDayText(d)}, no session` : bookingDayText(d)}
                   disabled={full || off}
                   onClick={() => pickDay(d.date)}
                   className={`flex w-[60px] shrink-0 flex-col items-center rounded-2xl border py-2 transition-colors disabled:opacity-45 ${
