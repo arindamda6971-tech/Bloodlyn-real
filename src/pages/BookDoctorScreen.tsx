@@ -17,7 +17,7 @@ import { useFamilyMembers, type FamilyMember } from "@/hooks/useFamilyMembers";
 import { useSelfPatient, type PatientDetails } from "@/hooks/useSelfPatient";
 import type { Doctor } from "@/types/consultation";
 import { doctorCartId } from "@/lib/doctor-directory";
-import { bookingDayText, bookingDays, bookingReason, sessionName, shortHours } from "@/lib/doctor-booking";
+import { GENDERS, bookingDayText, bookingDays, bookingReason, hasSessionOn, nextBookableDay, patientAge, patientName, sessionName, shortHours } from "@/lib/doctor-booking";
 import { istTimeLabel } from "@/lib/consult-time";
 import { indianMobile } from "../../supabase/functions/_shared/phone";
 import { MAX_SHARED_REPORTS } from "../../supabase/functions/_shared/consultBooking";
@@ -65,7 +65,8 @@ const BookDoctorScreen = () => {
   // Today and the next six days. A doctor full today can still be booked on a later day.
   const days = useMemo(() => bookingDays(), []);
   const fullToday = !!state?.doctor?.fullToday;
-  const [day, setDay] = useState(() => (fullToday ? days[1].date : days[0].date));
+  // Opens on the first day with a session, when the doctors' side says which days have one.
+  const [day, setDay] = useState(() => (state?.doctor && nextBookableDay(state.doctor)?.date) || (fullToday ? days[1].date : days[0].date));
   // The online session picked ("8:00 AM - 10:00 AM"): the patient gets its next token.
   const [slot, setSlot] = useState<string | null>(null);
   const sessionsQuery = useDoctorSessions(state?.doctor ? String(state.doctor.id) : undefined, day);
@@ -93,6 +94,10 @@ const BookDoctorScreen = () => {
     setTypedPhone(null);
     setPhoneTouched(false);
   }, [who]);
+  // What the patient's profile doesn't have, asked for here: the doctor must know who they
+  // are seeing, and the prescription carries the name, age and gender.
+  const [typedSelf, setTypedSelf] = useState({ name: "", age: "", gender: "" });
+  const [detailsTouched, setDetailsTouched] = useState(false);
   const [addingMember, setAddingMember] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const [note, setNote] = useState("");
@@ -123,7 +128,28 @@ const BookDoctorScreen = () => {
   const dayWord = isToday || dayInfo.top === "Tomorrow" ? dayInfo.top.toLowerCase() : bookingDayText(dayInfo);
   const whenText = slot ? `${bookingDayText(dayInfo)}, ${shortHours(slot)} session` : "Pick a session";
 
-  const selfPatient: PatientDetails = state.patient ?? self ?? { name: "Me", age: "", gender: "", phone: "" };
+  const profile: PatientDetails = state.patient ?? self ?? { name: "Me", age: "", gender: "", phone: "" };
+  const forSelf = who === "self";
+  // Only once the profile is read, so the questions don't flash up while it loads.
+  const profileRead = !!(state.patient ?? self);
+  const asks = {
+    name: profileRead && !patientName(profile.name),
+    age: profileRead && patientAge(profile.age) === null,
+    gender: profileRead && !profile.gender,
+  };
+  const asksAny = forSelf && (asks.name || asks.age || asks.gender);
+  const problemsWith = {
+    name: asks.name && !patientName(typedSelf.name),
+    age: asks.age && patientAge(typedSelf.age) === null,
+    gender: asks.gender && !typedSelf.gender,
+  };
+  const detailsMissing = forSelf && (problemsWith.name || problemsWith.age || problemsWith.gender);
+  const selfPatient: PatientDetails = {
+    ...profile,
+    name: asks.name ? patientName(typedSelf.name) || "Me" : profile.name,
+    age: asks.age ? typedSelf.age.trim() : profile.age,
+    gender: asks.gender ? typedSelf.gender : profile.gender,
+  };
   const member = who === "self" ? null : members.find((m) => m.id === who) ?? null;
   const patient: PatientDetails = member
     ? { name: member.fullName, age: member.age, gender: member.gender, phone: member.phone }
@@ -157,9 +183,15 @@ const BookDoctorScreen = () => {
   };
 
   const confirm = async () => {
-    if (!user || placing) return;
+    if (!user || placing || (forSelf && !profileRead)) return;
     if (!ready) {
       toast.error("Pick a session for the consultation.");
+      return;
+    }
+    if (detailsMissing) {
+      setDetailsTouched(true);
+      toast.error("Add the patient's details for the doctor.");
+      document.getElementById("patient-details")?.scrollIntoView?.({ block: "center" });
       return;
     }
     if (!contactPhone) {
@@ -230,11 +262,19 @@ const BookDoctorScreen = () => {
         return;
       }
 
-      // Booking for themselves with no number on their profile yet: keep it for next time.
-      if (who === "self" && !indianMobile(self?.phone) && !state.patient) {
-        void supabase.from("profiles").update({ phone: contactPhone }).eq("id", user.id).then(({ error: saveError }) => {
-          if (saveError) console.warn("Couldn't save the phone number to the profile", saveError.message);
-        });
+      // Booking for themselves with details missing on their profile: keep them for next
+      // time. (The profile has a date of birth, not an age, so the age isn't kept.)
+      if (forSelf && !state.patient && !self?.unread) {
+        const keep = {
+          ...(indianMobile(self?.phone) ? {} : { phone: contactPhone }),
+          ...(asks.name ? { full_name: patient.name } : {}),
+          ...(asks.gender ? { gender: patient.gender.toLowerCase() } : {}),
+        };
+        if (Object.keys(keep).length > 0) {
+          void supabase.from("profiles").update(keep).eq("id", user.id).then(({ error: saveError }) => {
+            if (saveError) console.warn("Couldn't save the patient's details to the profile", saveError.message);
+          });
+        }
       }
       queryClient.invalidateQueries({ queryKey: ["orders"] });
       navigate(`/appointment/${body.orderId}?booked=1`, { replace: true });
@@ -323,7 +363,51 @@ const BookDoctorScreen = () => {
               </button>
             ))}
           </div>
-          {(patient.age || patient.gender) && (
+          {asksAny && (
+            <div id="patient-details" className="mt-3 space-y-3 rounded-2xl border border-border/70 bg-card p-3.5">
+              <p className="text-xs leading-snug text-muted-foreground">The doctor needs these for you and your prescription.</p>
+              {asks.name && (
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-muted-foreground">Full name</span>
+                  <input
+                    value={typedSelf.name}
+                    onChange={(e) => setTypedSelf((v) => ({ ...v, name: e.target.value.slice(0, 80) }))}
+                    autoComplete="name"
+                    aria-invalid={detailsTouched && problemsWith.name}
+                    className={`h-11 w-full rounded-xl border bg-background px-3 text-sm outline-none focus:border-primary/50 ${detailsTouched && problemsWith.name ? "border-destructive" : "border-border/70"}`}
+                  />
+                  {detailsTouched && problemsWith.name && <span className="block text-xs text-destructive">Enter your full name.</span>}
+                </label>
+              )}
+              {asks.age && (
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-muted-foreground">Age</span>
+                  <input
+                    value={typedSelf.age}
+                    onChange={(e) => setTypedSelf((v) => ({ ...v, age: e.target.value.replace(/\D/g, "").slice(0, 3) }))}
+                    inputMode="numeric"
+                    aria-invalid={detailsTouched && problemsWith.age}
+                    className={`h-11 w-full rounded-xl border bg-background px-3 text-sm outline-none focus:border-primary/50 ${detailsTouched && problemsWith.age ? "border-destructive" : "border-border/70"}`}
+                  />
+                  {detailsTouched && problemsWith.age && <span className="block text-xs text-destructive">Enter an age from 1 to 120.</span>}
+                </label>
+              )}
+              {asks.gender && (
+                <div>
+                  <p className="text-xs font-semibold text-muted-foreground">Gender</p>
+                  <div className="mt-1.5 flex gap-2" role="radiogroup" aria-label="Gender">
+                    {GENDERS.map((g) => (
+                      <button key={g} type="button" role="radio" aria-checked={typedSelf.gender === g} onClick={() => setTypedSelf((v) => ({ ...v, gender: g }))} className={chip(typedSelf.gender === g)}>
+                        {g}
+                      </button>
+                    ))}
+                  </div>
+                  {detailsTouched && problemsWith.gender && <p className="mt-1 text-xs text-destructive">Choose one.</p>}
+                </div>
+              )}
+            </div>
+          )}
+          {!asksAny && (patient.age || patient.gender) && (
             <p className="mt-2 text-xs text-muted-foreground">
               {[patient.age && `${patient.age} yrs`, patient.gender].filter(Boolean).join(" · ")}
             </p>
@@ -367,14 +451,15 @@ const BookDoctorScreen = () => {
             {days.map((d, i) => {
               const active = d.date === day;
               const full = i === 0 && fullToday;
+              const off = !full && !hasSessionOn(doctor, d.date);
               return (
                 <button
                   key={d.date}
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  aria-label={full ? "Today, fully booked" : bookingDayText(d)}
-                  disabled={full}
+                  aria-label={full ? "Today, fully booked" : off ? `${bookingDayText(d)}, no session` : bookingDayText(d)}
+                  disabled={full || off}
                   onClick={() => pickDay(d.date)}
                   className={`flex w-[60px] shrink-0 flex-col items-center rounded-2xl border py-2 transition-colors disabled:opacity-45 ${
                     active ? "border-primary bg-primary text-primary-foreground" : "border-border/70 bg-card text-foreground"
@@ -382,7 +467,7 @@ const BookDoctorScreen = () => {
                 >
                   <span className={`text-[11px] font-semibold ${active ? "text-primary-foreground/80" : "text-muted-foreground"}`}>{d.top}</span>
                   <span className="text-lg font-black leading-tight">{d.day}</span>
-                  <span className={`text-[11px] font-semibold ${active ? "text-primary-foreground/80" : "text-muted-foreground"}`}>{full ? "Full" : d.month}</span>
+                  <span className={`text-[11px] font-semibold ${active ? "text-primary-foreground/80" : "text-muted-foreground"}`}>{full ? "Full" : off ? "Off" : d.month}</span>
                 </button>
               );
             })}
@@ -590,7 +675,7 @@ const BookDoctorScreen = () => {
             </p>
             <p className="text-lg font-black tabular-nums text-foreground">{formatRupees(total)}</p>
           </div>
-          <Button className="h-12 rounded-2xl px-6 text-[15px] font-bold" disabled={placing || !ready} onClick={confirm}>
+          <Button className="h-12 rounded-2xl px-6 text-[15px] font-bold" disabled={placing || !ready || (forSelf && !profileRead)} onClick={confirm}>
             {placing ? <Loader2 className="h-4 w-4 animate-spin" /> : "Confirm booking"}
           </Button>
         </div>

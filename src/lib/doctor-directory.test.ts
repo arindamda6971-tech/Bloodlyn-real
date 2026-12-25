@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { doctorCartId, doctorsFromDirectory } from "./doctor-directory";
+import { directoryAnswer, doctorCartId, doctorsFromDirectory } from "./doctor-directory";
 
 const partnerRow = {
   id: "doc-uuid-1",
@@ -40,6 +40,20 @@ describe("doctor directory", () => {
     const list = doctorsFromDirectory({ doctors: [{ ...partnerRow, available: false }, { name: "No id" }, partnerRow] });
     expect(list.map((d) => d.id)).toEqual(["doc-uuid-1"]);
     expect(doctorsFromDirectory({ error: "Unauthorized" })).toEqual([]);
+  });
+
+  it("treats an error in the answer as a failure, not as no doctors", () => {
+    expect(() => directoryAnswer({ error: "Failed to fetch doctor directory", doctors: [] })).toThrow("Failed to fetch doctor directory");
+    expect(directoryAnswer({ doctors: [] })).toEqual({ doctors: [] });
+    expect(directoryAnswer(null)).toBeNull();
+  });
+
+  it("leaves out a doctor with no online session in the coming days, once the doctors' side says so", () => {
+    const list = doctorsFromDirectory({ doctors: [{ ...partnerRow, id: "none", bookableDates: [] }, { ...partnerRow, bookableDates: ["2026-12-18"] }] });
+    expect(list.map((d) => d.id)).toEqual(["doc-uuid-1"]);
+    expect(list[0].bookableDates).toEqual(["2026-12-18"]);
+    // Not said: listed as before.
+    expect(doctorsFromDirectory({ doctors: [partnerRow] })[0]).not.toHaveProperty("bookableDates");
   });
 
   it("builds the cart id create-order understands", () => {

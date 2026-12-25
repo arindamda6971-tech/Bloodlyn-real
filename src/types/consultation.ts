@@ -11,6 +11,8 @@ export interface Doctor {
   available: boolean;
   /** The doctor's daily limit is reached, so nobody can book them until tomorrow. */
   fullToday?: boolean;
+  /** The coming days with an online session (YYYY-MM-DD, India); undefined when not known. */
+  bookableDates?: string[];
   /** Medical council registration, printed on the doctor's prescriptions. */
   registrationNumber?: string;
   medicalCouncil?: string;

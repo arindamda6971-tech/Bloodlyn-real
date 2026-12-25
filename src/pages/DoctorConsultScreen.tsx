@@ -101,7 +101,7 @@ function DoctorCardSkeleton() {
 
 /**
  * Consult a doctor online: pick a specialty (or search a doctor, specialty or problem)
- * and the doctors taking consultations today are listed. What the patient chose lives in
+ * and the doctors taking bookings are listed. What the patient chose lives in
  * the address, so Back from a doctor's page comes back to the same list.
  */
 const DoctorConsultScreen = () => {
@@ -184,9 +184,9 @@ const DoctorConsultScreen = () => {
           <section className="relative mx-4 mt-4 overflow-hidden rounded-[20px] border border-sky-100 bg-gradient-to-br from-sky-50 via-background to-background p-4 dark:border-sky-500/15 dark:from-sky-500/10">
             <div className="flex items-start gap-3">
               <div className="min-w-0 flex-1">
-                <h2 className="text-[16px] font-bold leading-snug tracking-tight text-foreground">See a doctor from home, today</h2>
+                <h2 className="text-[16px] font-bold leading-snug tracking-tight text-foreground">See a doctor from home</h2>
                 <p className="mt-1 text-[12.5px] leading-snug text-muted-foreground">
-                  The doctor sets a time and you meet on Google Meet. Your prescription arrives in the app.
+                  Pick a session, get a token and meet the doctor on Google Meet. Your prescription arrives in the app.
                 </p>
               </div>
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-md shadow-primary/25">
@@ -252,7 +252,7 @@ const DoctorConsultScreen = () => {
         <section className="mt-7 px-4" aria-labelledby="doctors-heading">
           <div className="flex items-baseline justify-between gap-3">
             <h2 id="doctors-heading" className="min-w-0 truncate text-[15px] font-bold text-foreground">
-              {specialty ? specialty.label : search ? "Search results" : "Doctors available today"}
+              {specialty ? specialty.label : search ? "Search results" : "Doctors you can book"}
             </h2>
             {known && results.length > 0 && (
               <span className="shrink-0 text-xs font-medium text-muted-foreground">

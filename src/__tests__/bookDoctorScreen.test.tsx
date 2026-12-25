@@ -181,6 +181,29 @@ describe("Book doctor screen", () => {
     expect(screen.getByRole("radio", { name: "Tomorrow" })).toHaveAttribute("aria-checked", "true");
   });
 
+  it("opens on the doctor's first day with a session, and greys out the days without one", () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={[{ pathname: "/book-doctor", state: { ...booking, doctor: { ...booking.doctor, bookableDates: [istDay(2), istDay(4)] } } }]}>
+          <Routes>
+            <Route path="/book-doctor" element={<BookDoctorScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const day = within(screen.getByRole("radiogroup", { name: "Day" })).getAllByRole("radio");
+    expect(day[2]).toHaveAttribute("aria-checked", "true");
+    expect(day.map((d) => (d as HTMLButtonElement).disabled)).toEqual([true, true, false, true, false, true, true]);
+    expect(screen.getByRole("radio", { name: "Today, no session" })).toBeDisabled();
+  });
+
+  it("says the sessions couldn't be loaded, not that there are none, when the directory fails", async () => {
+    invoke.mockResolvedValue({ data: { error: "Failed to fetch doctor directory", doctors: [] }, error: null });
+    renderScreen();
+    await vi.waitFor(() => expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy(), { timeout: 6000 });
+    expect(screen.queryByText(/no online session on this day/)).toBeNull();
+  }, 10_000);
+
   it("sends the reports the patient ticks, up to five", async () => {
     reports.list = Array.from({ length: 7 }, (_, i) => ({
       id: `r${i}`,

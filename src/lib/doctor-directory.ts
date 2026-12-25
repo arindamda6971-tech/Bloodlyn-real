@@ -1,5 +1,16 @@
 import type { Doctor } from "@/types/consultation";
 
+/**
+ * The directory's answer, or an error. BloodLyn's doctor-directory answers "200" with
+ * { error, doctors: [] } when it can't reach the doctors' side: read as it is, that told
+ * patients there were no doctors, or that a doctor had no session that day.
+ */
+export function directoryAnswer<T>(data: T): T {
+  const error = (data as { error?: unknown } | null)?.error;
+  if (error) throw new Error(typeof error === "string" ? error : "The doctor directory didn't answer");
+  return data;
+}
+
 const money = (...values: unknown[]) => {
   for (const v of values) {
     const n = Number(v);
@@ -49,11 +60,15 @@ export function doctorsFromDirectory(data: unknown): Doctor[] {
         languages: Array.isArray(d.languages) ? d.languages.map(String) : [],
         // The doctor's daily limit is reached: no more bookings today.
         fullToday: d.fullToday === true,
+        // The next days with an online session still to book (YYYY-MM-DD, India). Left out
+        // when the doctors' side doesn't say: then every day is offered, as before.
+        ...(Array.isArray(d.bookableDates) ? { bookableDates: d.bookableDates.map(String) } : {}),
         registrationNumber: String(d.registrationNumber || ""),
         medicalCouncil: String(d.medicalCouncil || ""),
       } as Doctor;
     })
-    .filter((d) => d.available);
+    // A doctor with no online session in the coming days can't be booked at all.
+    .filter((d) => d.available && d.bookableDates?.length !== 0);
 }
 
 /**

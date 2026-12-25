@@ -4,6 +4,7 @@ import { normalizeCollectionSlot, parseSlotCapacities } from "../_shared/slot-ca
 import { labServesPincode, labTooFar, labTooFarMessage } from "../_shared/service-area.ts";
 import { activeLabOffers, indiaToday, offerApplies, offerSavings } from "../_shared/lab-offers.ts";
 import { deliverToDoctor } from "../_shared/doctor-partner.ts";
+import { doctorIdOf, undelivered } from "../_shared/doctor-attempt.ts";
 import { indianMobile } from "../_shared/phone.ts";
 import { bookingCharges, homeVisitIncluded } from "../_shared/order-charges.ts";
 import { HOME_SERVICE_COLUMNS, homeServiceAnswer, homeServiceLabId } from "../_shared/home-service-price.ts";
@@ -568,6 +569,15 @@ Deno.serve(async (req) => {
     // A doctor booking for one of the doctor's online sessions ("8:00 AM - 10:00 AM", since
     // 17 Dec 2026): the Partner side gives it the session's next token and a likely time.
     const pickedSessionLabel = isDoctorOnly ? pickedSession(scheduledTimeSlot) : null;
+    // The app books one consultation at a time. Only one doctor's fee is checked and only one
+    // doctor is told, so a request with more would be a booking nobody checked.
+    const doctorItems = cartItems.filter((item) => item.id.startsWith("doc-"));
+    if (doctorItems.length > 1 || doctorItems.some((item) => item.quantity !== 1)) {
+      return new Response(
+        JSON.stringify({ error: "Please book one consultation at a time.", code: "one_consultation" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
     let consultToken: number | null = null;
     try {
       const adminKey = Deno.env.get("ADMIN_SUPABASE_PUBLISHABLE_KEY");
@@ -694,7 +704,9 @@ Deno.serve(async (req) => {
 
     // Extract vendor_id from cart items or request body
     // If a diagnostic center is selected, look up its vendor_id
-    let orderVendorId = vendorId || null;
+    // A consultation belongs to the doctor it books, whatever vendorId the app sent: the
+    // daily limit, the duplicate check and the doctor's ratings all go by it.
+    let orderVendorId = isDoctorOnly ? doctorIdOf(cartItems[0].id) : vendorId || null;
     const firstLabId = labId || cartItems[0]?.labId;
     
     // Only query diagnostic_centers if firstLabId is a valid UUID
@@ -797,10 +809,54 @@ Deno.serve(async (req) => {
       console.warn("Duplicate-order probe failed (non-fatal):", dedupErr);
     }
 
+    // An earlier try at this same booking that never reached the doctor, because the server
+    // stopped halfway: the patient would be sent back to a consultation the doctor doesn't
+    // know about. Close it on both sides, then book afresh below.
+    if (pickedSessionLabel && orderVendorId && scheduledDate) {
+      const { data: earlier, error: earlierError } = await adminClient
+        .from("orders")
+        .select("id, status, created_at, consult_token, meet_link, call_status, client_idempotency_key")
+        .eq("user_id", userId)
+        .eq("vendor_id", orderVendorId)
+        .eq("scheduled_date", scheduledDate)
+        .eq("test_name", cartItems.map((item) => item.name).join(" | "))
+        .eq("status", "confirmed")
+        .is("consult_token", null);
+      if (earlierError) console.warn("Undelivered booking check failed (non-fatal):", errorForLog(earlierError));
+      for (const order of earlier ?? []) {
+        const state = undelivered(order);
+        if (state === "sending") {
+          return new Response(
+            JSON.stringify({ error: "Your booking is still being confirmed. Please try again in a minute.", code: "booking_in_progress" }),
+            { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          );
+        }
+        if (state !== "lost") continue;
+        const secret = Deno.env.get("DOCTOR_APPOINTMENT_WEBHOOK_SECRET");
+        const told = secret
+          ? await deliverToDoctor({ action: "cancel", external_booking_id: order.id, reason: "The booking could not be completed" }, secret, { attempts: 2 })
+          : null;
+        const { error: closeError } = told?.ok
+          ? await adminClient
+              .from("orders")
+              .update({ status: "cancelled", cancelled_at: new Date().toISOString(), cancellation_reason: "The booking could not reach the doctor", client_idempotency_key: null })
+              .eq("id", order.id)
+          : { error: null };
+        if (!told?.ok || closeError) {
+          if (closeError) console.error("Couldn't close an undelivered doctor booking:", errorForLog(closeError));
+          return new Response(
+            JSON.stringify({ error: "We couldn't reach the doctor just now, so nothing was booked. Please try again.", code: "doctor_unreachable" }),
+            { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          );
+        }
+      }
+    }
+
     // Doctor visibility gate — before we ever create an order for a doctor
     // consultation, re-verify against the partner's approved+active directory.
     // Prevents booking against a doctor that admin has just deleted / suspended
     // even if the client had a stale list cached.
+    let doctorChecked = doctorItems.length === 0;
     try {
       const doctorItem = cartItems.find((i) =>
         /^doc-(video-|audio-)?[0-9a-zA-Z_-]+/.test(i.id)
@@ -826,7 +882,7 @@ Deno.serve(async (req) => {
         if (partnerSecret) {
           const dirRes = await fetch(
             `https://wkhwuzsiehrcvlxfeytf.supabase.co/functions/v1/doctor-directory?status=approved&is_active=true&vendor_type=doctor&doctor_id=${encodeURIComponent(doctorIdRaw)}`,
-            { headers: { "x-webhook-secret": partnerSecret } },
+            { headers: { "x-webhook-secret": partnerSecret }, signal: AbortSignal.timeout(8000) },
           );
           if (dirRes.ok) {
             const body = await dirRes.json().catch(() => null);
@@ -865,6 +921,8 @@ Deno.serve(async (req) => {
                 { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
               );
             }
+
+            doctorChecked = true;
 
             // The doctor switches "Accepting consultations" off when they've had enough
             // bookings; from then on nobody can book them until they switch it back on.
@@ -953,12 +1011,18 @@ Deno.serve(async (req) => {
               { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } },
             );
           }
-          // If the directory call itself fails (network/upstream down), fall through
-          // rather than blocking every booking — partner webhook will still re-check.
         }
       }
     } catch (verifyErr) {
-      console.error("Doctor pre-booking verification error (non-fatal):", verifyErr);
+      console.error("Doctor pre-booking verification error:", verifyErr);
+    }
+    // The fee is the doctor's own, never the app's word for it: when the doctors' side didn't
+    // answer, nothing is booked (it couldn't be told about the booking either).
+    if (!doctorChecked) {
+      return new Response(
+        JSON.stringify({ error: "We couldn't reach the doctor just now, so nothing was booked. Please try again.", code: "doctor_unreachable" }),
+        { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
     }
 
     // One open booking per patient, doctor, consultation type and day. Each booking

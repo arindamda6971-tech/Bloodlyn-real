@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { doctorsFromDirectory } from "@/lib/doctor-directory";
+import { directoryAnswer, doctorsFromDirectory } from "@/lib/doctor-directory";
 import type { Doctor } from "@/types/consultation";
 
 /**
@@ -15,7 +15,7 @@ export function useDoctors() {
       // The time stops a browser or proxy from answering with an old copy of the list.
       const { data, error } = await supabase.functions.invoke(`doctor-directory?_ts=${Date.now()}`, { method: "GET" });
       if (error) throw error;
-      return doctorsFromDirectory(data);
+      return doctorsFromDirectory(directoryAnswer(data));
     },
     // Doctors switch "Accepting consultations" on and off during the day.
     staleTime: 60_000,
