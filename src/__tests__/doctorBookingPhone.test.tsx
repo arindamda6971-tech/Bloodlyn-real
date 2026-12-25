@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   profileUpdate: vi.fn(),
   selfPhone: "",
   memberPhone: "",
+  self: { name: "Ar", age: "30", gender: "Male" } as Record<string, unknown>,
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -34,7 +35,7 @@ vi.mock("@/hooks/useMyReports", () => ({ useMyReports: () => ({ data: [] }) }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "patient-1" } }) }));
 vi.mock("@/components/layout/MobileLayout", () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
-vi.mock("@/hooks/useSelfPatient", () => ({ useSelfPatient: () => ({ name: "Ar", age: "30", gender: "Male", phone: h.selfPhone }) }));
+vi.mock("@/hooks/useSelfPatient", () => ({ useSelfPatient: () => ({ ...h.self, phone: h.selfPhone }) }));
 vi.mock("@/hooks/useFamilyMembers", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/useFamilyMembers")>()),
   useFamilyMembers: () => ({
@@ -89,6 +90,7 @@ beforeEach(() => {
   h.profileUpdate.mockReset();
   h.selfPhone = "";
   h.memberPhone = "";
+  h.self = { name: "Ar", age: "30", gender: "Male" };
 });
 
 describe("the phone number for the doctor", () => {
@@ -140,6 +142,55 @@ describe("the phone number for the doctor", () => {
     open();
     fireEvent.click(screen.getByRole("button", { name: /Rina/ }));
     expect(phoneBox().value).toBe("9111111111");
+  });
+});
+
+describe("a patient whose profile is incomplete", () => {
+  beforeEach(() => {
+    h.selfPhone = "9000000000";
+    h.self = { name: "Me", age: "", gender: "" };
+  });
+
+  it("isn't booked as \"Me\": the name, age and gender are asked for first", async () => {
+    open();
+    fireEvent.click(await screen.findByRole("radio", { name: /Morning/ }));
+    fireEvent.click(screen.getByText("Confirm booking"));
+    expect(await screen.findByText("Enter your full name.")).toBeInTheDocument();
+    expect(screen.getByText("Enter an age from 1 to 120.")).toBeInTheDocument();
+    expect(screen.getByText("Choose one.")).toBeInTheDocument();
+    expect(h.invoke.mock.calls.filter(([name]) => name === "create-order")).toHaveLength(0);
+  });
+
+  it("books with what they typed, and keeps it on the profile", async () => {
+    open();
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "  Asha (Rao) " } });
+    fireEvent.change(screen.getByLabelText("Age"), { target: { value: "41" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Female" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Morning/ }));
+    fireEvent.click(screen.getByText("Confirm booking"));
+    await screen.findByText("appointment page");
+    expect(sentBody()).toMatchObject({ patientName: "Asha Rao", patientAge: 41, patientGender: "Female" });
+    expect(sentBody().cartItems[0].name).toBe("Video Call with Dr Ar Das (Asha Rao)");
+    expect(h.profileUpdate).toHaveBeenCalledWith({ full_name: "Asha Rao", gender: "female" }, "patient-1");
+  });
+
+  it("saves nothing over a profile that couldn't be read", async () => {
+    h.self = { name: "Me", age: "", gender: "", unread: true };
+    open();
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Asha Rao" } });
+    fireEvent.change(screen.getByLabelText("Age"), { target: { value: "41" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Female" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /Morning/ }));
+    fireEvent.click(screen.getByText("Confirm booking"));
+    await screen.findByText("appointment page");
+    expect(h.profileUpdate).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing for a family member, or when the profile has it all", () => {
+    open();
+    expect(screen.getByLabelText("Full name")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Rina/ }));
+    expect(screen.queryByLabelText("Full name")).toBeNull();
   });
 });
 

@@ -36,6 +36,7 @@ import { cancelledByLab, missedHomeVisit, rebookState } from "@/lib/rebook";
 import OrderStatusTimeline from "@/components/orders/OrderStatusTimeline";
 import { useOrders, Order } from "@/hooks/useOrders";
 import { consultInfo, consultStatus, isDoctorOrder } from "@/lib/doctor-orders";
+import { callEnded } from "@/lib/meet";
 import { consultAtOf, istTimeLabel, joinableLink } from "@/lib/consult-time";
 import { joinConsultation } from "@/lib/join-consultation";
 
@@ -93,7 +94,7 @@ const BookingsScreen = () => {
     if (serviceTab === "doctor" && activeFilter !== "all") {
       const wanted = activeFilter === "confirmed" ? "upcoming" : activeFilter;
       // A missed booking is neither upcoming nor completed: it shows under "All" only.
-      result = result.filter((o) => consultStatus(o.status, o.scheduled_date) === wanted);
+      result = result.filter((o) => consultStatus(o.status, o.scheduled_date, undefined, o.call_status) === wanted);
     } else if (serviceTab === "blood" && activeFilter !== "all") {
       if (activeFilter === "confirmed") {
         result = result.filter((o) => [
@@ -177,8 +178,12 @@ const BookingsScreen = () => {
 
   const renderConsultCard = (order: Order, index: number) => {
     const info = consultInfo(order)!;
-    const status = consultStatus(order.status, order.scheduled_date);
-    const statusInfo = CONSULT_STATUS_LABEL[status];
+    const status = consultStatus(order.status, order.scheduled_date, undefined, order.call_status);
+    // Seen by the doctor, prescription still to come (the same word as the appointment page).
+    const statusInfo =
+      status === "upcoming" && callEnded(order)
+        ? { ...CONSULT_STATUS_LABEL.completed, label: "Consulted" }
+        : CONSULT_STATUS_LABEL[status];
     const ModeIcon = info.mode === "video" ? Video : info.mode === "audio" ? Phone : Building2;
     const modeLabel = info.mode === "video" ? "Video consultation" : info.mode === "audio" ? "Audio consultation" : "Clinic visit";
     // Consultations run on Google Meet: joinable from 10 minutes before the time the doctor set.

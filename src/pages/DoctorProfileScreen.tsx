@@ -1,11 +1,12 @@
 import { formatRupees } from "@/lib/booking-format";
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { BadgeCheck, Check, FileText, Phone, ShieldCheck, Star, Video, Wallet } from "lucide-react";
+import { BadgeCheck, CalendarClock, FileText, ShieldCheck, Star, Video, Wallet } from "lucide-react";
 import MobileLayout from "@/components/layout/MobileLayout";
 import ScreenHeader from "@/components/layout/ScreenHeader";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import LoadFailed from "@/components/LoadFailed";
 import { DoctorAvatar } from "@/components/doctors/DoctorAvatar";
 import { MODES, feeOf } from "@/components/doctors/consultModes";
 import { useDoctor } from "@/hooks/useDoctors";
@@ -14,8 +15,8 @@ import { doctorName, onlineFee, specialtyByKey, specialtyOf, type ConsultType } 
 import type { BookDoctorState } from "@/pages/BookDoctorScreen";
 
 const STEPS: Array<{ icon: typeof Video; title: string; text: string }> = [
-  { icon: Check, title: "Book for today", text: "Tell the doctor briefly what's wrong. No payment now." },
-  { icon: Phone, title: "The doctor sets a time", text: "You get the time and a Google Meet link, and a reminder 10 minutes before." },
+  { icon: CalendarClock, title: "Pick a session", text: "Choose a day and one of the doctor's online sessions. You get a token. No payment now." },
+  { icon: Video, title: "Join when it's your turn", text: "The doctor sees patients in token order on Google Meet. Your booking shows how many are before you." },
   { icon: FileText, title: "Prescription in the app", text: "Medicines and tests arrive here. Add the tests to your cart in one tap." },
   { icon: Wallet, title: "Pay after the consultation", text: "You pay only once you've spoken to the doctor." },
 ];
@@ -25,7 +26,7 @@ const DoctorProfileScreen = () => {
   const { id } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { doctor, isLoading, isError } = useDoctor(id);
+  const { doctor, isLoading, isError, refetch } = useDoctor(id);
   useSEO({ title: doctor ? `${doctorName(doctor.name)} | BloodLyn` : "Doctor | BloodLyn", description: "Book an online consultation with a verified doctor." });
 
   const offered = doctor ? (["video", "audio"] as ConsultType[]).filter((m) => feeOf(doctor, m) > 0) : [];
@@ -44,7 +45,17 @@ const DoctorProfileScreen = () => {
     );
   }
 
-  if (isError || !doctor || !mode) {
+  // Not loaded isn't the same as not taking bookings.
+  if (isError && !doctor) {
+    return (
+      <MobileLayout showNav={false}>
+        <ScreenHeader title="Doctor" />
+        <LoadFailed title="Couldn't load this doctor" onRetry={() => refetch()} className="mx-4 mt-3" />
+      </MobileLayout>
+    );
+  }
+
+  if (!doctor || !mode) {
     return (
       <MobileLayout showNav={false}>
         <ScreenHeader title="Doctor" />

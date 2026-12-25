@@ -29,4 +29,13 @@ describe("doctor orders", () => {
     expect(consultStatus("cancelled", "2026-11-01", now)).toBe("cancelled");
     expect(consultStatus("confirmed", null, now)).toBe("upcoming");
   });
+
+  it("never calls a consultation the doctor held missed, however late the prescription is", () => {
+    const now = new Date("2026-11-12T20:00:00Z");
+    expect(consultStatus("confirmed", "2026-11-12", now, "ended")).toBe("upcoming");
+    expect(consultStatus("confirmed", "2026-11-12", now, "completed")).toBe("upcoming");
+    // The doctor opened the call but it was never held or closed: still missed.
+    expect(consultStatus("confirmed", "2026-11-12", now, "ringing")).toBe("missed");
+    expect(consultStatus("cancelled", "2026-11-12", now, "ended")).toBe("cancelled");
+  });
 });

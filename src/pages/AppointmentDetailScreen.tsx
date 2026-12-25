@@ -47,7 +47,7 @@ import LoadFailed from "@/components/LoadFailed";
 import { appointmentBill } from "@/lib/appointment-bill";
 import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
 import { useSEO } from "@/hooks/useSEO";
-import { consultInfo, consultProgress, consultStatus, longWaitMinutes, waitedFor, type ConsultStep } from "@/lib/doctor-orders";
+import { consultInfo, consultProgress, consultStatus, longWaitMinutes, sessionIsLate, waitedFor, type ConsultStep } from "@/lib/doctor-orders";
 import { doctorName } from "@/lib/doctor-finder";
 import { callEnded, meetInstallUrl, meetLinkOf, openMeet } from "@/lib/meet";
 import { consultAtOf, consultTokenOf, consultWhen, istTimeLabel, joinableLink, joinOpensAt } from "@/lib/consult-time";
@@ -176,7 +176,7 @@ const AppointmentDetailScreen = () => {
     );
   }
 
-  const status = consultStatus(order.status, order.scheduled_date);
+  const status = consultStatus(order.status, order.scheduled_date, now, order.call_status);
   // Seen by the doctor, prescription still to come: no longer "Upcoming".
   const statusInfo =
     status === "upcoming" && callEnded(order)
@@ -201,6 +201,8 @@ const AppointmentDetailScreen = () => {
   const ended = callEnded(order);
   // Minutes waited today without the doctor ringing, once that's long (lib/doctor-orders).
   const longWait = longWaitMinutes(order, now);
+  // An online session whose doctor is an hour late, or never started (lib/doctor-orders).
+  const lateSession = sessionIsLate(order, now) && queue?.state !== "your_turn";
   const rx = prescriptionOf(order);
   const steps = consultProgress(order, info.mode);
   const justBooked = params.get("booked") === "1" && status === "upcoming" && !link && !ended;
@@ -402,14 +404,16 @@ const AppointmentDetailScreen = () => {
           )}
         </section>
 
-        {/* Waited a long time today and the doctor hasn't set a time: say so, and offer another doctor. */}
-        {online && longWait !== null && (
+        {/* Waited a long time today and the doctor hasn't called: say so, and offer another doctor. */}
+        {online && (longWait !== null || lateSession) && (
           <section className="rounded-3xl border border-amber-500/30 bg-amber-500/5 p-4" aria-label="Still waiting">
             <p className="flex items-center gap-2 text-sm font-bold text-foreground">
               <Hourglass className="h-4 w-4 text-amber-600" aria-hidden /> Still waiting for {doctor}?
             </p>
             <p className="mt-1 text-sm leading-snug text-muted-foreground">
-              You booked {waitedFor(longWait)} ago. You can pick another doctor.
+              {longWait !== null
+                ? `You booked ${waitedFor(longWait)} ago. You can pick another doctor.`
+                : `Your time was about ${istTimeLabel(consultAt!)}, and the doctor hasn't called you yet. You can keep waiting or pick another doctor.`}
             </p>
             <Button
               variant="outline"

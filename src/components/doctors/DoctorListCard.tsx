@@ -2,6 +2,7 @@ import { formatRupees } from "@/lib/booking-format";
 import { BadgeCheck, BriefcaseMedical, Languages, Phone, Star, Video } from "lucide-react";
 import type { Doctor } from "@/types/consultation";
 import { doctorName, specialtyOf } from "@/lib/doctor-finder";
+import { bookingDayText, nextBookableDay } from "@/lib/doctor-booking";
 import { feeOf } from "./consultModes";
 import { DoctorAvatar } from "./DoctorAvatar";
 
@@ -17,7 +18,7 @@ const MODE = {
 } as const;
 
 /**
- * One doctor in the list: who they are, whether they can be booked today, what each kind
+ * One doctor in the list: who they are, when they can next be booked, what each kind
  * of consultation costs, and Book. Tapping the doctor opens their page.
  */
 export function DoctorListCard({ doctor, onOpen, onBook }: Props) {
@@ -26,6 +27,8 @@ export function DoctorListCard({ doctor, onOpen, onBook }: Props) {
   const modes = (["video", "audio"] as const).filter((m) => feeOf(doctor, m) > 0);
   const languages = (doctor.languages ?? []).filter(Boolean).slice(0, 3);
   const full = !!doctor.fullToday;
+  // Their next day with a session, when that isn't today.
+  const next = nextBookableDay(doctor);
 
   return (
     <article className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_28px_-20px_rgba(15,23,42,0.28)]">
@@ -74,7 +77,11 @@ export function DoctorListCard({ doctor, onOpen, onBook }: Props) {
 
       <div className="flex items-center gap-3 border-t border-border/60 bg-muted/30 px-4 py-3">
         <div className="min-w-0 flex-1">
-          {full ? (
+          {next && next.top !== "Today" ? (
+            <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-sky-700 dark:text-sky-400">
+              <span className="h-1.5 w-1.5 rounded-full bg-sky-500" aria-hidden /> {full ? "Full today · next" : "Next session"} {next.top === "Tomorrow" ? "tomorrow" : bookingDayText(next)}
+            </p>
+          ) : full ? (
             <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-amber-700 dark:text-amber-400">
               <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden /> Full today · book another day
             </p>

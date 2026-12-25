@@ -59,7 +59,7 @@ export function supportOrderChoices(orders: Order[] | null | undefined, limit = 
         tests: (o.test_name || "Lab test").split(",").map((t) => t.trim()).filter(Boolean).join(", "),
         lab: o.lab_name || "Lab",
         date: when && !isNaN(when.getTime()) ? format(when, "dd MMM yyyy") : "",
-        status: doctor ? CONSULT_WORDS[consultStatus(o.status, o.scheduled_date)] : supportStatusWord(o.status),
+        status: doctor ? CONSULT_WORDS[consultStatus(o.status, o.scheduled_date, undefined, o.call_status)] : supportStatusWord(o.status),
         doctor,
       };
     });

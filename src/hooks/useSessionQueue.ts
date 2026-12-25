@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { consultStatus, indiaToday } from "@/lib/doctor-orders";
 import { callEnded } from "@/lib/meet";
+import { directoryAnswer } from "@/lib/doctor-directory";
 import { consultTokenOf } from "@/lib/consult-time";
 import { queueFrom, type SessionQueue } from "@/lib/session-queue";
 
@@ -33,7 +34,7 @@ export function useSessionQueue(order: QueueOrder | null | undefined) {
         { method: "GET" },
       );
       if (error) throw error;
-      return queueFrom((data as { queue?: unknown } | null)?.queue);
+      return queueFrom((directoryAnswer(data) as { queue?: unknown } | null)?.queue);
     },
     refetchInterval: live ? 60_000 : false,
     staleTime: 30_000,

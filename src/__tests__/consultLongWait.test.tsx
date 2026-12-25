@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { longWaitMinutes, waitedFor } from "@/lib/doctor-orders";
+import { longWaitMinutes, sessionIsLate, waitedFor } from "@/lib/doctor-orders";
 
 // A patient who has waited a long time today for the doctor's call is told so and can
 // switch doctors in one step, instead of waiting on with no word.
@@ -43,6 +43,17 @@ describe("how long the patient has waited", () => {
     expect(longWaitMinutes(consult({ status: "completed" }), NOW)).toBeNull();
     // Yesterday's booking is "missed", which the screen already explains.
     expect(longWaitMinutes(consult({ scheduled_date: "2026-12-05" }), NOW)).toBeNull();
+  });
+
+  it("counts from the likely time for a token booking, which has a time from the start", () => {
+    const token = (over = {}) => consult({ consult_token: 4, consult_at: minutesAgo(75), ...over });
+    expect(longWaitMinutes(token(), NOW)).toBeNull();
+    expect(sessionIsLate(token(), NOW)).toBe(true);
+    expect(sessionIsLate(token({ consult_at: minutesAgo(30) }), NOW)).toBe(false);
+    expect(sessionIsLate(token({ meet_link: "https://meet.google.com/abc-defg-hij" }), NOW)).toBe(false);
+    expect(sessionIsLate(token({ call_status: "ended" }), NOW)).toBe(false);
+    expect(sessionIsLate(token({ status: "completed" }), NOW)).toBe(false);
+    expect(sessionIsLate(consult({ consult_at: minutesAgo(75) }), NOW)).toBe(false);
   });
 
   it("is said plainly", () => {
@@ -90,6 +101,22 @@ describe("the 'Still waiting?' card", () => {
 
     await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("cancel-order", { body: { orderId: "order-1" } }));
     expect(await screen.findByText("Doctor list")).toBeInTheDocument();
+  });
+
+  it("is shown when the doctor's session is an hour late", () => {
+    mocks.order = consult({ consult_token: 4, consult_at: minutesAgo(90) });
+    mount();
+    expect(screen.getByText("Still waiting for Dr Ar Das?")).toBeInTheDocument();
+    expect(screen.getByText(/Your time was about 12:00 PM, and the doctor hasn't called you yet/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Choose another doctor" })).toBeInTheDocument();
+  });
+
+  it("says a consultation held yesterday took place, while its prescription is awaited", () => {
+    mocks.order = consult({ scheduled_date: "2026-12-05", call_status: "ended" });
+    mount();
+    expect(screen.getByText("Consulted")).toBeInTheDocument();
+    expect(screen.queryByText(/didn't happen/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Cancel/ })).toBeNull();
   });
 
   it("isn't shown for a short wait", () => {

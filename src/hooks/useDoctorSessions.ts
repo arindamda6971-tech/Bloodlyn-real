@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { directoryAnswer } from "@/lib/doctor-directory";
 
 export interface DoctorSession {
   /** "8:00 AM - 10:00 AM": what the booking sends. */
@@ -54,7 +55,7 @@ export function useDoctorSessions(doctorId: string | undefined, date: string | n
         { method: "GET" },
       );
       if (error) throw error;
-      return { sessions: sessionsFrom((data as { sessions?: unknown } | null)?.sessions) };
+      return { sessions: sessionsFrom((directoryAnswer(data) as { sessions?: unknown } | null)?.sessions) };
     },
     // Other patients book while this screen is open.
     staleTime: 30_000,

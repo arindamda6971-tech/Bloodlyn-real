@@ -37,6 +37,34 @@ export function bookingDayText(day: BookingDay): string {
   return day.top === "Today" || day.top === "Tomorrow" ? day.top : `${day.top}, ${day.day} ${day.month}`;
 }
 
+/** Whether the doctor has an online session that day; yes when the doctors' side didn't say. */
+export const hasSessionOn = (doctor: { bookableDates?: string[] } | null | undefined, date: string): boolean =>
+  !doctor?.bookableDates || doctor.bookableDates.includes(date);
+
+/** The first day the doctor can be booked, or null when that isn't known (or there is none). */
+export function nextBookableDay(doctor: { bookableDates?: string[]; fullToday?: boolean }, now = new Date()): BookingDay | null {
+  if (!doctor.bookableDates) return null;
+  return bookingDays(now).find((d, i) => hasSessionOn(doctor, d.date) && !(i === 0 && doctor.fullToday)) ?? null;
+}
+
+const GENDERS = ["Male", "Female", "Other"] as const;
+export { GENDERS };
+
+/**
+ * A patient's name as a booking keeps it: tidied, without brackets or "|", which the
+ * booking's own name uses ("Video Call with Dr A (Patient)"). Empty when it isn't a name.
+ */
+export function patientName(value: string): string {
+  const name = value.replace(/[()|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+  return /\p{L}/u.test(name) && name.length >= 2 && name.toLowerCase() !== "me" ? name : "";
+}
+
+/** A whole age from 1 to 120, or null. */
+export function patientAge(value: string): number | null {
+  const age = /^\d{1,3}$/.test(value.trim()) ? Number(value) : NaN;
+  return age >= 1 && age <= 120 ? age : null;
+}
+
 /** "10:30 AM" -> 630 minutes after midnight; null if it isn't a time. */
 export function slotMinutes(label: string): number | null {
   const m = label.trim().match(/^(\d{1,2}):(\d{2}) (AM|PM)$/);

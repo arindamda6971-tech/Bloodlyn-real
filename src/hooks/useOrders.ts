@@ -19,6 +19,8 @@ export interface Order {
   reschedule_count?: number | null;
   /** Doctor consultations: the Google Meet the doctor opened. */
   meet_link?: string | null;
+  /** Doctor consultations: "ended" once the doctor has seen the patient. */
+  call_status?: string | null;
   family_members?: {
     full_name: string;
   } | null;
