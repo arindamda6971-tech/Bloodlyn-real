@@ -29,6 +29,9 @@ import { doctorName, problemsFor, specialtyByKey, specialtyOf, type ConsultType 
 import { sanitizeBloodPressure, sanitizeBloodSugar } from "@/utils/inputSanitizers";
 import { MODES, feeOf } from "@/components/doctors/consultModes";
 import { usePlatformFeeFlat } from "@/hooks/usePlatformFee";
+import { CONSULT_PAY_RULES_KEY, useConsultPayRules } from "@/hooks/useConsultPay";
+import { PayDoctorSheet } from "@/components/doctors/PayDoctorSheet";
+import { REFUND_RULE } from "../../supabase/functions/_shared/consultMoney";
 
 export interface BookDoctorState {
   doctor: Doctor;
@@ -38,6 +41,9 @@ export interface BookDoctorState {
   /** Book for this person instead of asking (kept for links that already know). */
   patient?: PatientDetails;
 }
+
+/** No answer came back: the same attempt (its key) is never charged twice. */
+const UNSURE_IF_PAID = "We couldn't confirm your booking. Please try again. You won't be charged twice.";
 
 const CALL_NAME = { video: "Video Call", audio: "Audio Call" } as const;
 
@@ -52,7 +58,8 @@ const reportDay = (iso: string) => {
  * on the call) and, if they like, which of their BloodLyn lab reports the doctor may open.
  * The patient picks one of the doctor's free times today or in the next six days, or asks
  * for today "as soon as possible", and the doctor then sets the time. Either way the
- * doctor sends the Google Meet link. Paid after the consultation.
+ * doctor sends the Google Meet link. Paid online now, or after the consultation while Admin
+ * has online payment switched off (useConsultPayRules).
  */
 const BookDoctorScreen = () => {
   const navigate = useNavigate();
@@ -110,6 +117,10 @@ const BookDoctorScreen = () => {
   const attemptKey = useRef(crypto.randomUUID());
   // The same flat platform fee as lab tests; the server charges it whatever this shows.
   const platformFee = usePlatformFeeFlat();
+  // Paid online now, or after the consultation. Unknown until it's read: nothing can be booked yet.
+  const payRules = useConsultPayRules();
+  const prepaid = payRules.data?.on === true;
+  const [paySheet, setPaySheet] = useState(false);
 
   useEffect(() => {
     if (!state?.doctor) navigate("/doctor-consult", { replace: true });
@@ -182,23 +193,29 @@ const BookDoctorScreen = () => {
     }
   };
 
-  const confirm = async () => {
-    if (!user || placing || (forSelf && !profileRead)) return;
+  /** Whether everything needed is filled in; if not, says what's missing. */
+  const complete = (): boolean => {
+    if (!user || placing || !payRules.data || (forSelf && !profileRead)) return false;
     if (!ready) {
       toast.error("Pick a session for the consultation.");
-      return;
+      return false;
     }
     if (detailsMissing) {
       setDetailsTouched(true);
       toast.error("Add the patient's details for the doctor.");
       document.getElementById("patient-details")?.scrollIntoView?.({ block: "center" });
-      return;
+      return false;
     }
     if (!contactPhone) {
       setPhoneTouched(true);
       toast.error("Add a 10-digit mobile number so the doctor can call you.");
-      return;
+      return false;
     }
+    return true;
+  };
+
+  const confirm = async () => {
+    if (!user || !complete()) return;
     setPlacing(true);
     try {
       const age = parseInt(patient.age, 10);
@@ -223,7 +240,9 @@ const BookDoctorScreen = () => {
           subtotal: fee,
           discount: 0,
           total,
-          paymentMethod: "cod",
+          paymentMethod: prepaid ? "online" : "cod",
+          // The total agreed to on the payment sheet: the server takes exactly this or nothing.
+          payment: prepaid ? { amount: total } : undefined,
           patientName: patient.name,
           patientAge: Number.isFinite(age) && age >= 0 && age <= 120 ? age : null,
           patientGender: patient.gender || null,
@@ -238,7 +257,7 @@ const BookDoctorScreen = () => {
         headers: { "Idempotency-Key": `doc-${attemptKey.current}-${day}-${type}` },
       });
 
-      let body = (data ?? {}) as { orderId?: string; error?: string; code?: string };
+      let body = (data ?? {}) as { orderId?: string; error?: string; code?: string; platformFee?: number; refunded?: number };
       // functions.invoke hides the body of a refused request in error.context.
       const ctx = (error as { context?: Response } | null)?.context;
       if (error && ctx && typeof ctx.json === "function") {
@@ -249,16 +268,26 @@ const BookDoctorScreen = () => {
         navigate(`/appointment/${body.orderId}`, { replace: true });
         return;
       }
+      // Admin switched online payment on or off, or changed the platform fee, a moment ago:
+      // show it as it is now. Nothing was booked or taken.
+      if (body.code === "payment_required" || body.code === "payment_off" || body.code === "amount_changed") {
+        toast.error(body.code === "payment_required" ? "Doctors are now paid online when you book. Please check the details and pay." : body.error);
+        if (typeof body.platformFee === "number") queryClient.setQueryData(["platform-fee-flat"], body.platformFee);
+        void queryClient.invalidateQueries({ queryKey: CONSULT_PAY_RULES_KEY });
+        return;
+      }
+      // Money taken and returned at once is worth reading, so it stays longer.
+      const showFor = body.refunded ? { duration: 10_000 } : undefined;
       // The session filled up or closed a moment earlier: show what's still open.
       if (body.code === "session_full" || body.code === "session_closed" || body.code === "slot_taken") {
-        toast.error(body.error || "That session is full now. Please pick another session.");
+        toast.error(body.error || "That session is full now. Please pick another session.", showFor);
         setSlot(null);
         void queryClient.invalidateQueries({ queryKey: ["doctor-sessions", String(doctor.id), day] });
         return;
       }
       if (error || !body.orderId) {
         void reportBookingFailure("doctor", error, body);
-        toast.error(body.error || "Couldn't book. Please try again.");
+        toast.error(body.error || (prepaid ? UNSURE_IF_PAID : "Couldn't book. Please try again."), showFor);
         return;
       }
 
@@ -281,8 +310,9 @@ const BookDoctorScreen = () => {
     } catch (e) {
       console.error("Doctor booking failed", e);
       void reportBookingFailure("doctor", e);
-      toast.error("Something went wrong. Please try again.");
+      toast.error(prepaid ? UNSURE_IF_PAID : "Something went wrong. Please try again.");
     } finally {
+      setPaySheet(false);
       setPlacing(false);
     }
   };
@@ -651,19 +681,31 @@ const BookDoctorScreen = () => {
             <span className="font-bold text-foreground">Total</span>
             <span className="font-black tabular-nums text-foreground">{formatRupees(total)}</span>
           </div>
-          <div className="mt-2 flex items-center justify-between border-t border-dashed border-border pt-2 text-sm">
-            <span className="font-bold text-foreground">Pay now</span>
-            <span className="font-black tabular-nums text-emerald-600">₹0</span>
-          </div>
-          <p className="mt-2.5 flex items-start gap-2 rounded-2xl bg-emerald-500/10 px-3 py-2 text-xs font-semibold leading-snug text-emerald-800 dark:text-emerald-300">
-            <Wallet className="mt-0.5 h-4 w-4 shrink-0" />
-            You pay only after the doctor has seen you.
-          </p>
+          {payRules.data && (
+            <>
+              <div className="mt-2 flex items-center justify-between border-t border-dashed border-border pt-2 text-sm">
+                <span className="font-bold text-foreground">{prepaid ? "Pay now, online" : "Pay now"}</span>
+                <span className={`font-black tabular-nums ${prepaid ? "text-foreground" : "text-emerald-600"}`}>{prepaid ? formatRupees(total) : "₹0"}</span>
+              </div>
+              <p className="mt-2.5 flex items-start gap-2 rounded-2xl bg-emerald-500/10 px-3 py-2 text-xs font-semibold leading-snug text-emerald-800 dark:text-emerald-300">
+                <Wallet className="mt-0.5 h-4 w-4 shrink-0" />
+                {prepaid ? REFUND_RULE : "You pay only after the doctor has seen you."}
+              </p>
+            </>
+          )}
+          {payRules.isError && !payRules.data && (
+            <p className="mt-2.5 rounded-2xl bg-destructive/5 px-3 py-2.5 text-xs text-destructive">
+              Couldn't load how to pay.{" "}
+              <button type="button" className="font-bold underline" onClick={() => void payRules.refetch()}>
+                Try again
+              </button>
+            </p>
+          )}
         </section>
 
         <p className="flex items-start gap-1.5 px-1 text-[11px] text-muted-foreground">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-          You can cancel any time before the consultation. Your booking is under My Orders → Appointments.
+          {prepaid ? "" : "You can cancel any time before the consultation. "}Your booking is under My Orders → Appointments.
         </p>
       </div>
 
@@ -675,12 +717,23 @@ const BookDoctorScreen = () => {
             </p>
             <p className="text-lg font-black tabular-nums text-foreground">{formatRupees(total)}</p>
           </div>
-          <Button className="h-12 rounded-2xl px-6 text-[15px] font-bold" disabled={placing || !ready || (forSelf && !profileRead)} onClick={confirm}>
-            {placing ? <Loader2 className="h-4 w-4 animate-spin" /> : "Confirm booking"}
+          <Button className="h-12 rounded-2xl px-6 text-[15px] font-bold" disabled={placing || !ready || !payRules.data || (forSelf && !profileRead)} onClick={() => (prepaid ? complete() && setPaySheet(true) : void confirm())}>
+            {placing && !prepaid ? <Loader2 className="h-4 w-4 animate-spin" /> : prepaid ? `Pay ${formatRupees(total)} online` : "Confirm booking"}
           </Button>
         </div>
       </div>
 
+      <PayDoctorSheet
+        open={paySheet}
+        onOpenChange={setPaySheet}
+        doctor={doctorName(doctor.name)}
+        when={whenText}
+        fee={fee}
+        platformFee={platformFee}
+        demo={payRules.data?.demo !== false}
+        paying={placing}
+        onPay={() => void confirm()}
+      />
       <AddFamilyMemberDialog open={addingMember} onOpenChange={setAddingMember} onAdd={addFamilyMember} existingMembers={members} />
     </MobileLayout>
   );

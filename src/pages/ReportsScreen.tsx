@@ -19,7 +19,8 @@ import StickySearch from "@/components/ui/StickySearch";
 import PremiumPageHeader from "@/components/layout/PremiumPageHeader";
 import { formatTestsLabel, splitTestNames } from "@/lib/format-tests";
 import { simplifyTestName } from "@/utils/simplify-test-name";
-import { paidHow } from "@/lib/payment-label";
+import { consultPaidHow, paidHow } from "@/lib/payment-label";
+import { isDoctorOrder } from "@/lib/doctor-orders";
 import { subscribeUserLive } from "@/lib/userLive";
 import { PrescriptionList } from "@/components/prescriptions/PrescriptionList";
 
@@ -458,7 +459,7 @@ const ReportsScreen = () => {
                                     <div className="flex items-center justify-between gap-3 py-2">
                                       <dt className="flex items-center gap-2 text-slate-500"><CreditCard className="h-3.5 w-3.5" /> Payment</dt>
                                       <dd className="truncate text-right font-semibold capitalize text-slate-800">
-                                        {paidHow(order.payment_method)}
+                                        {isDoctorOrder(order) ? consultPaidHow(order.payment_method) : paidHow(order.payment_method)}
                                       </dd>
                                     </div>
                                   )}

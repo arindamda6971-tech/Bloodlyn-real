@@ -5,6 +5,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke } } }));
+// Admin's switch for paying online when booking: off here, so these are the bookings paid
+// after the consultation (payDoctor.test.tsx has the others).
+vi.mock("@/hooks/useConsultPay", async (original) => ({
+  ...(await original<typeof import("@/hooks/useConsultPay")>()),
+  useConsultPayRules: () => ({ data: { on: false, demo: true }, isError: false, refetch: vi.fn() }),
+}));
 // What the server answers: the doctor's free times by day (doctor-directory), and
 // create-order's replies in turn (an order by default).
 const server = vi.hoisted(() => ({ sessions: {} as Record<string, unknown[]>, orders: [] as unknown[] }));
@@ -160,7 +166,8 @@ describe("Book doctor screen", () => {
     await pickSession();
     server.sessions[istDay(1)] = [MORNING(0), EVENING(2)];
     fireEvent.click(screen.getByText("Confirm booking"));
-    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("That session is full now. Please pick another session."));
+    // Nothing was paid, so nothing is said about money, for the usual time.
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("That session is full now. Please pick another session.", undefined));
     // The list is read again: the full session can't be picked, the other still can.
     await vi.waitFor(() => expect(screen.getByRole("radio", { name: /Morning/ })).toBeDisabled());
     expect(screen.getByRole("radio", { name: /Evening/ })).not.toBeDisabled();

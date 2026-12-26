@@ -47,7 +47,10 @@ import LoadFailed from "@/components/LoadFailed";
 import { appointmentBill } from "@/lib/appointment-bill";
 import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
 import { useSEO } from "@/hooks/useSEO";
-import { consultInfo, consultProgress, consultStatus, longWaitMinutes, sessionIsLate, waitedFor, type ConsultStep } from "@/lib/doctor-orders";
+import { consultInfo, consultProgress, consultStatus, longWaitMinutes, patientWasAbsent, sessionIsLate, waitedFor, type ConsultStep } from "@/lib/doctor-orders";
+import { paidAtBooking, useConsultPayment } from "@/hooks/useConsultPay";
+import { ConsultPaymentCard } from "@/components/doctors/ConsultPaymentCard";
+import { REFUND_RULE, cancelRefundText } from "../../supabase/functions/_shared/consultMoney";
 import { doctorName } from "@/lib/doctor-finder";
 import { callEnded, meetInstallUrl, meetLinkOf, openMeet } from "@/lib/meet";
 import { consultAtOf, consultTokenOf, consultWhen, istTimeLabel, joinableLink, joinOpensAt } from "@/lib/consult-time";
@@ -141,6 +144,9 @@ const AppointmentDetailScreen = () => {
   // The lab reports the patient let the doctor open with this booking, by name.
   const sharedIds = data?.order?.shared_report_ids ?? [];
   const { data: myReports } = useMyReports(sharedIds.length > 0);
+  // Paid online when it was booked: what was paid, and what came back.
+  const paidOnline = paidAtBooking(data?.order);
+  const payment = useConsultPayment(data?.order).data ?? null;
 
   if (isLoading) {
     return (
@@ -210,18 +216,36 @@ const AppointmentDetailScreen = () => {
   const isToday = day ? format(day, "yyyy-MM-dd") === format(new Date(), "yyyy-MM-dd") : false;
   const dayText = day ? (isToday ? "today" : format(day, "EEE, d MMM")) : "on your day";
   const doctor = doctorName(info.doctorName);
+  // The doctor called and waited, but the patient didn't join.
+  const absent = patientWasAbsent(order);
+  // In one short sentence what happened to the money; the payment card below explains it.
+  const moneyLine = !paidOnline
+    ? "Nothing to pay."
+    : !payment
+      ? ""
+      : payment.refund_amount > 0
+        ? `You got ${formatRupees(payment.refund_amount)} back.`
+        : payment.state === "earned" ? "There is no refund." : "";
+  // A paid booking left open after its day is closed by itself at noon the next day (consult_finish_by).
+  const closesOn = day ? format(new Date(day.getTime() + 86_400_000), "EEE, d MMM") : "the next day";
 
   // One short line under the doctor. An upcoming online consultation has none: the box
   // below says where it stands, so the page doesn't say the same thing twice.
   const headline =
     status === "cancelled"
       ? cancelledBy
-        ? `Cancelled by ${cancelledBy}.${doctorReason ? ` Reason: ${doctorReason}.` : ""} Nothing to pay.`
-        : "This appointment was cancelled."
+        ? `Cancelled by ${cancelledBy}.${doctorReason ? ` Reason: ${doctorReason}.` : ""} ${moneyLine}`.trim()
+        : payment?.outcome === "not_seen"
+          ? `This consultation didn't happen. ${moneyLine}`
+          : `This appointment was cancelled. ${paidOnline ? moneyLine : ""}`.trim()
       : status === "missed"
-        ? online
-          ? "This consultation didn't happen. Nothing to pay."
-          : "The visit day has passed."
+        ? absent
+          ? `${doctor} waited for you, but you didn't join. ${paidOnline ? moneyLine : ""}`.trim()
+          : online
+            ? paidOnline
+              ? `The day has passed. If the doctor doesn't finish this consultation by 12 noon on ${closesOn}, you get all your money back.`
+              : "This consultation didn't happen. Nothing to pay."
+            : "The visit day has passed."
         : status === "completed"
           ? rx || order.report_url
             ? "Done. Your prescription is below."
@@ -289,7 +313,7 @@ const AppointmentDetailScreen = () => {
             <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0" />
             <div className="min-w-0">
               <p className="text-base font-black leading-tight">Booking confirmed</p>
-              <p className="mt-0.5 text-sm leading-snug text-white/90">{online ? "Nothing to pay now." : "Pay at the clinic."}</p>
+              <p className="mt-0.5 text-sm leading-snug text-white/90">{paidOnline ? `You paid ${formatRupees(order.total)} online${payment?.demo ? " (demo, no real money)" : ""}.` : online ? "Nothing to pay now." : "Pay at the clinic."}</p>
             </div>
           </section>
         )}
@@ -462,6 +486,7 @@ const AppointmentDetailScreen = () => {
               </p>
             </div>
           )}
+          {!payment && (
           <div className="py-3.5">
             <div className="flex items-center justify-between">
               <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Wallet className="h-3.5 w-3.5" /> Fee</p>
@@ -471,18 +496,21 @@ const AppointmentDetailScreen = () => {
               <p className="mt-1 text-xs text-muted-foreground">
                 {[
                   platformFee > 0 && `Includes ${formatRupees(platformFee)} platform fee`,
-                  status === "upcoming" && (online ? "Pay after the call" : "Pay at the clinic"),
+                  paidOnline ? "Paid online" : status === "upcoming" && (online ? "Pay after the call" : "Pay at the clinic"),
                 ]
                   .filter(Boolean)
                   .join(" · ")}
               </p>
             )}
           </div>
+          )}
           <p className="py-3 text-xs text-muted-foreground">Booking {order.order_number || `#${order.id.slice(0, 8)}`}</p>
         </section>
 
+        {payment && <ConsultPaymentCard payment={payment} />}
+
         {/* Once the doctor has seen the patient, the booking can't be cancelled. */}
-        {(status === "upcoming" || status === "missed") && !link && !ended && (
+        {(status === "upcoming" || status === "missed") && !absent && !link && !ended && (
           <Button
             variant="outline"
             className="h-11 w-full rounded-2xl border-destructive/30 text-destructive hover:bg-destructive/5 hover:text-destructive"
@@ -555,8 +583,14 @@ const AppointmentDetailScreen = () => {
             <AlertDialogTitle className="text-lg font-bold">{switchDoctor ? "Choose another doctor?" : "Cancel this appointment?"}</AlertDialogTitle>
             <AlertDialogDescription className="text-xs leading-relaxed">
               Your {modeLabel.toLowerCase()} with <span className="font-bold text-foreground">{doctor}</span> will be cancelled and the doctor will be told.{" "}
-              {switchDoctor ? "Then you can pick another doctor. Nothing is charged." : "You can book again any time."}
+              {switchDoctor ? `Then you can pick another doctor.${paidOnline ? "" : " Nothing is charged."}` : "You can book again any time."}
             </AlertDialogDescription>
+            {/* What comes back, before they decide; the server works it out the same way. */}
+            {paidOnline && (
+              <p className="rounded-2xl bg-amber-500/10 px-3.5 py-2.5 text-left text-sm font-semibold leading-snug text-amber-900 dark:text-amber-200">
+                {payment ? cancelRefundText(order, payment, now.getTime()) : REFUND_RULE}
+              </p>
+            )}
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-row gap-3">
             <AlertDialogCancel className="mt-0 h-11 flex-1 rounded-2xl text-xs font-bold" disabled={cancelling}>Keep it</AlertDialogCancel>

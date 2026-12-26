@@ -9,9 +9,11 @@ import { indianMobile } from "../_shared/phone.ts";
 import { bookingCharges, homeVisitIncluded } from "../_shared/order-charges.ts";
 import { HOME_SERVICE_COLUMNS, homeServiceAnswer, homeServiceLabId } from "../_shared/home-service-price.ts";
 import { errorForLog } from "../_shared/log-error.ts";
-import { PAYMENT_DUE } from "../_shared/payment-status.ts";
+import { PAYMENT_DUE, PAYMENT_PAID } from "../_shared/payment-status.ts";
 import { MAX_VISIT_PEOPLE, splitVisitCharges } from "../_shared/visit.ts";
+import { consultInfo } from "../_shared/patient-alert-words.ts";
 import { slotNoticeProblem } from "../_shared/booking-window.ts";
+import { isTaken, linkPayment, paymentProblem, prepaidSwitch, returnPayment, takePayment, type TakenPayment } from "../_shared/consultPay.ts";
 import { consultBookedAlert, MAX_SHARED_REPORTS, pickedConsultAt, pickedSession, sharedReportsFrom, type SharedReport } from "../_shared/consultBooking.ts";
 
 /** A cart item id that is a database row's own id (tests, test_packages, products), not a made-up one. */
@@ -74,6 +76,8 @@ interface CreateOrderRequest {
   /** Doctor bookings: the patient's lab orders whose reports the doctor may see. */
   sharedReportIds?: string[];
   patients?: VisitPatient[];
+  /** Doctor bookings paid online: the total the patient agreed to pay. */
+  payment?: { amount: number };
 }
 
 const calculateDeliveryFee = (value: unknown, mrpTotal: number): number => {
@@ -198,6 +202,8 @@ Deno.serve(async (req) => {
       sharedReportIds: z.array(z.string().uuid()).max(MAX_SHARED_REPORTS).optional(),
       // Two or more people on one home visit; absent for an ordinary one-person booking.
       patients: z.array(VisitPatientSchema).min(2).max(MAX_VISIT_PEOPLE).optional(),
+      // Doctor bookings paid online: the total the patient agreed to pay.
+      payment: z.object({ amount: z.number().positive().max(1_000_000) }).optional(),
     });
 
     const rawBody = await req.json();
@@ -646,9 +652,21 @@ Deno.serve(async (req) => {
     const serverTotal = charges.total;
     console.log(`Collection fee: ₹${collectionFee}; flat platform fee: ₹${platformFee}; total ₹${serverTotal}`);
 
-    // Nothing is paid at booking: the patient pays the lab at home after the collection (or
-    // the doctor after the consultation), and it's recorded then (_shared/payment-status.ts).
-    const paymentStatus = PAYMENT_DUE;
+    // A lab is paid at home after the collection, and it's recorded then
+    // (_shared/payment-status.ts). A doctor is paid online now, once Admin has switched that
+    // on; the payment is taken just before the booking is saved, after every check below.
+    let prepaid = false;
+    if (isDoctorOnly) {
+      const mode = await prepaidSwitch(adminClient as any);
+      const problem = paymentProblem(mode, body.payment, { total: serverTotal, platformFee });
+      if (problem) {
+        return new Response(JSON.stringify(problem.body), {
+          status: problem.status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      prepaid = mode === "on";
+    }
+    const paymentStatus = prepaid ? PAYMENT_PAID : PAYMENT_DUE;
     const orderStatus = "confirmed";
 
     // Prescription attached to THIS order in the cart takes priority. It must be a
@@ -1323,6 +1341,26 @@ Deno.serve(async (req) => {
       sharedReports = sharedReportsFrom(reportRows, body.sharedReportIds);
     }
 
+    // The payment, now that everything has been checked: only a paid consultation is booked.
+    // From here on, a booking that can't be made gives the money back.
+    let payment: TakenPayment | null = null;
+    if (prepaid) {
+      const taken = await takePayment(adminClient as any, {
+        userId,
+        doctorId: String(orderVendorId),
+        doctorName: consultInfo({ test_name: cartItems[0].name })?.doctorName ?? "Doctor",
+        fee: netAmount,
+        platformFee: charges.platformFee,
+        key: idempotencyKey || crypto.randomUUID(),
+      });
+      if (!isTaken(taken)) {
+        return new Response(JSON.stringify(taken.body), {
+          status: taken.status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      payment = taken;
+    }
+
     // Create order through an advisory-lock transaction. Concurrent requests
     // for the same vendor/date/normalized slot are serialized in PostgreSQL.
 
@@ -1338,7 +1376,7 @@ Deno.serve(async (req) => {
         subtotal: serverSubtotal,
         discount: serverDiscount,
         total: serverTotal,
-        payment_method: paymentMethod || null,
+        payment_method: prepaid ? "online" : paymentMethod || null,
         status: orderStatus,
         payment_status: paymentStatus,
         coupon_code: null,
@@ -1378,6 +1416,11 @@ Deno.serve(async (req) => {
           .eq("client_idempotency_key", idempotencyKey)
           .maybeSingle();
         if (existing?.id) {
+          // The same attempt's payment belongs to the booking it already made. A new payment
+          // for a booking since cancelled goes back.
+          if (payment && (existing.status === "cancelled" || !(await linkPayment(adminClient as any, payment.id, existing.id)))) {
+            await returnPayment(adminClient as any, payment);
+          }
           return new Response(
             JSON.stringify({
               orderId: existing.id,
@@ -1406,9 +1449,20 @@ Deno.serve(async (req) => {
         );
       }
       console.error("Order creation error:", errorForLog(orderError));
+      const back = await returnPayment(adminClient as any, payment);
       return new Response(
-        JSON.stringify({ error: "Failed to create order" }),
+        JSON.stringify({ error: payment ? `We couldn't make your booking just now.${back.note} Please try again.` : "Failed to create order", refunded: back.refunded }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // The payment is this booking's from now on.
+    if (payment && !(await linkPayment(adminClient as any, payment.id, orderData.id))) {
+      await adminClient.from("orders").delete().eq("id", orderData.id);
+      const back = await returnPayment(adminClient as any, payment);
+      return new Response(
+        JSON.stringify({ error: `We couldn't make your booking just now.${back.note} Please try again.`, refunded: back.refunded }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
 
@@ -1438,8 +1492,9 @@ Deno.serve(async (req) => {
       console.error("Order items error:", errorForLog(itemsError));
       // Cleanup: delete the order
       await adminClient.from("orders").delete().eq("id", orderData.id);
+      const back = await returnPayment(adminClient as any, payment);
       return new Response(
-        JSON.stringify({ error: "Failed to create order items" }),
+        JSON.stringify({ error: payment ? `We couldn't make your booking just now.${back.note} Please try again.` : "Failed to create order items", refunded: back.refunded }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -1570,6 +1625,7 @@ Deno.serve(async (req) => {
           .update({ status: "cancelled", cancelled_at: new Date().toISOString(), cancellation_reason: "The booking could not reach the doctor", client_idempotency_key: null })
           .eq("id", orderData.id);
       }
+      const back = await returnPayment(adminClient as any, payment);
       const notApproved = doctorDeliveryFailure.refused && doctorDeliveryFailure.code === "vendor_not_approved";
       // Another patient took the same time a moment earlier (the Partner side keeps one
       // booking per doctor and time).
@@ -1577,18 +1633,17 @@ Deno.serve(async (req) => {
       // The session filled up or closed a moment earlier.
       const sessionClosed = doctorDeliveryFailure.refused && doctorDeliveryFailure.code === "session_closed";
       const sessionFull = doctorDeliveryFailure.refused && (doctorDeliveryFailure.code === "session_full" || (slotTaken && !!pickedSessionLabel));
-      return new Response(
-        JSON.stringify(
-          notApproved
-            ? { error: "This doctor is no longer available for booking.", code: "vendor_not_approved" }
-            : sessionClosed
-              ? { error: "That session can't be booked any more. Please pick another session.", code: "session_closed" }
-            : sessionFull
-              ? { error: "That session is full now. Please pick another session.", code: "session_full" }
+      const why = notApproved
+        ? { error: "This doctor is no longer available for booking.", code: "vendor_not_approved" }
+        : sessionClosed
+          ? { error: "That session can't be booked any more. Please pick another session.", code: "session_closed" }
+          : sessionFull
+            ? { error: "That session is full now. Please pick another session.", code: "session_full" }
             : slotTaken
               ? { error: "That time has just been taken. Please pick another time.", code: "slot_taken" }
-              : { error: "We couldn't reach the doctor just now, so nothing was booked. Please try again.", code: "doctor_unreachable" },
-        ),
+              : { error: "We couldn't reach the doctor just now, so nothing was booked. Please try again.", code: "doctor_unreachable" };
+      return new Response(
+        JSON.stringify({ ...why, error: why.error + back.note, refunded: back.refunded }),
         { status: notApproved || slotTaken || sessionClosed || sessionFull ? 409 : 502, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
@@ -1606,6 +1661,7 @@ Deno.serve(async (req) => {
       orderId: orderData.id,
       orderNumber: orderData.order_number,
       ...(consultToken ? { consultToken } : {}),
+      ...(payment ? { paid: payment.amount, demoPayment: payment.demo } : {}),
       total: serverTotal,
       platformFee,
       collectionFee,

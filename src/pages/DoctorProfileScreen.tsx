@@ -14,13 +14,19 @@ import { bookingDays, fullOn, fullyBooked } from "@/lib/doctor-booking";
 import { useSEO } from "@/hooks/useSEO";
 import { doctorName, onlineFee, specialtyByKey, specialtyOf, type ConsultType } from "@/lib/doctor-finder";
 import type { BookDoctorState } from "@/pages/BookDoctorScreen";
+import { useConsultPayRules } from "@/hooks/useConsultPay";
 
-const STEPS: Array<{ icon: typeof Video; title: string; text: string }> = [
-  { icon: CalendarClock, title: "Pick a session", text: "Choose a day and one of the doctor's online sessions. You get a token. No payment now." },
+interface Step { icon: typeof Video; title: string; text: string }
+const PAY_ONLINE: Step = { icon: Wallet, title: "Pay online to book", text: "If the doctor cancels or doesn't see you, you get all your money back." };
+const PAY_AFTER: Step = { icon: Wallet, title: "Pay after the consultation", text: "You pay only once you've spoken to the doctor." };
+const STEPS: Step[] = [
+  { icon: CalendarClock, title: "Pick a session", text: "Choose a day and one of the doctor's online sessions. You get a token." },
   { icon: Video, title: "Join when it's your turn", text: "The doctor sees patients in token order on Google Meet. Your booking shows how many are before you." },
   { icon: FileText, title: "Prescription in the app", text: "Medicines and tests arrive here. Add the tests to your cart in one tap." },
-  { icon: Wallet, title: "Pay after the consultation", text: "You pay only once you've spoken to the doctor." },
 ];
+/** The steps with paying where it belongs: second when it's online, last when it's after, left out until known. */
+const stepsFor = (prepaid: boolean | undefined): Step[] =>
+  prepaid === undefined ? STEPS : prepaid ? [STEPS[0], PAY_ONLINE, ...STEPS.slice(1)] : [...STEPS, PAY_AFTER];
 
 /** A doctor's page: who they are, video or audio and for how much, then booking. */
 const DoctorProfileScreen = () => {
@@ -28,6 +34,8 @@ const DoctorProfileScreen = () => {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { doctor, isLoading, isError, refetch } = useDoctor(id);
+  const prepaid = useConsultPayRules().data?.on;
+  const steps = stepsFor(prepaid);
   useSEO({ title: doctor ? `${doctorName(doctor.name)} | BloodLyn` : "Doctor | BloodLyn", description: "Book an online consultation with a verified doctor." });
 
   const offered = doctor ? (["video", "audio"] as ConsultType[]).filter((m) => feeOf(doctor, m) > 0) : [];
@@ -154,11 +162,11 @@ const DoctorProfileScreen = () => {
         <section className="rounded-3xl border border-border/60 bg-card p-4">
           <h3 className="text-sm font-black text-foreground">What happens next</h3>
           <ol className="mt-3 space-y-3.5">
-            {STEPS.map((s, i) => (
+            {steps.map((s, i) => (
               <li key={s.title} className="flex gap-3">
                 <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
                   <s.icon className="h-4 w-4" />
-                  {i < STEPS.length - 1 && <span className="absolute left-1/2 top-8 h-3.5 w-px -translate-x-1/2 bg-border" />}
+                  {i < steps.length - 1 && <span className="absolute left-1/2 top-8 h-3.5 w-px -translate-x-1/2 bg-border" />}
                 </span>
                 <div className="min-w-0 pt-0.5">
                   <p className="text-sm font-bold text-foreground">{s.title}</p>
@@ -171,7 +179,7 @@ const DoctorProfileScreen = () => {
 
         <p className="flex items-start gap-2 px-1 text-[11px] leading-relaxed text-muted-foreground">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-          Registered with a medical council and checked by BloodLyn. You can cancel a booking any time before the consultation.
+          Registered with a medical council and checked by BloodLyn. You can cancel a booking any time before the consultation{prepaid ? "; the fee comes back if you cancel at least 2 hours before the session" : ""}.
         </p>
       </div>
 
