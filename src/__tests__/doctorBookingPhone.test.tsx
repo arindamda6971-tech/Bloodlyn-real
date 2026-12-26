@@ -30,6 +30,12 @@ vi.mock("@/integrations/supabase/client", () => ({
     }),
   },
 }));
+// Admin's switch for paying online when booking: off here, so these are the bookings paid
+// after the consultation (payDoctor.test.tsx has the others).
+vi.mock("@/hooks/useConsultPay", async (original) => ({
+  ...(await original<typeof import("@/hooks/useConsultPay")>()),
+  useConsultPayRules: () => ({ data: { on: false, demo: true }, isError: false, refetch: vi.fn() }),
+}));
 vi.mock("@/hooks/usePlatformFee", () => ({ usePlatformFeeFlat: () => 0 }));
 vi.mock("@/hooks/useMyReports", () => ({ useMyReports: () => ({ data: [] }) }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "patient-1" } }) }));

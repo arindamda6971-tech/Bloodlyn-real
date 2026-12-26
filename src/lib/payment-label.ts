@@ -12,3 +12,7 @@ export function paidHow(method: string | null | undefined, visit = false): strin
   if (m === "card") return "Credit / Debit Card";
   return method!.replace(/_/g, " ");
 }
+
+/** The same for a doctor's booking: paid to BloodLyn when booking, or to the doctor afterwards. */
+export const consultPaidHow = (method: string | null | undefined): string | null =>
+  !method?.trim() ? null : method.trim().toLowerCase() === "online" ? "Paid online" : "Paid after the consultation";

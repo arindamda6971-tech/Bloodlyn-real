@@ -11,4 +11,4 @@ export const COMPANY = {
   email: "bloodlynprivatelimited@gmail.com",
 } as const;
 
-export const POLICY_LAST_UPDATED = "15 December 2026";
+export const POLICY_LAST_UPDATED = "25 December 2026";

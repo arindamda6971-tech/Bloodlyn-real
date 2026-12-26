@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { consultTimeProblem } from '../_shared/consultTime.ts'
+import { absentProblem } from '../_shared/consultMoney.ts'
 import { parseServiceAccount } from '../_shared/push-alerts.ts'
 import { pushToUser, sessionCallPushes } from '../_shared/consult-push.ts'
 
@@ -47,7 +48,7 @@ serve(async (req) => {
     // changed: the doctor's portal is told so and drops it from the open list.
     const { data: current, error: readError } = await supabaseClient
       .from('orders')
-      .select('status, user_id, scheduled_date, test_name, order_number')
+      .select('status, user_id, scheduled_date, scheduled_time_slot, test_name, order_number, cancellation_reason, consult_at, meet_link, call_status')
       .eq('id', order_id)
       .maybeSingle()
     if (readError) throw readError
@@ -56,10 +57,22 @@ serve(async (req) => {
     if (currentStatus === 'cancelled') {
       // Already cancelled: the doctor cancelling too changes nothing (the reason stays).
       if (order_status === 'cancelled') return json({ success: true, data: [] })
+      // Not finished by noon the day after: the patient has their money back (consult_settle_due).
+      if (/^closed by bloodlyn/i.test(String(current.cancellation_reason ?? ''))) {
+        return json({ error: 'BloodLyn closed this booking because it was not finished in time. The patient got their money back.', code: 'order_closed' }, 409)
+      }
       return json({ error: 'The patient cancelled this booking.', code: 'order_cancelled' }, 409)
     }
     if (['ringing', 'scheduled'].includes(call_status) && ['completed', 'report_ready', 'report_delivered'].includes(currentStatus)) {
       return json({ error: 'This consultation is already completed.', code: 'order_completed' }, 409)
+    }
+    // "The patient didn't come" (missed + completed): the doctor is paid for it, so only after
+    // calling the patient and waiting, and never for a patient who joined.
+    if (call_status === 'missed' && order_status === 'completed') {
+      // Said twice (the first answer got lost): it is already so.
+      if (currentStatus === 'completed' && current.call_status === 'missed') return json({ success: true, data: [] })
+      const problem = absentProblem(current)
+      if (problem) return json({ error: problem, code: 'not_absent' }, 409)
     }
 
     // "scheduled": the doctor set the consultation's time with the Meet link. It must be on

@@ -5,6 +5,7 @@
  * Deno, so the app's bundler reads it as it is.
  */
 import { istDay, istTimeLabel } from "./consultTime.ts";
+import { rupees } from "./consultMoney.ts";
 
 /** The patient cancelled it themself (cancel-order writes this reason). */
 export const cancelledByPatient = (reason: string | null | undefined) => /^cancelled by patient/i.test(reason?.trim() ?? "");
@@ -71,6 +72,9 @@ interface OrderRow {
   scheduled_time_slot?: string | null;
   consult_token?: number | null;
   consult_at?: string | null;
+  /** Doctor bookings paid online: what the patient gets back, and what became of the money. */
+  refund?: number | null;
+  money?: string | null;
 }
 
 /**
@@ -140,13 +144,33 @@ function consultationNotification(order: OrderRow, doctorName: string, now: numb
   const doctor = doctorWithTitle(doctorName);
   if (order.status === "booked") return consultBookedNotification(order, doctor, now);
   if (order.status === "prescription_ready") return { title: "Your prescription is ready 📄", message: `${doctor} has sent your prescription. Tap to see it.` };
-  if (order.status === "completed") return { title: "Consultation completed", message: `Your consultation with ${doctor} is complete.` };
+  if (order.status === "completed") {
+    // The doctor's money waits a day, so a complaint can still bring it back.
+    const complain = order.money ? " If something went wrong, tell Help & Support within 24 hours." : "";
+    return { title: "Consultation completed", message: `Your consultation with ${doctor} is complete.${complain}` };
+  }
+  // Not an order status: the doctor called and waited, and the patient didn't join (record_order_events).
+  if (order.status === "patient_absent") {
+    return {
+      title: "You missed your consultation",
+      message: order.money
+        ? `${doctor} waited for you, but you didn't join, so there is no refund. If this is wrong, tell Help & Support within 24 hours.`
+        : `${doctor} waited for you, but you didn't join. You can book again.`,
+    };
+  }
+  // Admin returned the money after a complaint (consult_refund_by_admin).
+  if (order.status === "refunded") {
+    return { title: "Your money is returned", message: `BloodLyn returned ${order.refund ? rupees(order.refund) : "your money"} for your consultation with ${doctor}.` };
+  }
   if (order.status === "cancelled") {
     const reason = (order.cancellation_reason || order.cancel_reason || "").trim();
     // Never reached the doctor: the booking screen said at once that nothing was booked.
     if (/could not reach the doctor/i.test(reason)) return null;
-    if (cancelledByPatient(reason) || closedByBloodLyn(reason)) return null;
-    return { title: "Consultation cancelled", message: `${doctor} couldn't take your consultation. You can book another doctor.` };
+    if (cancelledByPatient(reason)) return null;
+    const back = order.refund ? ` You get all your money back (${rupees(order.refund)}).` : "";
+    if (order.money === "not_seen") return { title: "Your consultation didn't happen", message: `${doctor} didn't see you in time, so this booking is closed.${back}` };
+    if (closedByBloodLyn(reason)) return null;
+    return { title: "Consultation cancelled", message: `${doctor} couldn't take your consultation.${back || " You can book another doctor."}` };
   }
   return null;
 }
@@ -295,6 +319,8 @@ export function inboxWords(row: InboxWordsRow, now = Date.now()): OrderNotificat
       scheduled_time_slot: text(d.scheduled_time_slot),
       consult_token: typeof d.consult_token === "number" ? d.consult_token : null,
       consult_at: text(d.consult_at),
+      refund: typeof d.refund === "number" ? d.refund : null,
+      money: text(d.money),
     }, now);
   }
   return null;

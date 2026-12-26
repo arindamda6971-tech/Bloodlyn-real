@@ -122,6 +122,37 @@ describe("a booking that never reached the doctor", () => {
   });
 });
 
+// Paid online when booking: the alert says what happens to the money (record_order_events adds it).
+describe("a consultation paid online", () => {
+  const say = (status: string, data: Record<string, unknown>) => inboxNotification(inbox({ status, data: { ...booked().data, ...data } }));
+
+  it("tells the patient the money comes back when the doctor cancels, and nothing about it otherwise", () => {
+    const reason = "Cancelled by the doctor: unwell";
+    expect(say("cancelled", { cancellation_reason: reason, refund: 420, money: "doctor_cancelled" })?.message).toBe("Dr Sen couldn't take your consultation. You get all your money back (₹420).");
+    expect(say("cancelled", { cancellation_reason: reason })?.message).toBe("Dr Sen couldn't take your consultation. You can book another doctor.");
+  });
+
+  it("tells of a booking BloodLyn closed only when it was paid", () => {
+    const reason = "Closed by BloodLyn: not seen in time";
+    expect(say("cancelled", { cancellation_reason: reason, refund: 420, money: "not_seen" })).toEqual({
+      title: "Your consultation didn't happen",
+      message: "Dr Sen didn't see you in time, so this booking is closed. You get all your money back (₹420).",
+    });
+    expect(say("cancelled", { cancellation_reason: reason })).toBeNull();
+  });
+
+  it("says until when a complaint can be made, only for a paid one", () => {
+    expect(say("completed", { money: "done" })?.message).toContain("tell Help & Support within 24 hours");
+    expect(say("completed", {})?.message).toBe("Your consultation with Dr Sen is complete.");
+  });
+
+  it("tells a patient who didn't join, and one whose money Admin returned", () => {
+    expect(say("patient_absent", { money: "patient_absent" })?.message).toContain("so there is no refund");
+    expect(say("patient_absent", {})?.message).toBe("Dr Sen waited for you, but you didn't join. You can book again.");
+    expect(say("refunded", { refund: 420 })).toEqual({ title: "Your money is returned", message: "BloodLyn returned ₹420 for your consultation with Dr Sen." });
+  });
+});
+
 describe("the phone reminder", () => {
   const consult = { id: "o1", test_name: "Video Call with Dr Sen (Rina Das)", order_number: "HS1", consult_at: "2026-12-16T07:10:00Z" };
 

@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DoctorListCard } from "@/components/doctors/DoctorListCard";
 import { specialtyIcon } from "@/components/doctors/specialtyIcons";
 import { useDoctors } from "@/hooks/useDoctors";
+import { useConsultPayRules } from "@/hooks/useConsultPay";
 import { useSEO } from "@/hooks/useSEO";
 import { SPECIALTIES, consultsOnline, defaultType, doctorCounts, findDoctors, rankSpecialties, specialtyByKey, specialtyOf, type DoctorSort } from "@/lib/doctor-finder";
 import type { Doctor } from "@/types/consultation";
@@ -21,8 +22,12 @@ const SORTS: Array<{ key: DoctorSort; label: string }> = [
 const ASSURANCES: Array<{ icon: LucideIcon; title: string; sub: string }> = [
   { icon: ShieldCheck, title: "Verified", sub: "doctors" },
   { icon: Video, title: "Video or", sub: "audio call" },
-  { icon: Wallet, title: "Pay after", sub: "the call" },
 ];
+/** The third tile says how to pay, once Admin's switch is known (useConsultPayRules). */
+const payTile = (prepaid: boolean | undefined): { icon: LucideIcon; title: string; sub: string } => {
+  if (prepaid === undefined) return { icon: Wallet, title: "Clear fees", sub: "before you book" };
+  return prepaid ? { icon: Wallet, title: "Pay online", sub: "when you book" } : { icon: Wallet, title: "Pay after", sub: "the call" };
+};
 
 // Long one-word names break with a hyphen when a tile is too narrow for them.
 const TILE_LABEL: Record<string, string> = {
@@ -109,6 +114,7 @@ const DoctorConsultScreen = () => {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { data: doctors = [], isLoading, isError, refetch, isFetching } = useDoctors();
+  const prepaid = useConsultPayRules().data?.on;
 
   const specialty = specialtyByKey(params.get("specialty"));
   const sort = (SORTS.some((s) => s.key === params.get("sort")) ? params.get("sort") : "recommended") as DoctorSort;
@@ -194,7 +200,7 @@ const DoctorConsultScreen = () => {
               </span>
             </div>
             <ul className="mt-3.5 grid grid-cols-3 gap-2">
-              {ASSURANCES.map((a) => (
+              {[...ASSURANCES, payTile(prepaid)].map((a) => (
                 <li key={a.title} className="flex items-center gap-2 rounded-xl bg-background/90 px-2.5 py-2 ring-1 ring-border/60">
                   <a.icon className="h-4 w-4 shrink-0 text-primary" aria-hidden />
                   <span className="text-[11px] font-semibold leading-tight text-foreground">

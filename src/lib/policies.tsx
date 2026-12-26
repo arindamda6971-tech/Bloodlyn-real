@@ -7,6 +7,7 @@ import {
 import { ReactNode } from "react";
 import { COMPANY, POLICY_LAST_UPDATED } from "@/lib/company";
 import { SUPPORT_HOURS, SUPPORT_PHONE_DISPLAY } from "@/lib/support-contact";
+import { REFUND_RULE } from "../../supabase/functions/_shared/consultMoney";
 
 export type PolicyCategory = {
   id: string;
@@ -81,7 +82,8 @@ export const POLICY_CATEGORIES: PolicyCategory[] = [
           "Prices, preparation (such as fasting) and report times are set by each lab and shown before you book.",
         ]},
         { h: "Payment", p: [
-          "At present nothing is charged online. You pay the lab the amount shown at checkout, at your home after the sample is collected: by cash, or by scanning the lab's QR code.",
+          "Lab tests: nothing is charged online at present. You pay the lab the amount shown at checkout, at your home after the sample is collected: by cash, or by scanning the lab's QR code.",
+          "Doctor consultations: the app shows before you book whether you pay online when booking or after the consultation. Refunds are explained in the Refund & Cancellation Policy.",
         ]},
         { h: "Fair use", p: [
           "Do not misuse the app: no false bookings, no abuse of sample collectors, lab or support staff, and no attempt to access other people's data or interfere with the service. We may suspend accounts that break these terms.",
@@ -159,6 +161,7 @@ export const POLICY_CATEGORIES: PolicyCategory[] = [
       page("doctor-consult-terms", "Doctor Consultation Terms", "Online consultations with doctors", Stethoscope, [
         { h: "The doctor", p: ["Doctors on BloodLyn are registered medical practitioners, checked by BloodLyn. The doctor is responsible for their advice and prescriptions."] },
         { h: "Consent", p: ["By booking you agree to an online consultation. The doctor may ask you to visit in person if a remote consultation isn't enough."] },
+        { h: "Payment and refunds", p: [`If you pay online when booking: ${REFUND_RULE}`, "Please join when the doctor calls you. If the doctor calls and waits and you don't join, there is no refund. If something went wrong with your consultation, tell Help & Support within 24 hours."] },
         { h: "Not for emergencies", p: ["Online consultations are not for emergencies. Call 112 or go to the nearest hospital."] },
       ]),
       page("delivery-service-policy", "Delivery & Service Policy", "Where and when services are available", MapPin, [
@@ -172,12 +175,14 @@ export const POLICY_CATEGORIES: PolicyCategory[] = [
     title: "PAYMENTS & REFUNDS",
     policies: [
       page("payment-policy", "Payment Policy", "How you pay for bookings", CreditCard, [
-        { h: "Pay at collection", p: ["Nothing is charged online at present. You pay the lab the amount shown at checkout, at your home after the sample is collected: by cash, or by scanning the lab's QR code."] },
+        { h: "Lab tests: pay at collection", p: ["Nothing is charged online at present for lab tests. You pay the lab the amount shown at checkout, at your home after the sample is collected: by cash, or by scanning the lab's QR code."] },
+        { h: "Doctor consultations", p: ["The app shows before you book whether you pay online when booking or after the consultation. When you pay online, BloodLyn holds the money and passes the doctor's share on after your consultation."] },
         { h: "What the price includes", p: ["The price shown at checkout includes the lab's test price, any home collection fee and the platform fee. There are no hidden charges."] },
       ], true),
       page("refund-policy", "Refund & Cancellation Policy", "Cancellations and refunds", RefreshCw, [
-        { h: "Cancellations", p: ["You can cancel until the lab assigns a sample collector. Since nothing is paid in advance, nothing is charged."] },
-        { h: "Refunds", p: ["If you paid at collection and the test could not be done (for example the lab couldn't process your sample and no repeat was possible), contact Help & Support and we will help you get your money back from the lab, which received it."] },
+        { h: "Lab tests: cancelling", p: ["You can cancel until the lab assigns a sample collector. Since nothing is paid in advance, nothing is charged."] },
+        { h: "Doctor consultations paid online", p: [REFUND_RULE, "If you don't join when the doctor calls you, there is no refund."] },
+        { h: "Lab tests: refunds", p: ["If you paid at collection and the test could not be done (for example the lab couldn't process your sample and no repeat was possible), contact Help & Support and we will help you get your money back from the lab, which received it."] },
       ], true),
       page("offers-policy", "Offers Policy", "How lab offers work", Tag, [
         { h: "Lab offers", p: ["Some labs run offers. The offer's conditions (such as a minimum order) are shown in the app, and the discount is checked and applied at checkout."] },

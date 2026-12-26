@@ -30,6 +30,11 @@ describe("doctor orders", () => {
     expect(consultStatus("confirmed", null, now)).toBe("upcoming");
   });
 
+  it("calls one the patient didn't join missed, though the doctor finished it", () => {
+    expect(consultStatus("completed", "2026-11-12", new Date(), "missed")).toBe("missed");
+    expect(consultStatus("completed", "2026-11-12", new Date(), "completed")).toBe("completed");
+  });
+
   it("never calls a consultation the doctor held missed, however late the prescription is", () => {
     const now = new Date("2026-11-12T20:00:00Z");
     expect(consultStatus("confirmed", "2026-11-12", now, "ended")).toBe("upcoming");

@@ -15,11 +15,15 @@ interface OrderLike {
 
 export const isDoctorOrder = (order: OrderLike): boolean => consultInfo(order) !== null;
 
-/** missed: the booked day passed and the consultation never happened. */
+/** missed: the booked day passed and the consultation never happened, or the patient didn't join. */
 export type ConsultStatus = "upcoming" | "completed" | "cancelled" | "missed";
 
 /** Call states after which the doctor has seen the patient. */
 const HELD = new Set(["ended", "completed"]);
+
+/** The doctor called and waited, and said the patient didn't join (update-call-status). */
+export const patientWasAbsent = (order: { status?: string | null; call_status?: string | null }): boolean =>
+  order.status === "completed" && order.call_status === "missed";
 
 /** Today's date in India, YYYY-MM-DD: bookings are for an India day. */
 export const indiaToday = (now = new Date()): string => new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
@@ -37,6 +41,7 @@ export function consultStatus(
   callStatus?: string | null,
 ): ConsultStatus {
   if (status === "cancelled") return "cancelled";
+  if (patientWasAbsent({ status, call_status: callStatus })) return "missed";
   if (status === "completed" || status === "report_ready" || status === "report_delivered") return "completed";
   if (HELD.has(String(callStatus ?? ""))) return "upcoming";
   if (scheduledDate && scheduledDate.slice(0, 10) < indiaToday(now)) return "missed";
