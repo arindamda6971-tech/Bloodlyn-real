@@ -14,13 +14,39 @@ interface ProtectedRouteProps {
 // back never re-shows RouteFallback.  Keyed by userId.
 const roleCache = new Map<string, { authorized: boolean; checked: boolean }>();
 
+// ── The last "yes, a patient account" on this phone ──────────────────
+// Without it every opening of the app waited for this request behind grey placeholders.
+// Only a yes is kept, for that account only; the check still runs each time and sends a
+// lab or admin account away as soon as it answers. Signing out removes it (signed-in-data).
+const PATIENT_OK_PREFIX = "bloodlyn_patient_ok_";
+
+const wasPatient = (userId: string): boolean => {
+  try {
+    return localStorage.getItem(PATIENT_OK_PREFIX + userId) === "1";
+  } catch {
+    return false;
+  }
+};
+
+const rememberPatient = (userId: string, ok: boolean) => {
+  try {
+    if (ok) localStorage.setItem(PATIENT_OK_PREFIX + userId, "1");
+    else localStorage.removeItem(PATIENT_OK_PREFIX + userId);
+  } catch {
+    /* storage unavailable: the next opening just waits for the check */
+  }
+};
+
 const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
   const { user, loading } = useAuth();
   const userId = user?.id ?? null;
   const location = useLocation();
 
   // Seed initial state from cache so re-mounts are instant
-  const cached = userId ? roleCache.get(userId) : undefined;
+  const cached = userId
+    ? roleCache.get(userId) ??
+      (!allowedRoles && wasPatient(userId) ? { authorized: true, checked: true } : undefined)
+    : undefined;
   const [roleChecked, setRoleChecked] = useState(cached?.checked ?? false);
   const [isAuthorized, setIsAuthorized] = useState(cached?.authorized ?? true);
   // The role check kept failing while online. Not cached, so "Try again" re-checks.
@@ -69,6 +95,7 @@ const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) => {
           }
           // Update cache + state
           roleCache.set(userId, { authorized: isAuth, checked: true });
+          if (!allowedRoles) rememberPatient(userId, isAuth);
           setCheckFailed(false);
           setIsAuthorized(isAuth);
           setRoleChecked(true);

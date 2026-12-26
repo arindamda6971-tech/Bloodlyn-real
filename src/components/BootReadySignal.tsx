@@ -3,9 +3,9 @@ import { useLocation } from "react-router-dom";
 import { markAppReady } from "@/lib/boot";
 
 /**
- * Marks the app "ready" (hides the HTML loader + native splash) as soon as a real
- * screen is mounted. The splash route signals readiness itself once it knows the
- * destination; this covers deep links / restored routes that skip the splash.
+ * Marks the app "ready" (lets the opening logo leave) once a real screen is on the
+ * page. "/" is not one: it is blank and only decides where to go, and the screen it
+ * opens can take a few hundred ms to build on a phone.
  */
 const BootReadySignal = () => {
   const { pathname } = useLocation();

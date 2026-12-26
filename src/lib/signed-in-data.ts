@@ -28,7 +28,7 @@ const PERSONAL_KEYS = new Set([
   "bloodlyn_support_tickets",
   "BloodLyn_real_orders",
 ]);
-const PERSONAL_PREFIXES = ["BloodLyn_cart_items", "bloodlyn_service_pincode_", "location_checked_", "bloodlyn-family-members", "bloodlyn-inbox-"];
+const PERSONAL_PREFIXES = ["BloodLyn_cart_items", "bloodlyn_service_pincode_", "location_checked_", "bloodlyn_patient_ok_", "bloodlyn-family-members", "bloodlyn-inbox-"];
 
 let forgottenThisVisit = false;
 

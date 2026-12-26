@@ -1,12 +1,17 @@
+import { useEffect } from "react";
 import { AdvancedSkeleton } from "@/components/ui/AdvancedSkeleton";
 import { Skeleton } from "@/components/ui/skeleton";
+import { holdAppReady } from "@/lib/boot";
 
 /**
  * Advanced Skeleton Fallback shown during lazy-route chunk loads.
  * Mimics the actual page structure (Header + Content + Nav) to eliminate
  * visual layout shifts, making transitions feel "Ultra Smooth".
+ * While the app is opening, the opening logo stays up instead of showing this.
  */
 const RouteFallback = () => {
+  useEffect(() => holdAppReady(), []);
+
   return (
     <div className="min-h-screen bg-background w-full md:max-w-[430px] mx-auto px-4 pb-24 animate-in fade-in duration-300">
       {/* Header Skeleton */}

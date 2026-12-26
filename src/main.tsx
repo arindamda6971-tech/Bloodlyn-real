@@ -60,10 +60,14 @@ function setupMemoryManagement() {
 runOneTimeCacheMigration();
 setupMemoryManagement();
 
-// Remove the still opening cover (index.html #bl-opening) at once, with no fade,
-// as soon as the first real screen has painted.
+// Fade the opening logo (index.html #bl-opening) out over the first real screen, which has
+// painted underneath it by now. One short fade: a hard cut looked like a blink.
 function hideBootLoader() {
-  document.getElementById("bl-opening")?.remove();
+  const opening = document.getElementById("bl-opening");
+  if (opening && !opening.classList.contains("bl-open--leaving")) {
+    opening.classList.add("bl-open--leaving");
+    setTimeout(() => opening.remove(), 300);
+  }
   SplashScreen.hide().catch(() => {});
 }
 

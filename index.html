@@ -42,8 +42,6 @@
     <!-- DNS Prefetch & Critical Hero Banner Preload -->
     <link rel="dns-prefetch" href="https://dmfqfswgnfpqeseqswhl.supabase.co" />
     <link rel="preload" as="image" href="/hero-doctor.webp" type="image/webp" />
-    <!-- Opening logo: shown before the JavaScript loads -->
-    <link rel="preload" as="image" href="/logo.png" type="image/png" />
 
     <!-- font-display:swap is set by @fontsource; preload hint added by Vite modulepreload -->
     <style>
@@ -81,35 +79,29 @@
 
   <body style="margin: 0; overscroll-behavior: none;">
     <!--
-      App opening: the logo and name, still, on white. Plain HTML/CSS so it is on
-      screen the moment the page is parsed, before the JavaScript has loaded. It
-      doesn't move: main.tsx removes it at once when the first screen is ready.
-      (It used to zoom in, beat, sweep a glare across the logo and zoom out, and
-      held the screen for at least 1.5 seconds.)
+      App opening: the logo and name, still, on white, until the first real screen has
+      painted underneath (src/lib/boot.ts); main.tsx then fades it out once. Nothing on
+      it moves. On Android the system splash (styles.xml, splash_logo) shows the same
+      logo at the same size and place from the moment the icon is tapped, so the change
+      from one to the other can't be seen.
+      The two pictures are put into this file by vite.config.ts, and the name is a
+      picture too: loading them separately made the logo pop in late and the name
+      change font halfway.
     -->
     <style>
       .bl-open { position: fixed; inset: 0; z-index: 99999; background: #ffffff; overflow: hidden;
-        -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
-      .bl-open__stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-        transform: translateY(var(--bl-open-offset, 0px)); }
-      .bl-open__logo { position: relative; width: 192px; height: 192px; }
-      .bl-open__img { display: block; width: 100%; height: 100%; object-fit: contain; }
-      .bl-open__words { position: absolute; left: 0; right: 0; top: calc(50% + 108px); text-align: center;
-        font-family: Manrope, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-      .bl-open__title { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; color: #0f172a; }
-      .bl-open__title span { color: #0474DC; }
-      .bl-open__tagline { margin: 10px 0 0; font-size: 11px; font-weight: 600; letter-spacing: 0.22em;
-        text-transform: uppercase; color: #94a3b8; }
+        will-change: opacity; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+      .bl-open--leaving { opacity: 0; pointer-events: none; transition: opacity 220ms ease-out; }
+      .bl-open__stage { position: absolute; inset: 0; transform: translateY(var(--bl-open-offset, 0px)); }
+      .bl-open__logo { position: absolute; left: 50%; top: 50%; width: 144px; height: 144px; max-width: none;
+        margin: -72px 0 0 -72px; display: block; }
+      .bl-open__name { position: absolute; left: 50%; top: calc(50% + 92px); width: 240px; height: 62px; max-width: none;
+        margin-left: -120px; display: block; }
     </style>
     <div id="bl-opening" class="bl-open" aria-hidden="true">
       <div class="bl-open__stage">
-        <div class="bl-open__logo">
-          <img class="bl-open__img" src="/logo.png" width="192" height="192" alt="" decoding="sync" draggable="false" />
-        </div>
-        <div class="bl-open__words">
-          <h1 class="bl-open__title">Blood<span>Lyn</span></h1>
-          <p class="bl-open__tagline">Diagnostics. Faster. Smarter.</p>
-        </div>
+        <img class="bl-open__logo" src="/src/assets/opening/logo.webp" width="144" height="144" alt="" decoding="sync" draggable="false" />
+        <img class="bl-open__name" src="/src/assets/opening/wordmark.webp" width="240" height="62" alt="" decoding="sync" draggable="false" />
       </div>
     </div>
     <script>
@@ -118,24 +110,22 @@
         var cap = window.Capacitor;
         var isNative = false;
         try { isNative = !!(cap && cap.isNativePlatform && cap.isNativePlatform()); } catch (e) {}
+        if (!isNative) return;
 
-        // The native splash centres its logo on the whole screen; the WebView may
+        // The system splash centres its logo on the whole screen; the WebView may
         // stop above the navigation bar. Shift down by half that gap to line up.
-        if (isNative) {
-          var gap = (screen.height || innerHeight) - innerHeight;
-          el.style.setProperty("--bl-open-offset", Math.max(0, Math.min(60, Math.round(gap / 2))) + "px");
-        }
+        var gap = (screen.height || innerHeight) - innerHeight;
+        el.style.setProperty("--bl-open-offset", Math.max(0, Math.min(60, Math.round(gap / 2))) + "px");
 
-        // Hide the (plain white) native splash once the logo here is painted, so
-        // there's no blank gap between them.
+        // Let go of the system splash once the logo here is painted. It fades over
+        // 200ms (capacitor.config.ts) onto the same logo, which brings the name in
+        // softly by itself, as the system splash can only hold the logo.
         var handedOver = false;
         var doHandOver = function () {
           if (handedOver) return;
           handedOver = true;
           try {
-            if (isNative && cap.nativePromise) {
-              cap.nativePromise("SplashScreen", "hide", {}).catch(function () {});
-            }
+            if (cap.nativePromise) cap.nativePromise("SplashScreen", "hide", {}).catch(function () {});
           } catch (e) {}
         };
         var handOver = function () {

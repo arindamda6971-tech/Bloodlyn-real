@@ -21,12 +21,14 @@ const config: CapacitorConfig = {
       backgroundColor: "#00000000",
     },
     SplashScreen: {
-      // The system splash is a plain white screen (styles.xml uses an empty icon).
-      // Keep it up until the HTML opening in index.html has painted, which then
-      // hides it, so there is no gap and no second splash before the animation.
-      launchShowDuration: 0,
+      // The system splash shows the logo (styles.xml, splash_logo) from the tap on the
+      // icon until index.html has painted the same logo and hides it. The duration must
+      // not be 0: the plugin then does nothing at launch, the splash goes as soon as the
+      // empty WebView draws, and the patient sees logo, white, logo. With launchAutoHide
+      // off its length doesn't matter.
+      launchShowDuration: 3000,
       launchAutoHide: false,
-      launchFadeOutDuration: 120,
+      launchFadeOutDuration: 200,
       backgroundColor: "#ffffff",
       androidSplashResourceName: "splash",
       androidScaleType: "CENTER_INSIDE",

@@ -97,6 +97,15 @@ export function isTabToTabTransition(): boolean {
 }
 
 /**
+ * True when the app has just opened and "/" hands over to the first screen. "/" is a blank
+ * page under the opening logo, so nothing slides: it used to leave as a white sheet moving
+ * across Home.
+ */
+export function isLeavingOpening(): boolean {
+  return previousPathname === "/" && currentPathname !== "/";
+}
+
+/**
  * Get the navigation type (PUSH, POP, or REPLACE).
  * When navigating between tabs: moving right in the bar is PUSH (slides from right),
  * moving left is POP (slides from left), providing consistent physical slides everywhere.

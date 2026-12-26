@@ -32,6 +32,7 @@ function fillThePhone(queryClient?: QueryClient) {
   localStorage.setItem("BloodLyn_cart_items:user-1", JSON.stringify([{ name: "HIV 1 & 2 Antibody" }]));
   localStorage.setItem("bloodlyn_service_pincode_user-1", "721424");
   localStorage.setItem("location_checked_user-1", "true");
+  localStorage.setItem("bloodlyn_patient_ok_user-1", "1");
   localStorage.setItem("bloodlyn_support_tickets", JSON.stringify([{ subject: "Report missing" }]));
   sessionStorage.setItem("bloodlyn-patient-details", JSON.stringify({ name: "Rina Das", phone: "9876543210" }));
   sessionStorage.setItem("bloodlyn-order-prescription", "rx-photo");
@@ -46,6 +47,7 @@ const personalLeft = () =>
     "BloodLyn_cart_items:user-1",
     "bloodlyn_service_pincode_user-1",
     "location_checked_user-1",
+    "bloodlyn_patient_ok_user-1",
     "bloodlyn_support_tickets",
   ].filter((key) => localStorage.getItem(key) !== null);
 

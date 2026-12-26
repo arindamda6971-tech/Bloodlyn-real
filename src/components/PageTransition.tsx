@@ -7,6 +7,7 @@ import {
   getTransitionDuration,
   getEffectiveNavType,
   isTabToTabTransition,
+  isLeavingOpening,
   TAB_ENTER_CLASS,
   beginTransition,
   endTransition,
@@ -43,13 +44,15 @@ const PageTransition = ({ children, location: propLocation }: PageTransitionProp
   // re-read from the shared "last navigation" on every render, so a quick tap or Back
   // while this screen was still moving flipped its class mid-slide: the CSS animation
   // restarted (a slide that looked too fast or too slow) or the stacking order jumped.
-  const [enterClass] = useState(() => (enteredFromTab ? TAB_ENTER_CLASS : getTransitionClass(true)));
+  const [enterClass] = useState(() =>
+    enteredFromTab ? TAB_ENTER_CLASS : isLeavingOpening() ? "" : getTransitionClass(true)
+  );
   const [enteredAsPop] = useState(() => getEffectiveNavType() === "POP");
   const exitRef = useRef<{ cls: string; pop: boolean; instant: boolean } | null>(null);
   if (isPresent) {
     exitRef.current = null;
   } else if (!exitRef.current) {
-    const instant = isTabToTabTransition();
+    const instant = isTabToTabTransition() || isLeavingOpening();
     exitRef.current = {
       cls: instant ? "" : getTransitionClass(false),
       pop: getEffectiveNavType() === "POP",
@@ -57,7 +60,7 @@ const PageTransition = ({ children, location: propLocation }: PageTransitionProp
     };
   }
   const exitsInstantly = !isPresent && exitRef.current!.instant;
-  const [isAnimating, setIsAnimating] = useState(true);
+  const [isAnimating, setIsAnimating] = useState(enterClass !== "");
   // The safety timer below counts from when the slide really starts. Mounting a heavy
   // screen on a slow phone can delay that first frame by a few hundred ms, and a timer
   // counted from mount used to cut the slide short (it snapped to the end).

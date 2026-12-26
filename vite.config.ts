@@ -44,6 +44,42 @@ function fontPreloadPlugin(): Plugin {
   };
 }
 
+/**
+ * The app opening (index.html) has to be complete in the very first frame.
+ *  - Its pictures go into the page itself, so the logo can't arrive after the name.
+ *  - The stylesheet is linked below the opening instead of in <head>: a browser paints
+ *    nothing until the stylesheets in <head> have loaded, which kept the screen white.
+ *    The app's own script still runs only after the stylesheet, as it is deferred.
+ */
+function openingPlugin(): Plugin[] {
+  return [
+    {
+      name: "opening-pictures",
+      transformIndexHtml: {
+        order: "pre",
+        handler: (html) =>
+          html.replace(/src="\/(src\/assets\/opening\/[\w-]+\.webp)"/g, (_all, file: string) => {
+            const data = fs.readFileSync(path.resolve(__dirname, file)).toString("base64");
+            return `src="data:image/webp;base64,${data}"`;
+          }),
+      },
+    },
+    {
+      name: "opening-before-styles",
+      enforce: "post",
+      apply: "build",
+      transformIndexHtml(html) {
+        const styles: string[] = [];
+        const rest = html.replace(/[ \t]*<link rel="stylesheet"[^>]*>\n?/g, (tag) => {
+          styles.push(tag.trim());
+          return "";
+        });
+        return rest.replace('<div id="root">', `${styles.join("\n    ")}\n    <div id="root">`);
+      },
+    },
+  ];
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   base: './',
@@ -60,10 +96,11 @@ export default defineConfig(({ mode }) => ({
     react(),
     mode === "development" && componentTagger(),
     fontPreloadPlugin(),
+    ...openingPlugin(),
     VitePWA({
       registerType: "autoUpdate",
       injectRegister: "script-defer",
-      includeAssets: ["favicon.ico", "apple-touch-icon.png", "pwa-192x192.png", "pwa-512x512.png"],
+      includeAssets: ["favicon.ico", "apple-touch-icon.png", "pwa-192x192.png", "pwa-512x512.png", "pwa-maskable-512x512.png"],
       manifest: {
          name: "BloodLyn - Diagnostics. Faster. Smarter.",
          short_name: "BloodLyn",
@@ -89,7 +126,8 @@ export default defineConfig(({ mode }) => ({
             purpose: "any"
           },
           {
-            src: "pwa-512x512.png",
+            // Smaller logo: Android cuts this one to a circle or a rounded square.
+            src: "pwa-maskable-512x512.png",
             sizes: "512x512",
             type: "image/png",
             purpose: "maskable"
