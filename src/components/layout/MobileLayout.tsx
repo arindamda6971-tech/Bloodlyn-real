@@ -56,7 +56,9 @@ const MobileLayout = ({
             paddingBottom: ownsBottomPadding ? undefined : bottomSpace,
             WebkitFontSmoothing: 'antialiased',
             WebkitOverflowScrolling: 'touch',
-            contain: 'layout style',
+            // Never 'layout', 'paint', 'content' or 'strict' here: they pin a screen's fixed
+            // bottom bar (Book, Save, Add to cart) to the end of the page, out of sight.
+            contain: 'style',
           }}
         >
           {children}
